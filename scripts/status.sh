@@ -27,8 +27,8 @@ fi
 
 echo ""
 echo "🌐 Cloudflare Tunnel:"
-if pgrep -f "cloudflared tunnel" >/dev/null 2>&1; then
-  TUNNEL_PID=$(pgrep -f "cloudflared tunnel" | head -n 1)
+if pgrep -f "cloudflared tunnel.*(localhost|127\.0\.0\.1):$PORT" >/dev/null 2>&1; then
+  TUNNEL_PID=$(pgrep -f "cloudflared tunnel.*(localhost|127\.0\.0\.1):$PORT" | head -n 1)
   echo "   Status:      🟢 ACTIVE (PID: $TUNNEL_PID)"
   if [ -f "$TUNNEL_URL_FILE" ]; then
     TUNNEL_URL=$(cat "$TUNNEL_URL_FILE")

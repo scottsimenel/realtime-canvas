@@ -25,8 +25,8 @@ if [ -f "$TUNNEL_PID_FILE" ]; then
   rm -f "$TUNNEL_PID_FILE"
 fi
 
-# Fallback: kill any lingering cloudflared processes
-pkill -f "cloudflared tunnel" 2>/dev/null || true
+# Fallback: kill any lingering cloudflared processes targeting this port
+pkill -f "cloudflared tunnel.*(localhost|127\.0\.0\.1):$PORT" 2>/dev/null || true
 rm -f "$TUNNEL_URL_FILE"
 
 echo "=========================================================="

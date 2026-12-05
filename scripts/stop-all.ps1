@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Complete teardown of both the Realtime Canvas server and the Cloudflare Tunnel.
 .DESCRIPTION
@@ -29,23 +29,24 @@ $tunnelStopped = $false
 
 if (Test-Path $tunnelPidFile) {
     $tPid = (Get-Content $tunnelPidFile -Raw -ErrorAction SilentlyContinue).Trim()
-    if ($tPid) {
-        $tProc = Get-Process -Id $tPid -ErrorAction SilentlyContinue
-        if ($tProc -and $tProc.ProcessName -match "cloudflared") {
-            Stop-Process -Id $tProc.Id -Force -ErrorAction SilentlyContinue
-            Write-Host "   Terminated cloudflared process (PID: $($tProc.Id))" -ForegroundColor Green
+    if ($tPid -match '^\d+$') {
+        $tCim = Get-CimInstance Win32_Process -Filter "ProcessId = $tPid" -ErrorAction SilentlyContinue
+        if ($tCim -and $tCim.Name -eq "cloudflared.exe" -and $tCim.CommandLine -match "(localhost|127\.0\.0\.1):$Port\b") {
+            Stop-Process -Id ([int]$tPid) -Force -ErrorAction SilentlyContinue
+            Write-Host "   Terminated cloudflared process (PID: $tPid)" -ForegroundColor Green
             $tunnelStopped = $true
         }
     }
     Remove-Item $tunnelPidFile -Force -ErrorAction SilentlyContinue
 }
 
-# Also check for any remaining cloudflared processes started by this workspace
-$orphanTunnels = Get-Process -Name "cloudflared" -ErrorAction SilentlyContinue
+# Also check for any remaining cloudflared processes started for this port
+$orphanTunnels = Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -match "(localhost|127\.0\.0\.1):$Port\b" }
 if ($orphanTunnels) {
     foreach ($ot in $orphanTunnels) {
-        Stop-Process -Id $ot.Id -Force -ErrorAction SilentlyContinue
-        Write-Host "   Terminated cloudflared instance (PID: $($ot.Id))" -ForegroundColor Green
+        Stop-Process -Id $ot.ProcessId -Force -ErrorAction SilentlyContinue
+        Write-Host "   Terminated cloudflared instance (PID: $($ot.ProcessId))" -ForegroundColor Green
         $tunnelStopped = $true
     }
 }

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Reports live runtime status of the Realtime Canvas server and Cloudflare Tunnel.
 .DESCRIPTION
@@ -68,13 +68,18 @@ if (Test-Path $tunnelPidFile) {
 }
 
 $tunnelProc = $null
-if ($tunnelPid) {
-    $tunnelProc = Get-Process -Id $tunnelPid -ErrorAction SilentlyContinue
+if ($tunnelPid -match '^\d+$') {
+    $tCim = Get-CimInstance Win32_Process -Filter "ProcessId = $tunnelPid" -ErrorAction SilentlyContinue
+    if ($tCim -and $tCim.Name -eq "cloudflared.exe" -and $tCim.CommandLine -match "(localhost|127\.0\.0\.1):$Port\b") {
+        $tunnelProc = Get-Process -Id ([int]$tunnelPid) -ErrorAction SilentlyContinue
+    }
 }
 if (-not $tunnelProc) {
-    $tunnels = Get-Process -Name "cloudflared" -ErrorAction SilentlyContinue
-    if ($tunnels) {
-        $tunnelProc = $tunnels[0]
+    $tunnelCim = Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match "(localhost|127\.0\.0\.1):$Port\b" } |
+        Select-Object -First 1
+    if ($tunnelCim) {
+        $tunnelProc = Get-Process -Id $tunnelCim.ProcessId -ErrorAction SilentlyContinue
     }
 }
 
