@@ -24,6 +24,7 @@ export function useKeyboardShortcuts() {
     setShowShortcutsModal,
     showSavesModal,
     showDiceRoller,
+    showUsersPopover,
     setViewportActionTrigger,
   } = useUiStore();
   const { elements, setTabs, activeTabId, locks } = useCanvasStore();
@@ -36,7 +37,7 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      if (confirmDialog || showShortcutsModal || showSavesModal) {
+      if (confirmDialog || showShortcutsModal || showSavesModal || showDiceRoller || showUsersPopover) {
         return;
       }
 
@@ -100,8 +101,8 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Escape: priority clear-ruler -> deselect -> return to select tool (when DiceRoller isn't handling Escape)
-      if (e.key === 'Escape' && !showDiceRoller) {
+      // Escape: priority clear-ruler -> deselect -> return to select tool
+      if (e.key === 'Escape') {
         if (activeTool === 'measure') {
           setViewportActionTrigger({ type: 'clear-ruler', ts: Date.now() });
         }
@@ -233,6 +234,19 @@ export function useKeyboardShortcuts() {
               elementsAfter,
               tabId: activeTabId,
             });
+          } else {
+            const beforeById = new Map(elementsBefore.map((el) => [el.id, el]));
+            setTabs((prev) =>
+              prev.map((t) =>
+                t.id === activeTabId
+                  ? {
+                      ...t,
+                      elements: t.elements.map((el) => beforeById.get(el.id) || el),
+                    }
+                  : t
+              )
+            );
+            notify({ type: 'error', message: res?.error || "Couldn't move selected items." });
           }
         });
         return;
@@ -283,6 +297,7 @@ export function useKeyboardShortcuts() {
     setShowShortcutsModal,
     showSavesModal,
     showDiceRoller,
+    showUsersPopover,
     setViewportActionTrigger,
     elements,
     setTabs,

@@ -34,12 +34,34 @@ export function useSelectionActions(currentUser) {
   const { notify, confirm } = useNotificationStore();
 
   const elementsRef = useRef(elements);
+  const locksRef = useRef(locks);
+  const selectedElementIdsRef = useRef(selectedElementIds);
+  const activeTabIdRef = useRef(activeTabId);
+  const currentUserRef = useRef(currentUser);
   const isLockPendingRef = useRef(false);
   const isSliderDragRef = useRef(false);
+  const inspectorLockedIdsRef = useRef([]);
+  const endTransformRef = useRef(null);
 
   useEffect(() => {
     elementsRef.current = elements;
   }, [elements]);
+
+  useEffect(() => {
+    locksRef.current = locks;
+  }, [locks]);
+
+  useEffect(() => {
+    selectedElementIdsRef.current = selectedElementIds;
+  }, [selectedElementIds]);
+
+  useEffect(() => {
+    activeTabIdRef.current = activeTabId;
+  }, [activeTabId]);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   const handleStartInspectorTransform = useCallback((opts = null) => {
     const isSlider = Boolean(opts && typeof opts === 'object' && opts.isSlider === true && !opts.nativeEvent);
@@ -51,11 +73,12 @@ export function useSelectionActions(currentUser) {
     if (!socket || !socket.connected) return;
 
     const currentEls = elementsRef.current || [];
-    const unlockedIds = selectedElementIds.filter((id) => {
+    const targetTabId = activeTabIdRef.current;
+    const unlockedIds = selectedElementIdsRef.current.filter((id) => {
       const el = currentEls.find((item) => item.id === id);
       if (!el || el.properties?.locked) return false;
-      const lockHolderId = locks[id];
-      return !lockHolderId || lockHolderId === currentUser?.id;
+      const lockHolderId = locksRef.current[id];
+      return !lockHolderId || lockHolderId === currentUserRef.current?.id;
     });
 
     if (unlockedIds.length === 0) return;
@@ -70,26 +93,32 @@ export function useSelectionActions(currentUser) {
       .filter(Boolean)
       .map((el) => JSON.parse(JSON.stringify(el)));
 
-    socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
+    socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: unlockedIds, tabId: targetTabId }, (res) => {
       if (!isLockPendingRef.current) {
         if (res && res.success && res.lockedIds?.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: res.lockedIds, tabId: activeTabId });
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: res.lockedIds, tabId: targetTabId });
         }
         return;
       }
       isLockPendingRef.current = false;
       if (res && res.success) {
+        const acquiredIds = res.lockedIds && res.lockedIds.length > 0 ? res.lockedIds : unlockedIds;
         inspectorLockRef.current = true;
+        inspectorLockedIdsRef.current = acquiredIds;
         setLocks((prev) => {
           const next = { ...prev };
-          unlockedIds.forEach((id) => {
-            next[id] = currentUser.id;
+          acquiredIds.forEach((id) => {
+            next[id] = currentUserRef.current?.id;
           });
           return next;
         });
+      } else {
+        isSliderDragRef.current = false;
+        inspectorLockedIdsRef.current = [];
+        setIsInspectorFocused(false);
       }
     });
-  }, [selectedElementIds, locks, currentUser, setLocks, setIsInspectorFocused, activeTabId, inspectorLockRef, originalInspectorElementsRef]);
+  }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
 
   const handleEndInspectorTransform = useCallback(() => {
     setIsInspectorFocused(false);
@@ -99,12 +128,15 @@ export function useSelectionActions(currentUser) {
     if (!inspectorLockRef.current && !hadPendingLock) return;
 
     const currentEls = elementsRef.current || [];
+    const targetTabId = activeTabIdRef.current;
     const socket = getSocket();
     if (socket && socket.connected) {
       if (inspectorLockRef.current) {
-        const activeIds = selectedElementIds.filter((id) => locks[id] === currentUser?.id);
+        const activeIds = inspectorLockedIdsRef.current.length > 0
+          ? inspectorLockedIdsRef.current
+          : selectedElementIdsRef.current.filter((id) => locksRef.current[id] === currentUserRef.current?.id);
         if (activeIds.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: activeTabId });
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: targetTabId });
         }
         setLocks((prev) => {
           const next = { ...prev };
@@ -140,14 +172,19 @@ export function useSelectionActions(currentUser) {
             type: 'transform',
             elementsBefore: originalInspectorElementsRef.current,
             elementsAfter: currentElements,
-            tabId: activeTabId,
+            tabId: targetTabId,
           });
         }
       }
     }
     inspectorLockRef.current = false;
+    inspectorLockedIdsRef.current = [];
     originalInspectorElementsRef.current = [];
-  }, [selectedElementIds, locks, currentUser, pushHistoryAction, setLocks, setIsInspectorFocused, activeTabId, inspectorLockRef, originalInspectorElementsRef]);
+  }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
+
+  useEffect(() => {
+    endTransformRef.current = handleEndInspectorTransform;
+  }, [handleEndInspectorTransform]);
 
   const handleInspectorChange = useCallback(
     (updatesMap) => {
@@ -240,6 +277,12 @@ export function useSelectionActions(currentUser) {
       return;
     }
 
+    const lockHolderId = locks[elementId];
+    if (lockHolderId && lockHolderId !== currentUser?.id) {
+      notify({ type: 'info', message: 'Someone else is editing this item.' });
+      return;
+    }
+
     const el = elements.find((item) => item.id === elementId);
     if (!el) return;
 
@@ -273,8 +316,25 @@ export function useSelectionActions(currentUser) {
     socket.emit(EVENTS.ELEMENT_UPDATE, {
       batch: [{ elementId, updates }],
       tabId: activeTabId,
+    }, (res) => {
+      if (!res || res.success === false) {
+        setTabs((prev) =>
+          prev.map((t) => {
+            if (t.id !== activeTabId) return t;
+            return {
+              ...t,
+              elements: t.elements.map((item) =>
+                item.id === elementId
+                  ? mergeElement(item, { properties: { locked: currentlyLocked } })
+                  : item
+              )
+            };
+          })
+        );
+        notify({ type: 'error', message: res?.error || "Couldn't update item lock." });
+      }
     });
-  }, [elements, setSelectedElementIds, setTabs, activeTabId, notify]);
+  }, [elements, locks, currentUser, setSelectedElementIds, setTabs, activeTabId, notify]);
 
   const handleDeleteSelected = useCallback(() => {
     const socket = getSocket();
@@ -407,14 +467,14 @@ export function useSelectionActions(currentUser) {
     }
   }, [elements, locks, currentUser, setSelectedElementIds, pushHistoryAction, setTabs, activeTabId, confirm, notify]);
 
-  // Cleanup inspector locks on unmount
+  // Cleanup inspector locks on true unmount only
   useEffect(() => {
     return () => {
-      if (inspectorLockRef.current) {
-        handleEndInspectorTransform();
+      if (inspectorLockRef.current || isLockPendingRef.current) {
+        endTransformRef.current?.();
       }
     };
-  }, [handleEndInspectorTransform, inspectorLockRef]);
+  }, [inspectorLockRef]);
 
   // Global pointerup to release slider drags if mouse leaves slider
   useEffect(() => {

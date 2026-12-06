@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import ActiveUsersWidget from '../sidebar/ActiveUsersWidget.jsx';
 import Icon from '../common/Icon.jsx';
 import { copyTextToClipboard } from '../../lib/dom.js';
@@ -23,8 +23,13 @@ export default function Header({
   onLeaveRoom,
 }) {
   const { notify, confirmDialog } = useNotificationStore();
-  const { showShortcutsModal, showSavesModal } = useUiStore();
-  const [showUsersPopover, setShowUsersPopover] = useState(false);
+  const {
+    showShortcutsModal,
+    showSavesModal,
+    showUsersPopover,
+    setShowUsersPopover,
+    setShowDiceRoller,
+  } = useUiStore();
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
   const [copied, setCopied] = useState(false);
@@ -33,14 +38,14 @@ export default function Header({
   const nameButtonRef = useRef(null);
   const isSubmittingNameRef = useRef(false);
 
-  const closeUsersPopover = (restoreFocus = false) => {
+  const closeUsersPopover = useCallback((restoreFocus = false) => {
     setShowUsersPopover(false);
     if (restoreFocus) {
       setTimeout(() => {
         usersTriggerRef.current?.focus();
       }, 0);
     }
-  };
+  }, [setShowUsersPopover]);
 
   useEffect(() => {
     if (!showUsersPopover) return;
@@ -54,6 +59,8 @@ export default function Header({
         return;
       }
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         closeUsersPopover(true);
       }
     };
@@ -63,7 +70,7 @@ export default function Header({
       document.removeEventListener('pointerdown', handleOutsideClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showUsersPopover, confirmDialog, showShortcutsModal, showSavesModal]);
+  }, [showUsersPopover, setShowUsersPopover, closeUsersPopover, confirmDialog, showShortcutsModal, showSavesModal]);
 
   const handleCopyInvite = async () => {
     try {
@@ -105,14 +112,14 @@ export default function Header({
       aria-hidden={!showHeader}
       className={`transition-all duration-300 ease-in-out flex items-center justify-between gap-1.5 sm:gap-2 z-50 ${
         showHeader
-          ? 'h-16 px-2 sm:px-6 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
+          ? 'min-h-16 py-1.5 sm:h-16 sm:py-0 px-2 sm:px-6 flex-wrap gap-y-1.5 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
           : 'h-0 py-0 px-6 border-b-0 opacity-0 pointer-events-none overflow-hidden invisible'
       }`}
     >
-      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
         <div
           className={`${
-            isEditingName ? 'hidden sm:flex' : 'flex'
+            isEditingName ? 'hidden sm:flex' : 'hidden min-[420px]:flex'
           } w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 items-center justify-center text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-500/20 shrink-0`}
         >
           AG
@@ -236,7 +243,13 @@ export default function Header({
           <button
             ref={usersTriggerRef}
             type="button"
-            onClick={() => setShowUsersPopover((prev) => !prev)}
+            onClick={() => {
+              const nextOpen = !showUsersPopover;
+              if (nextOpen) {
+                setShowDiceRoller(false);
+              }
+              setShowUsersPopover(nextOpen);
+            }}
             aria-expanded={showUsersPopover}
             aria-haspopup="dialog"
             aria-label={`People in this room (${users.length} online)`}
@@ -317,13 +330,13 @@ export default function Header({
                 }
               }}
               autoFocus
-              className="bg-slate-900 border border-sky-500 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold focus:outline-none w-16 sm:w-28"
+              className="bg-slate-900 border border-sky-500 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold focus-visible:ring-2 focus-visible:ring-sky-400 w-16 sm:w-28"
             />
           ) : (
             <button
               ref={nameButtonRef}
               type="button"
-              className="min-h-[26px] flex items-center gap-1 group cursor-pointer max-w-[54px] sm:max-w-[140px] rounded px-1.5 py-1 hover:bg-slate-800/50 transition"
+              className="min-h-[26px] flex items-center gap-1 group cursor-pointer max-w-[48px] min-[400px]:max-w-[76px] sm:max-w-[140px] rounded px-1.5 py-1 hover:bg-slate-800/50 transition"
               onClick={() => {
                 setTempName(currentUser?.name || '');
                 setIsEditingName(true);

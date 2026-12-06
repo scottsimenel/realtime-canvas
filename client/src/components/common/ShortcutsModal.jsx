@@ -34,7 +34,7 @@ const SHORTCUT_GROUPS = [
     items: [
       { keys: ['Space', 'Drag'], label: 'Pan temporarily' },
       { keys: ['Scroll / Pinch'], label: 'Zoom in or out' },
-      { keys: ['+ / -'], label: 'Zoom in / out' },
+      { keys: ['+ / -'], label: 'Zoom in or out' },
       { keys: ['0'], label: 'Reset view' },
       { keys: ['\\'], label: 'Focus mode (hide panels)' },
       { keys: ['?'], label: 'Keyboard shortcuts' },

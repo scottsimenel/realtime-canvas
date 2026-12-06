@@ -290,4 +290,21 @@
 
 ## 📦 WS40 — Pass 3 Verification, Git Push & Pass 4 Re-Audit
 - `[x]` 40.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 127/127 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 40.2 Sync artifacts, commit & push Pass 3, and run Pass 4 3-way re-audits.
+- `[x]` 40.2 Sync artifacts, commit & push Pass 3, and run Pass 4 3-way re-audits.
+
+## 📦 WS41 — Pass 4: Canvas Sync Protocol, Lock Lifecycle, StrictMode Purity & Eraser Layer Order
+- `[x]` 41.1 Fix all 7 `ELEMENT_UPDATE` emits in `Canvas.jsx` to send `{ elementId, updates, tabId }` instead of `{ element, tabId }`, add multi-select fast-flick ack handling + lock-rejection snapshot rollbacks, fix `<StrictMode>` `setUserZoom` updater impurity (`applyStepZoom`), and preserve eraser `_layerIndex`.
+- `[x]` 41.2 Store `locks`, `selectedElementIds`, `activeTabId`, `currentUser`, and `handleEndInspectorTransform` in refs in `useSelectionActions.js` so `ELEMENT_LOCK` acks never trigger premature unmount cleanup mid-drag/mid-edit; harden `handleToggleSelectionLock` with remote lock check and ack rollback.
+- `[x]` 41.3 Emit `ELEMENTS_REORDER` on `'erase'` undo in `historyStore.js` (+ updated regression test in `historyStore.test.js`), purify `useTabEvents.js` & `uploadStore.js` StrictMode updaters, and add arrow-nudge ack rollback in `useKeyboardShortcuts.js`.
+
+## 📦 WS42 — Pass 4: AI Copy Polish, Popover/Shortcut Isolation & Dice Focus Trap
+- `[x]` 42.1 Align Lobby subtitle (`Lobby.jsx`), overwrite save prompt & save-loaded toast (`useSaveEvents.js`), Info card fallback (`Canvas.jsx`), and zoom shortcut label (`ShortcutsModal.jsx`) with canonical copy.
+- `[x]` 42.2 Move `showUsersPopover` into `uiStore.js` (reset in `useRoomReset.js`), isolate `Header` & `DiceRollerWidget` against stacking, add `stopImmediatePropagation()` on `Escape`, focus close button & trap `Tab` in `DiceRollerWidget`, and guard global shortcuts (`useKeyboardShortcuts.js`, `useZenModeShortcut.js`).
+
+## 📦 WS43 — Pass 4: Responsive Zoom Bar, `< 400px` Layouts, WCAG AA Contrast, Focus Restoration & Hit Targets
+- `[x]` 43.1 Prevent `CanvasDock` from overlapping the floating Zoom/Tabletop bar on `640px–1170px` (`xl:top-auto xl:bottom-4 xl:right-4` in `Canvas.jsx`) and fix `< 400px` overflow/clipping across `Header.jsx`, `DiceRollerWidget.jsx`, `SavesModal.jsx`, and `TooltipInspector.jsx`.
+- `[x]` 43.2 Fix WCAG AA contrast on active `"Set as board background"` / `"Restore image"` (`LeftSidebar.jsx`) and lock holder banner (`RightSidebar.jsx`), restore focus after inline asset rename and folder/subfolder forms (`LeftSidebar.jsx`), enlarge switch/button/slider hit targets (`>= 24px`), and replace `focus:outline-none` with `focus-visible:ring-2` across UI inputs.
+
+## 📦 WS44 — Pass 4 Verification, Git Push & Pass 5 Re-Audit
+- `[x]` 44.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 127/127 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 44.2 Sync artifacts, commit & push Pass 4, and run Pass 5 3-way re-audits.

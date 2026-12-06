@@ -209,7 +209,7 @@ export default function RightSidebar({
             placeholder="Search layers…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full px-3 py-2 pl-9 pr-8 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+            className="w-full px-3 py-2 pl-9 pr-8 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
           />
           {searchQuery && (
             <button
@@ -395,7 +395,7 @@ export default function RightSidebar({
                           }
                         }}
                         aria-pressed={isSelected}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer rounded"
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left bg-transparent border-0 min-h-[24px] py-0.5 cursor-pointer rounded"
                       >
                         <span className="text-slate-400 hover:text-slate-200 select-none shrink-0">
                           <Icon name="grip-vertical" className="w-3.5 h-3.5" />
@@ -576,7 +576,11 @@ export default function RightSidebar({
                     >
                       <span className="text-slate-300 flex items-center gap-1.5">
                         <Icon name="lock" className="w-3 h-3 text-slate-300" />
-                        <span style={{ color: lockHolder?.color }} className="font-bold">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: lockHolder?.color || '#38bdf8' }}
+                        />
+                        <span className="font-bold text-slate-100">
                           {lockHolder?.name || 'Someone'}
                         </span>
                         <span>is editing</span>

@@ -82,7 +82,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
               max="24"
               value={penSize}
               onChange={(e) => setPenSize(parseInt(e.target.value, 10))}
-              className="w-20 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+              className="w-20 h-6 bg-transparent cursor-pointer accent-sky-500"
             />
             <span className="text-[10px] font-mono text-slate-300 select-none w-6 text-right">
               {penSize}px
@@ -106,7 +106,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
               max="100"
               value={eraserSize}
               onChange={(e) => setEraserSize(parseInt(e.target.value, 10))}
-              className="w-24 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+              className="w-24 h-6 bg-transparent cursor-pointer accent-sky-500"
             />
             <span className="text-[10px] font-mono text-slate-300 select-none w-8 text-right">
               {eraserSize}px

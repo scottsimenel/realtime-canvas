@@ -412,7 +412,16 @@ describe('historyStore behavioral unit tests', () => {
     }, expect.any(Function));
   });
 
-  test('undo "erase" restores full-stroke deletion when elementsAfter is empty', () => {
+  test('undo "erase" restores full-stroke deletion when elementsAfter is empty and syncs layer order', () => {
+    currentTabs = [
+      {
+        id: 'tab-default',
+        name: 'Main',
+        elements: [{ id: 'token-top', type: 'rectangle', x: 10, y: 10 }],
+      },
+    ];
+    HistoryProvider({ children: null });
+
     const store = getStoreInstance();
     const erasedStroke = { id: 'path-erased', type: 'path', x: 0, y: 0, _layerIndex: 0 };
     store.pushHistoryAction({
@@ -431,6 +440,10 @@ describe('historyStore behavioral unit tests', () => {
       { element: { id: 'path-erased', type: 'path', x: 0, y: 0 }, tabId: 'tab-default' },
       expect.any(Function)
     );
+    expect(mockSocket.emit).toHaveBeenCalledWith('elements-reorder', {
+      orderedIds: ['path-erased', 'token-top'],
+      tabId: 'tab-default',
+    });
   });
 
   test('useHistoryStore throws error when used outside HistoryProvider', () => {

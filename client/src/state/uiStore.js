@@ -13,6 +13,7 @@ export function UiProvider({ children }) {
   const [showTabsBar, setShowTabsBar] = useState(true);
   const [leftPanelTab, setLeftPanelTab] = useState('images'); // 'shapes' | 'images' | 'canvas'
   const [showDiceRoller, setShowDiceRoller] = useState(false);
+  const [showUsersPopover, setShowUsersPopover] = useState(false);
   const [leftPanelCollapsed, setLeftPanelCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
 
@@ -120,6 +121,8 @@ export function UiProvider({ children }) {
     setLeftPanelTab,
     showDiceRoller,
     setShowDiceRoller,
+    showUsersPopover,
+    setShowUsersPopover,
     leftPanelCollapsed,
     setLeftPanelCollapsed,
     rightPanelCollapsed,

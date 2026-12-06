@@ -18,7 +18,7 @@ export function useRoomReset() {
   const { clearUploadState } = useUploadStore();
   const { clearClipboard } = useClipboardStore();
   const { setSelectedElementIds, setIsInspectorFocused } = useSelectionStore();
-  const { setShowSavesModal, setShowShortcutsModal, setShowDiceRoller } = useUiStore();
+  const { setShowSavesModal, setShowShortcutsModal, setShowDiceRoller, setShowUsersPopover } = useUiStore();
   const { resetCanvasState } = useCanvasStore();
 
   return useCallback(() => {
@@ -32,6 +32,7 @@ export function useRoomReset() {
     setShowSavesModal(false);
     setShowShortcutsModal(false);
     setShowDiceRoller(false);
+    setShowUsersPopover(false);
   }, [
     clearHistory,
     clearDiceState,
@@ -43,5 +44,6 @@ export function useRoomReset() {
     setShowSavesModal,
     setShowShortcutsModal,
     setShowDiceRoller,
+    setShowUsersPopover,
   ]);
 }

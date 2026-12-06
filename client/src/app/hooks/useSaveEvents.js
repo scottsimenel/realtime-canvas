@@ -77,7 +77,7 @@ export function useSaveEvents({ setUsers } = {}) {
     if (!save?.name) return;
     const confirmed = await confirm({
       title: 'Overwrite save?',
-      message: `Create a fresh snapshot named "${save.name}" and replace the older "${save.name}"?`,
+      message: `Overwrite "${save.name}" with the current room? This replaces the older save.`,
       confirmLabel: 'Overwrite',
       cancelLabel: 'Cancel',
       tone: 'primary',
@@ -189,7 +189,7 @@ export function useSaveEvents({ setUsers } = {}) {
       setSelectedElementIds([]);
       notify({
         type: 'info',
-        message: 'Save loaded — room updated for everyone in this room.',
+        message: 'Save loaded — room updated for everyone here.',
         duration: 3500,
       });
     };

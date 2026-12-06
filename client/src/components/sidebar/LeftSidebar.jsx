@@ -120,8 +120,34 @@ export default function LeftSidebar({
   const pendingSliderTimeoutRef = useRef(null);
   const boardDimensionEscapeRef = useRef(false);
   const folderButtonRefs = useRef(new Map());
+  const addSubfolderButtonRefs = useRef(new Map());
+  const assetButtonRefs = useRef(new Map());
+  const newFolderButtonRef = useRef(null);
   const folderNameEscapeRef = useRef(false);
   const scaleUnitEscapeRef = useRef(false);
+  const isSubmittingAssetRef = useRef(false);
+  const collapsedFolderIdsRef = useRef(collapsedFolderIds);
+  useEffect(() => {
+    collapsedFolderIdsRef.current = collapsedFolderIds;
+  }, [collapsedFolderIds]);
+
+  const restoreAssetFocus = (assetId) => {
+    setTimeout(() => {
+      assetButtonRefs.current.get(assetId)?.focus();
+    }, 0);
+  };
+
+  const restoreNewFolderFocus = () => {
+    setTimeout(() => {
+      newFolderButtonRef.current?.focus();
+    }, 0);
+  };
+
+  const restoreAddSubfolderFocus = (folderId) => {
+    setTimeout(() => {
+      addSubfolderButtonRefs.current.get(folderId)?.focus();
+    }, 0);
+  };
 
   const [scaleUnitDraft, setScaleUnitDraft] = useState(roomSettings?.gridScaleUnit ?? 'ft');
   const [prevScaleUnit, setPrevScaleUnit] = useState(roomSettings?.gridScaleUnit);
@@ -201,8 +227,9 @@ export default function LeftSidebar({
     setEditingAssetName(img.name);
   };
 
-  const saveAssetRename = (assetId) => {
-    if (editingAssetId !== assetId) return;
+  const saveAssetRename = (assetId, restoreFocus = false) => {
+    if (isSubmittingAssetRef.current || editingAssetId !== assetId) return;
+    isSubmittingAssetRef.current = true;
     const trimmed = editingAssetName.trim();
     const current = (allImageAssets || []).find((a) => a.id === assetId);
     if (trimmed && current && trimmed !== current.name) {
@@ -210,6 +237,12 @@ export default function LeftSidebar({
     }
     setEditingAssetId(null);
     setEditingAssetName('');
+    setTimeout(() => {
+      isSubmittingAssetRef.current = false;
+      if (restoreFocus) {
+        assetButtonRefs.current.get(assetId)?.focus();
+      }
+    }, 0);
   };
 
   const startEditingFolder = (e, folder) => {
@@ -237,15 +270,15 @@ export default function LeftSidebar({
   };
 
   const toggleFolderCollapsed = (folderId) => {
-    setCollapsedFolderIds((prev) => {
-      const next = prev.includes(folderId) ? prev.filter((id) => id !== folderId) : [...prev, folderId];
-      try {
-        localStorage.setItem('canvas_collapsed_folders', JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    const prev = collapsedFolderIdsRef.current;
+    const next = prev.includes(folderId) ? prev.filter((id) => id !== folderId) : [...prev, folderId];
+    collapsedFolderIdsRef.current = next;
+    setCollapsedFolderIds(next);
+    try {
+      localStorage.setItem('canvas_collapsed_folders', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
   };
 
   const submitRootFolder = () => {
@@ -265,6 +298,7 @@ export default function LeftSidebar({
     handleCreateFolder(trimmed, null);
     setNewFolderName('');
     setShowNewFolderForm(false);
+    restoreNewFolderFocus();
   };
 
   const submitSubfolder = (folder) => {
@@ -284,6 +318,7 @@ export default function LeftSidebar({
     handleCreateFolder(trimmed, folder.id);
     setSubfolderName('');
     setCreatingSubfolderParentId(null);
+    restoreAddSubfolderFocus(folder.id);
   };
 
   const confirmPermanentAssetDelete = async (img) => {
@@ -432,6 +467,10 @@ export default function LeftSidebar({
       <div className="relative h-24 w-full">
         {/* Primary clickable spawn thumbnail (sibling to overlay controls, no nested buttons) */}
         <button
+          ref={(node) => {
+            if (node) assetButtonRefs.current.set(img.id, node);
+            else assetButtonRefs.current.delete(img.id);
+          }}
           type="button"
           onClick={() => handleSpawnImage(img.url)}
           aria-label={`Add ${img.name} to board`}
@@ -456,16 +495,21 @@ export default function LeftSidebar({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  saveAssetRename(img.id);
+                  saveAssetRename(img.id, true);
                 } else if (e.key === 'Escape') {
                   e.preventDefault();
+                  isSubmittingAssetRef.current = true;
                   setEditingAssetId(null);
                   setEditingAssetName('');
+                  setTimeout(() => {
+                    isSubmittingAssetRef.current = false;
+                    restoreAssetFocus(img.id);
+                  }, 0);
                 }
               }}
-              onBlur={() => saveAssetRename(img.id)}
+              onBlur={() => saveAssetRename(img.id, false)}
               autoFocus
-              className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500"
+              className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
               onClick={(e) => e.stopPropagation()}
             />
           </div>
@@ -495,7 +539,7 @@ export default function LeftSidebar({
           aria-label={`Set ${img.name} as board background`}
           className={`hidden [@media(hover:hover)]:flex absolute top-1.5 left-1.5 w-6 h-6 rounded-lg border text-slate-300 items-center justify-center active:scale-95 transition cursor-pointer z-10 ${
             roomSettings.backgroundImageUrl === img.url
-              ? 'opacity-100 bg-sky-500 border-sky-400 text-white shadow-sm'
+              ? 'opacity-100 bg-sky-400 border-sky-300 text-slate-950 shadow-sm'
               : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto bg-slate-900/90 border-slate-700 hover:bg-slate-800 hover:text-sky-400'
           }`}
           title="Set as board background"
@@ -566,7 +610,7 @@ export default function LeftSidebar({
             aria-label={`Set ${img.name} as board background`}
             className={`w-6 h-6 rounded flex items-center justify-center border cursor-pointer ${
               roomSettings.backgroundImageUrl === img.url
-                ? 'bg-sky-500 border-sky-400 text-white'
+                ? 'bg-sky-400 border-sky-300 text-slate-950'
                 : 'bg-slate-950 border-slate-800 text-slate-300'
             }`}
             title="Set as board background"
@@ -710,7 +754,7 @@ export default function LeftSidebar({
                 }}
                 onBlur={() => saveFolderRename(folder.id)}
                 autoFocus
-                className="text-xs bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500 max-w-[120px]"
+                className="text-xs bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 max-w-[120px]"
                 onClick={(e) => e.stopPropagation()}
               />
             </div>
@@ -723,7 +767,7 @@ export default function LeftSidebar({
               type="button"
               aria-expanded={!isCollapsed}
               onClick={() => toggleFolderCollapsed(folder.id)}
-              className="flex items-center gap-1.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer rounded"
+              className="flex items-center gap-1.5 min-w-0 flex-1 text-left bg-transparent border-0 min-h-[24px] py-0.5 cursor-pointer rounded"
             >
               <Icon
                 name={isCollapsed ? 'chevron-right' : 'chevron-down'}
@@ -744,6 +788,10 @@ export default function LeftSidebar({
           <div className="flex items-center gap-0.5 pointer-events-auto shrink-0">
             {!isAtMaxDepth && (
               <button
+                ref={(node) => {
+                  if (node) addSubfolderButtonRefs.current.set(folder.id, node);
+                  else addSubfolderButtonRefs.current.delete(folder.id);
+                }}
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -826,9 +874,10 @@ export default function LeftSidebar({
                       setCreatingSubfolderParentId(null);
                       setSubfolderName('');
                       setSubfolderError('');
+                      restoreAddSubfolderFocus(folder.id);
                     }
                   }}
-                  className="w-full text-xs bg-slate-900 border border-slate-750 text-slate-100 placeholder-slate-400 px-2 py-1 rounded-lg focus:outline-none focus:border-sky-500"
+                  className="w-full text-xs bg-slate-900 border border-slate-750 text-slate-100 placeholder-slate-400 px-2 py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
                   autoFocus
                 />
                 {subfolderError && (
@@ -841,15 +890,16 @@ export default function LeftSidebar({
                       setCreatingSubfolderParentId(null);
                       setSubfolderName('');
                       setSubfolderError('');
+                      restoreAddSubfolderFocus(folder.id);
                     }}
-                    className="px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white transition cursor-pointer"
+                    className="min-h-[26px] px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
                     onClick={() => submitSubfolder(folder)}
-                    className="px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition cursor-pointer"
+                    className="min-h-[26px] px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition cursor-pointer"
                   >
                     Create
                   </button>
@@ -1088,7 +1138,7 @@ export default function LeftSidebar({
                   step="0.05"
                   value={spawnFillOpacity}
                   onChange={(e) => setSpawnFillOpacity(parseFloat(e.target.value))}
-                  className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                  className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                 />
               </div>
 
@@ -1104,13 +1154,13 @@ export default function LeftSidebar({
                     aria-checked={spawnStrokeEnabled}
                     aria-label="Toggle shape outline"
                     onClick={() => setSpawnStrokeEnabled(!spawnStrokeEnabled)}
-                    className={`w-9 h-5 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
+                    className={`w-10 h-6 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
                       spawnStrokeEnabled
                         ? 'bg-sky-500 border-sky-600 justify-end'
                         : 'bg-slate-950/80 border-slate-700 justify-start'
                     }`}
                   >
-                    <span className="w-3.5 h-3.5 rounded-full bg-white shadow-sm" />
+                    <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
                   </button>
                 </div>
 
@@ -1160,7 +1210,7 @@ export default function LeftSidebar({
                         step="1"
                         value={spawnStrokeWidth}
                         onChange={(e) => setSpawnStrokeWidth(parseInt(e.target.value, 10))}
-                        className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                        className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                       />
                     </div>
 
@@ -1177,7 +1227,7 @@ export default function LeftSidebar({
                         step="0.05"
                         value={spawnStrokeOpacity}
                         onChange={(e) => setSpawnStrokeOpacity(parseFloat(e.target.value))}
-                        className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                        className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                       />
                     </div>
                   </div>
@@ -1322,7 +1372,7 @@ export default function LeftSidebar({
                       type="button"
                       aria-pressed={activeFilter === filter.id}
                       onClick={() => setActiveFilter(filter.id)}
-                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border transition cursor-pointer ${
+                      className={`min-h-[26px] px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border transition cursor-pointer ${
                         activeFilter === filter.id
                           ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
                           : 'bg-slate-950/40 border-slate-800 text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -1358,9 +1408,10 @@ export default function LeftSidebar({
                             setShowNewFolderForm(false);
                             setNewFolderName('');
                             setRootFolderError('');
+                            restoreNewFolderFocus();
                           }
                         }}
-                        className="w-full text-xs bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-400 px-2 py-1 rounded-lg focus:outline-none focus:border-sky-500"
+                        className="w-full text-xs bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-400 px-2 py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
                         autoFocus
                       />
                       {rootFolderError && (
@@ -1373,15 +1424,16 @@ export default function LeftSidebar({
                             setShowNewFolderForm(false);
                             setNewFolderName('');
                             setRootFolderError('');
+                            restoreNewFolderFocus();
                           }}
-                          className="px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white transition cursor-pointer"
+                          className="min-h-[26px] px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white transition cursor-pointer"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
                           onClick={submitRootFolder}
-                          className="px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition cursor-pointer"
+                          className="min-h-[26px] px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition cursor-pointer"
                         >
                           Create
                         </button>
@@ -1390,6 +1442,7 @@ export default function LeftSidebar({
                   ) : (
                     <div className="flex justify-between items-center">
                       <button
+                        ref={newFolderButtonRef}
                         type="button"
                         onClick={() => {
                           setRootFolderError('');
@@ -1452,16 +1505,21 @@ export default function LeftSidebar({
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
-                                    saveAssetRename(img.id);
+                                    saveAssetRename(img.id, true);
                                   } else if (e.key === 'Escape') {
                                     e.preventDefault();
+                                    isSubmittingAssetRef.current = true;
                                     setEditingAssetId(null);
                                     setEditingAssetName('');
+                                    setTimeout(() => {
+                                      isSubmittingAssetRef.current = false;
+                                      restoreAssetFocus(img.id);
+                                    }, 0);
                                   }
                                 }}
-                                onBlur={() => saveAssetRename(img.id)}
+                                onBlur={() => saveAssetRename(img.id, false)}
                                 autoFocus
-                                className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1 py-0.5 rounded focus:outline-none focus:border-sky-500"
+                                className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1 py-0.5 rounded focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
                                 onClick={(e) => e.stopPropagation()}
                               />
                             </div>
@@ -1485,10 +1543,14 @@ export default function LeftSidebar({
                           )}
 
                           <button
+                            ref={(node) => {
+                              if (node) assetButtonRefs.current.set(img.id, node);
+                              else assetButtonRefs.current.delete(img.id);
+                            }}
                             type="button"
                             onClick={() => toggleHideAsset(img.url)}
                             aria-label={`Restore ${img.name}`}
-                            className="absolute top-1.5 right-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:bg-emerald-400 hover:scale-105 active:scale-95 transition cursor-pointer z-10"
+                            className="absolute top-1.5 right-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-emerald-400 text-slate-950 flex items-center justify-center shadow-lg hover:bg-emerald-300 hover:scale-105 active:scale-95 transition cursor-pointer z-10"
                             title="Restore image"
                           >
                             <Icon name="eye" className="w-3.5 h-3.5" />
@@ -1518,7 +1580,7 @@ export default function LeftSidebar({
                       ? visibleAssets.filter((a) => !a.folderId)
                       : visibleAssets;
                     const normalizedSearch = searchQuery.trim().toLowerCase();
-                    const hasMatchingFolders = normalizedSearch
+                    const hasMatchingFolders = activeFilter !== 'presets' && normalizedSearch
                       ? folders.some((f) => f.name.toLowerCase().includes(normalizedSearch))
                       : false;
                     const showFilteredEmpty =
@@ -1806,7 +1868,7 @@ export default function LeftSidebar({
                               e.currentTarget.blur();
                             }
                           }}
-                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus:outline-none focus:border-sky-500"
+                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
                         />
                       </div>
                       <div className="flex-1 space-y-1">
@@ -1839,7 +1901,7 @@ export default function LeftSidebar({
                               e.currentTarget.blur();
                             }
                           }}
-                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus:outline-none focus:border-sky-500"
+                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
                         />
                       </div>
                     </div>
@@ -1947,7 +2009,7 @@ export default function LeftSidebar({
                       }}
                       onMouseUp={() => handleUpdateRoomSettings({ gridSize: gridSizeDraft })}
                       onTouchEnd={() => handleUpdateRoomSettings({ gridSize: gridSizeDraft })}
-                      className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                      className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
 
@@ -1970,7 +2032,7 @@ export default function LeftSidebar({
                       }}
                       onMouseUp={() => handleUpdateRoomSettings({ gridLineWidth: gridLineWidthDraft })}
                       onTouchEnd={() => handleUpdateRoomSettings({ gridLineWidth: gridLineWidthDraft })}
-                      className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                      className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
 

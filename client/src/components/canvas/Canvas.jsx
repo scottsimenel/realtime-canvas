@@ -56,6 +56,14 @@ const hasElementsChanged = (before, after) => {
   return false;
 };
 
+const buildElementTransformUpdates = (el) => ({
+  x: el.x,
+  y: el.y,
+  width: el.width,
+  height: el.height,
+  properties: el.properties,
+});
+
 const getCanvasCursorClass = (activeTool, isSpacePressed, activeDragMode, hoverCursor) => {
   if (activeTool === 'eraser') return 'cursor-none';
   if (activeTool === 'pen' || activeTool === 'measure') return 'cursor-crosshair';
@@ -169,31 +177,32 @@ export default function Canvas({
     }
   }, [tabId]);
 
+  const applyStepZoom = useCallback((direction) => {
+    const prev = userZoomRef.current;
+    const next = calculateMultiplicativeZoom(prev, direction);
+    userZoomRef.current = next;
+    setUserZoom(next);
+    setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
+  }, []);
+
   // Handle keyboard-triggered viewport actions (reset, zoom, clear-ruler)
   useEffect(() => {
     if (!viewportActionTrigger) return;
     setTimeout(() => {
       if (viewportActionTrigger.type === 'reset') {
+        userZoomRef.current = 1;
         setUserZoom(1);
         setPanOffset({ x: 0, y: 0 });
       } else if (viewportActionTrigger.type === 'zoom-in') {
-        setUserZoom((prev) => {
-          const next = calculateMultiplicativeZoom(prev, 'in');
-          setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
-          return next;
-        });
+        applyStepZoom('in');
       } else if (viewportActionTrigger.type === 'zoom-out') {
-        setUserZoom((prev) => {
-          const next = calculateMultiplicativeZoom(prev, 'out');
-          setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
-          return next;
-        });
+        applyStepZoom('out');
       } else if (viewportActionTrigger.type === 'clear-ruler') {
         setMeasurePoints(null);
       }
       setViewportActionTrigger(null);
     }, 0);
-  }, [viewportActionTrigger, setViewportActionTrigger]);
+  }, [viewportActionTrigger, setViewportActionTrigger, applyStepZoom]);
 
   // Handle locate element trigger
   useEffect(() => {
@@ -242,6 +251,15 @@ export default function Canvas({
     elementsRef.current = elements;
   }, [elements]);
 
+  const restoreElementsSnapshot = useCallback((snapshotList) => {
+    if (!snapshotList || snapshotList.length === 0) return;
+    const byId = new Map(snapshotList.map((item) => [item.id, item]));
+    if (Array.isArray(elementsRef.current)) {
+      elementsRef.current = elementsRef.current.map((el) => byId.get(el.id) || el);
+    }
+    setElements((prev) => prev.map((el) => byId.get(el.id) || el));
+  }, [setElements]);
+
   const finishMultiTouchDrag = useCallback((pointerId) => {
     const session = multiTouchDragsRef.current[pointerId];
     if (!session) return false;
@@ -261,7 +279,11 @@ export default function Canvas({
     const socket = socketRef.current;
     if (socket && socket.connected && session.hasLock) {
       if (currentElement) {
-        socket.emit(EVENTS.ELEMENT_UPDATE, { element: currentElement, tabId });
+        socket.emit(EVENTS.ELEMENT_UPDATE, {
+          elementId: currentElement.id,
+          updates: buildElementTransformUpdates(currentElement),
+          tabId,
+        });
       }
       socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: session.elementId, tabId });
     }
@@ -676,6 +698,7 @@ export default function Canvas({
           const { element, offsetX, offsetY } = dragCandidate;
           const pId = e.pointerId;
           const targetId = element.id;
+          const originalSnapshot = JSON.parse(JSON.stringify(element));
 
           multiTouchDragsRef.current[pId] = {
             pointerId: pId,
@@ -683,7 +706,7 @@ export default function Canvas({
             offsetX,
             offsetY,
             hasLock: false,
-            originalElement: JSON.parse(JSON.stringify(element)),
+            originalElement: originalSnapshot,
           };
 
           const activeDraggedIds = Object.values(multiTouchDragsRef.current).map((s) => s.elementId);
@@ -703,7 +726,11 @@ export default function Canvas({
               } else {
                 const currentElement = elementsRef.current.find((el) => el.id === targetId);
                 if (currentElement) {
-                  socket.emit(EVENTS.ELEMENT_UPDATE, { element: currentElement, tabId });
+                  socket.emit(EVENTS.ELEMENT_UPDATE, {
+                    elementId: currentElement.id,
+                    updates: buildElementTransformUpdates(currentElement),
+                    tabId,
+                  });
                 }
                 socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: targetId, tabId });
               }
@@ -717,6 +744,9 @@ export default function Canvas({
                   setDragState(null);
                 }
               }
+              restoreElementsSnapshot([originalSnapshot]);
+              triggerRedraw();
+              notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
             }
           });
 
@@ -832,10 +862,21 @@ export default function Canvas({
               } else {
                 const currentElement = elementsRef.current.find((el) => el.id === pinchTarget.id);
                 if (currentElement) {
-                  socket.emit(EVENTS.ELEMENT_UPDATE, { element: currentElement, tabId });
+                  socket.emit(EVENTS.ELEMENT_UPDATE, {
+                    elementId: currentElement.id,
+                    updates: buildElementTransformUpdates(currentElement),
+                    tabId,
+                  });
                 }
                 socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: pinchTarget.id, tabId });
               }
+            } else {
+              if (dragStateRef.current && dragStateRef.current.mode === 'token-pinch-resize' && dragStateRef.current.elementId === pinchTarget.id) {
+                setDragState(null);
+              }
+              restoreElementsSnapshot(originalElements);
+              triggerRedraw();
+              notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
             }
           });
         }
@@ -972,6 +1013,9 @@ export default function Canvas({
               height: resized.height,
             };
 
+            if (Array.isArray(elementsRef.current)) {
+              elementsRef.current = elementsRef.current.map((item) => (item.id === drag.elementId ? updated : item));
+            }
             setElements((prev) =>
               prev.map((item) => (item.id === drag.elementId ? updated : item))
             );
@@ -979,7 +1023,13 @@ export default function Canvas({
             const socket = socketRef.current;
             if (drag.hasLock && socket && socket.connected) {
               socket.emit(EVENTS.ELEMENT_UPDATE, {
-                element: updated,
+                elementId: updated.id,
+                updates: {
+                  x: resized.x,
+                  y: resized.y,
+                  width: resized.width,
+                  height: resized.height,
+                },
                 tabId,
               });
             }
@@ -1306,7 +1356,10 @@ export default function Canvas({
         startY: coords.y,
         isTouch: e.pointerType === 'touch',
         originalElementsMap: new Map(
-          elements.filter((el) => el.type === 'path').map((el) => [el.id, JSON.parse(JSON.stringify(el))])
+          elements
+            .map((el, idx) => ({ el, idx }))
+            .filter(({ el }) => el.type === 'path')
+            .map(({ el, idx }) => [el.id, { ...JSON.parse(JSON.stringify(el)), _layerIndex: idx }])
         ),
       });
       eraserHoverRef.current = coords;
@@ -1380,6 +1433,11 @@ export default function Canvas({
             return;
           }
 
+          const originalGroupElements = targetIds
+            .map((id) => elements.find((el) => el.id === id))
+            .filter(Boolean)
+            .map((el) => JSON.parse(JSON.stringify(el)));
+
           setDragState({
             mode: handle === 'rotate' ? 'group-rotate' : 'group-resize',
             handleType: handle,
@@ -1388,15 +1446,12 @@ export default function Canvas({
             initialMouseY: coords.y,
             initialElements: elements.map(el => ({ ...el, properties: { ...el.properties } })),
             lockedIds: [],
-            originalElements: targetIds
-              .map((id) => elements.find((el) => el.id === id))
-              .filter(Boolean)
-              .map((el) => JSON.parse(JSON.stringify(el))),
+            originalElements: originalGroupElements,
           });
 
           socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
             if (response && response.success && response.lockedIds) {
-              if (dragStateRef.current) {
+              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
                 dragStateRef.current.lockedIds = response.lockedIds;
                 setLocks(prev => {
                   const next = { ...prev };
@@ -1405,7 +1460,26 @@ export default function Canvas({
                   });
                   return next;
                 });
+              } else {
+                const batch = response.lockedIds
+                  .map((id) => elementsRef.current.find((el) => el.id === id))
+                  .filter(Boolean)
+                  .map((el) => ({
+                    elementId: el.id,
+                    updates: buildElementTransformUpdates(el),
+                  }));
+                if (batch.length > 0) {
+                  socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+                }
+                socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
               }
+            } else {
+              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
+                setDragState(null);
+              }
+              restoreElementsSnapshot(originalGroupElements);
+              triggerRedraw();
+              notify({ type: 'info', message: 'Someone else is editing those items.', duration: 2400 });
             }
           });
           return;
@@ -1422,6 +1496,7 @@ export default function Canvas({
         if (!activeElement.properties?.locked && !isLockedBySomeoneElse) {
           const handle = getHandleAtCoords(coords.x, coords.y, activeElement, scale);
           if (handle) {
+            const originalResizeSnapshot = [JSON.parse(JSON.stringify(activeElement))];
             setDragState({
               elementId: activeElement.id,
               mode: handle === 'rotate' ? 'rotate' : 'resize',
@@ -1435,7 +1510,7 @@ export default function Canvas({
               initialMouseY: coords.y,
               aspectRatio: activeElement.width / activeElement.height,
               hasLock: false,
-              originalElements: [JSON.parse(JSON.stringify(activeElement))],
+              originalElements: originalResizeSnapshot,
             });
 
             const activeId = activeElement.id;
@@ -1447,7 +1522,11 @@ export default function Canvas({
                 } else {
                   const currentElement = elementsRef.current.find((el) => el.id === activeId);
                   if (currentElement) {
-                    socket.emit(EVENTS.ELEMENT_UPDATE, { element: currentElement, tabId });
+                    socket.emit(EVENTS.ELEMENT_UPDATE, {
+                      elementId: currentElement.id,
+                      updates: buildElementTransformUpdates(currentElement),
+                      tabId,
+                    });
                   }
                   socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: activeId, tabId });
                 }
@@ -1455,6 +1534,9 @@ export default function Canvas({
                 if (dragStateRef.current && dragStateRef.current.elementId === activeId) {
                   setDragState(null);
                 }
+                restoreElementsSnapshot(originalResizeSnapshot);
+                triggerRedraw();
+                notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
               }
             });
             return;
@@ -1501,6 +1583,11 @@ export default function Canvas({
         adjustElementsToFront?.(selectedElementIds);
         const bbox = getGroupBoundingBox(selectedElementIds, elements);
         if (bbox) {
+          const originalGroupMoveElements = targetIds
+            .map((id) => elements.find((el) => el.id === id))
+            .filter(Boolean)
+            .map((el) => JSON.parse(JSON.stringify(el)));
+
           setDragState({
             mode: 'group-move',
             bbox,
@@ -1509,15 +1596,12 @@ export default function Canvas({
             offsetY: coords.y,
             initialElements: elements.map(el => ({ ...el, properties: { ...el.properties } })),
             lockedIds: [],
-            originalElements: targetIds
-              .map((id) => elements.find((el) => el.id === id))
-              .filter(Boolean)
-              .map((el) => JSON.parse(JSON.stringify(el))),
+            originalElements: originalGroupMoveElements,
           });
 
           socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
             if (response && response.success && response.lockedIds) {
-              if (dragStateRef.current) {
+              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
                 dragStateRef.current.lockedIds = response.lockedIds;
                 setLocks(prev => {
                   const next = { ...prev };
@@ -1526,7 +1610,26 @@ export default function Canvas({
                   });
                   return next;
                 });
+              } else {
+                const batch = response.lockedIds
+                  .map((id) => elementsRef.current.find((el) => el.id === id))
+                  .filter(Boolean)
+                  .map((el) => ({
+                    elementId: el.id,
+                    updates: buildElementTransformUpdates(el),
+                  }));
+                if (batch.length > 0) {
+                  socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+                }
+                socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
               }
+            } else {
+              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
+                setDragState(null);
+              }
+              restoreElementsSnapshot(originalGroupMoveElements);
+              triggerRedraw();
+              notify({ type: 'info', message: 'Someone else is editing those items.', duration: 2400 });
             }
           });
           return;
@@ -1536,13 +1639,14 @@ export default function Canvas({
       setSelectedElementIds([element.id]);
       adjustElementsToFront?.([element.id]);
 
+      const originalMoveSnapshot = [JSON.parse(JSON.stringify(element))];
       setDragState({
         elementId: element.id,
         mode: 'move',
         offsetX: coords.x - element.x,
         offsetY: coords.y - element.y,
         hasLock: false,
-        originalElements: [JSON.parse(JSON.stringify(element))],
+        originalElements: originalMoveSnapshot,
       });
 
       const targetId = element.id;
@@ -1554,7 +1658,11 @@ export default function Canvas({
           } else {
             const currentElement = elementsRef.current.find((el) => el.id === targetId);
             if (currentElement) {
-              socket.emit(EVENTS.ELEMENT_UPDATE, { element: currentElement, tabId });
+              socket.emit(EVENTS.ELEMENT_UPDATE, {
+                elementId: currentElement.id,
+                updates: buildElementTransformUpdates(currentElement),
+                tabId,
+              });
             }
             socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: targetId, tabId });
           }
@@ -1562,6 +1670,9 @@ export default function Canvas({
           if (dragStateRef.current && dragStateRef.current.elementId === targetId) {
             setDragState(null);
           }
+          restoreElementsSnapshot(originalMoveSnapshot);
+          triggerRedraw();
+          notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
         }
       });
     } else {
@@ -2170,7 +2281,11 @@ export default function Canvas({
         if (socket && socket.connected && drag.hasLock) {
           const currentElement = elementsRef.current.find((el) => el.id === drag.elementId) || elements.find((el) => el.id === drag.elementId);
           if (currentElement) {
-            socket.emit(EVENTS.ELEMENT_UPDATE, { element: currentElement, tabId });
+            socket.emit(EVENTS.ELEMENT_UPDATE, {
+              elementId: currentElement.id,
+              updates: buildElementTransformUpdates(currentElement),
+              tabId,
+            });
           }
           socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: drag.elementId, tabId });
         }
@@ -2279,7 +2394,7 @@ export default function Canvas({
         >
           <div className="border-b border-slate-800/85 pb-1.5 flex items-center justify-between">
             <span className="font-bold text-slate-100 text-sm truncate max-w-[210px]">
-              {activeTooltipElement.properties.tooltip.title || 'Info'}
+              {activeTooltipElement.properties.tooltip.title || 'Info card'}
             </span>
           </div>
 
@@ -2397,7 +2512,7 @@ export default function Canvas({
       {/* Floating Zoom & Tabletop Controls */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-3 right-3 sm:top-auto sm:bottom-4 sm:right-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl p-1 sm:p-1.5 shadow-lg select-none"
+        className="absolute top-3 right-3 xl:top-auto xl:bottom-4 xl:right-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl p-1 sm:p-1.5 shadow-lg select-none"
       >
         {onToggleTabletopMode && (
           <>
@@ -2427,11 +2542,7 @@ export default function Canvas({
           type="button"
           aria-label="Zoom out"
           onClick={() => {
-            setUserZoom((prev) => {
-              const next = calculateMultiplicativeZoom(prev, 'out');
-              setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
-              return next;
-            });
+            applyStepZoom('out');
             triggerRedraw();
           }}
           className="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center justify-center font-bold text-lg select-none cursor-pointer active:scale-95"
@@ -2443,6 +2554,7 @@ export default function Canvas({
           type="button"
           aria-label="Reset view"
           onClick={() => {
+            userZoomRef.current = 1;
             setUserZoom(1);
             setPanOffset({ x: 0, y: 0 });
             triggerRedraw();
@@ -2461,11 +2573,7 @@ export default function Canvas({
           type="button"
           aria-label="Zoom in"
           onClick={() => {
-            setUserZoom((prev) => {
-              const next = calculateMultiplicativeZoom(prev, 'in');
-              setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
-              return next;
-            });
+            applyStepZoom('in');
             triggerRedraw();
           }}
           className="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center justify-center font-bold text-lg select-none cursor-pointer active:scale-95"

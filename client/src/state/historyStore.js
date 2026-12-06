@@ -198,6 +198,13 @@ export function HistoryProvider({ children }) {
           const sortedBefore = [...action.elementsBefore].sort(
             (a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999)
           );
+          const currentTab = (tabsRef.current || []).find((t) => t.id === targetTabId);
+          const orderedSnapshot = currentTab
+            ? currentTab.elements.filter((el) => !toDeleteIds.includes(el.id))
+            : [];
+          let restoredCount = 0;
+          let hasFailed = false;
+
           sortedBefore.forEach((element) => {
             const cleanElement = { ...element };
             const targetIndex = cleanElement._layerIndex;
@@ -205,6 +212,15 @@ export function HistoryProvider({ children }) {
 
             socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
               if (res && res.success) {
+                const filtered = orderedSnapshot.filter((el) => el.id !== cleanElement.id);
+                orderedSnapshot.length = 0;
+                orderedSnapshot.push(...filtered);
+                if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex <= orderedSnapshot.length) {
+                  orderedSnapshot.splice(targetIndex, 0, cleanElement);
+                } else {
+                  orderedSnapshot.push(cleanElement);
+                }
+
                 setTabs((prev) =>
                   prev.map((t) => {
                     if (t.id !== targetTabId) return t;
@@ -220,7 +236,20 @@ export function HistoryProvider({ children }) {
                     };
                   })
                 );
+
+                restoredCount++;
+                if (
+                  restoredCount === sortedBefore.length &&
+                  !hasFailed &&
+                  sortedBefore.some((e) => typeof e._layerIndex === 'number')
+                ) {
+                  socket.emit(EVENTS.ELEMENTS_REORDER, {
+                    orderedIds: orderedSnapshot.map((el) => el.id),
+                    tabId: targetTabId,
+                  });
+                }
               } else {
+                hasFailed = true;
                 restoreOnError();
               }
             });

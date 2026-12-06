@@ -35,8 +35,9 @@ export default function DiceRollerWidget({
   handleReroll,
 }) {
   const { confirmDialog } = useNotificationStore();
-  const { showShortcutsModal, showSavesModal } = useUiStore();
+  const { showShortcutsModal, showSavesModal, setShowUsersPopover } = useUiStore();
   const panelRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const [expandedRollId, setExpandedRollId] = useState(null);
   const [modifierInput, setModifierInput] = useState(String(modifier));
   const [prevModifier, setPrevModifier] = useState(modifier);
@@ -52,6 +53,10 @@ export default function DiceRollerWidget({
 
   useEffect(() => {
     if (!showDiceRoller) return undefined;
+    setShowUsersPopover(false);
+    const focusTimer = setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 0);
 
     const closeRoller = () => {
       setShowDiceRoller(false);
@@ -68,7 +73,31 @@ export default function DiceRollerWidget({
 
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         closeRoller();
+        return;
+      }
+
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusable = Array.from(
+          panelRef.current.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length > 0) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          } else if (!panelRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
         return;
       }
 
@@ -108,6 +137,7 @@ export default function DiceRollerWidget({
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
+      clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
@@ -121,6 +151,7 @@ export default function DiceRollerWidget({
     setModifier,
     handleRollDice,
     setShowDiceRoller,
+    setShowUsersPopover,
     setHoveredRoll,
   ]);
 
@@ -146,6 +177,7 @@ export default function DiceRollerWidget({
           <span>Dice roller</span>
         </h2>
         <button
+          ref={closeButtonRef}
           type="button"
           onClick={() => {
             setShowDiceRoller(false);
@@ -177,7 +209,7 @@ export default function DiceRollerWidget({
               onChange={(e) => setEnable3dDice(e.target.checked)}
               className="sr-only peer"
             />
-            <div className="w-9 h-5 bg-slate-800 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-300 after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500 peer-checked:after:bg-white"></div>
+            <div className="w-10 h-6 bg-slate-800 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-slate-300 after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500 peer-checked:after:bg-white"></div>
           </label>
         </div>
 
@@ -196,7 +228,7 @@ export default function DiceRollerWidget({
               step="0.1"
               value={diceSizeMultiplier}
               onChange={(e) => setDiceSizeMultiplier(parseFloat(e.target.value))}
-              className="w-full accent-indigo-500 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+              className="w-full accent-indigo-500 h-6 bg-transparent cursor-pointer"
             />
           </div>
         )}
@@ -289,7 +321,7 @@ export default function DiceRollerWidget({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 min-[390px]:grid-cols-2 gap-2.5">
           {['d4', 'd6', 'd8', 'd10', 'd12', 'd100'].map((type) => {
             const count = mixedDice[type] || 0;
             return (
@@ -377,7 +409,7 @@ export default function DiceRollerWidget({
               }
             }}
             onBlur={() => commitModifierInput(modifierInput)}
-            className="w-14 h-8 text-center text-sm font-bold font-mono bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500"
+            className="w-14 h-8 text-center text-sm font-bold font-mono bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-indigo-500"
           />
           <button
             type="button"

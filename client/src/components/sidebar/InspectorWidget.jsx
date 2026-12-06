@@ -191,7 +191,7 @@ function InspectorWidgetContent({
                 }
               }}
               onChange={(e) => setInputWidth(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+              className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
             />
           </div>
           <div>
@@ -228,7 +228,7 @@ function InspectorWidgetContent({
                 }
               }}
               onChange={(e) => setInputHeight(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+              className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
             />
           </div>
         </div>
@@ -264,7 +264,7 @@ function InspectorWidgetContent({
                   },
                 }));
               }}
-              className="flex-1 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+              className="flex-1 h-6 bg-transparent cursor-pointer accent-sky-500"
             />
             <input
               id={rotationId}
@@ -296,7 +296,7 @@ function InspectorWidgetContent({
                 }
               }}
               onChange={(e) => setInputRotation(e.target.value)}
-              className="w-16 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-center text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+              className="w-16 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-center text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
             />
           </div>
         </div>
@@ -401,7 +401,7 @@ function InspectorWidgetContent({
                   const newType = e.target.value;
                   handleInspectorChange({ type: newType });
                 }}
-                className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-sky-500 transition cursor-pointer"
+                className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition cursor-pointer"
               >
                 <option value="" disabled>Mixed shapes</option>
                 <option value="rectangle">Rectangle</option>
@@ -475,7 +475,7 @@ function InspectorWidgetContent({
                 onMouseUp={handleEndInspectorTransform}
                 onTouchEnd={handleEndInspectorTransform}
                 onChange={(e) => handleInspectorChange({ properties: { fillOpacity: parseFloat(e.target.value) } })}
-                className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
               />
             </div>
 
@@ -494,7 +494,7 @@ function InspectorWidgetContent({
                     const nextEnabled = !allStrokeEnabled;
                     handleInspectorChange({ properties: { strokeEnabled: nextEnabled } });
                   }}
-                  className={`w-9 h-5 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
+                  className={`w-10 h-6 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
                     allStrokeEnabled
                       ? 'bg-sky-500 border-sky-600 justify-end'
                       : someStrokeEnabled
@@ -502,7 +502,7 @@ function InspectorWidgetContent({
                       : 'bg-slate-950/80 border-slate-700 justify-start'
                   }`}
                 >
-                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-sm" />
+                  <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
                 </button>
               </div>
 
@@ -567,7 +567,7 @@ function InspectorWidgetContent({
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
                       onChange={(e) => handleInspectorChange({ properties: { strokeWidth: parseInt(e.target.value, 10) } })}
-                      className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                      className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
 
@@ -598,7 +598,7 @@ function InspectorWidgetContent({
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
                       onChange={(e) => handleInspectorChange({ properties: { strokeOpacity: parseFloat(e.target.value) } })}
-                      className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                      className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
                 </div>

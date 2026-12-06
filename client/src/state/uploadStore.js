@@ -49,15 +49,19 @@ export function UploadProvider({ children }) {
   }, []);
 
   const toggleHideAsset = useCallback((url) => {
-    setHiddenAssetUrls((prev) => {
-      const next = prev.includes(url) ? prev.filter((u) => u !== url) : [...prev, url];
+    const next = hiddenAssetUrls.includes(url)
+      ? hiddenAssetUrls.filter((u) => u !== url)
+      : [...hiddenAssetUrls, url];
+    setHiddenAssetUrls(next);
+    try {
       localStorage.setItem('canvas_hidden_assets', JSON.stringify(next));
-      if (next.length === 0) {
-        setShowHiddenMode(false);
-      }
-      return next;
-    });
-  }, []);
+    } catch {
+      // Ignore storage errors
+    }
+    if (next.length === 0) {
+      setShowHiddenMode(false);
+    }
+  }, [hiddenAssetUrls]);
 
   const restoreAllHiddenAssets = useCallback(() => {
     setHiddenAssetUrls([]);

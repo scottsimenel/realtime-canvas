@@ -3,7 +3,6 @@ import { useEffect } from 'react';
 import { getSocket } from '../../lib/socket.js';
 import { locksArrayToMap } from '../../lib/locks.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
-import { useSelectionStore } from '../../state/selectionStore.js';
 import { useHistoryStore } from '../../state/historyStore.js';
 
 /**
@@ -11,7 +10,6 @@ import { useHistoryStore } from '../../state/historyStore.js';
  */
 export function useTabEvents({ setUsers }) {
   const { setTabs, setActiveTabId } = useCanvasStore();
-  const { setSelectedElementIds } = useSelectionStore();
   const { pruneTabHistory } = useHistoryStore();
 
   useEffect(() => {
@@ -36,13 +34,9 @@ export function useTabEvents({ setUsers }) {
       if (updatedUsers) {
         setUsers(updatedUsers);
       }
-      setActiveTabId((currentActiveTabId) => {
-        if (currentActiveTabId === tabId) {
-          setSelectedElementIds([]);
-          return fallbackTabId;
-        }
-        return currentActiveTabId;
-      });
+      setActiveTabId((currentActiveTabId) => (
+        currentActiveTabId === tabId ? fallbackTabId : currentActiveTabId
+      ));
     };
 
     const onTabRenamed = ({ tabId, name }) => {
@@ -60,5 +54,5 @@ export function useTabEvents({ setUsers }) {
       s.off(EVENTS.TAB_DELETED, onTabDeleted);
       s.off(EVENTS.TAB_RENAMED, onTabRenamed);
     };
-  }, [setTabs, setActiveTabId, setSelectedElementIds, setUsers, pruneTabHistory]);
+  }, [setTabs, setActiveTabId, setUsers, pruneTabHistory]);
 }

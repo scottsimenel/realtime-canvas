@@ -140,7 +140,7 @@ export default function SavesModal({
               placeholder="e.g., Castle map, Pre-battle"
               maxLength={40}
               disabled={isSaving}
-              className="flex-1 bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/80 transition disabled:opacity-60"
+              className="min-w-0 flex-1 bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-indigo-500/80 transition disabled:opacity-60"
             />
             <button
               type="submit"
@@ -194,9 +194,9 @@ export default function SavesModal({
                 return (
                   <div
                     key={save.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-slate-950/50 border border-slate-800/80 hover:bg-slate-950/80 transition group"
+                    className="flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-950/50 border border-slate-800/80 hover:bg-slate-950/80 transition group"
                   >
-                    <div className="flex flex-col gap-0.5 text-left overflow-hidden mr-3">
+                    <div className="flex flex-col gap-0.5 text-left overflow-hidden min-w-0 min-[420px]:mr-3">
                       <span className="text-xs font-semibold text-slate-100 line-clamp-1">
                         {save.name}
                       </span>

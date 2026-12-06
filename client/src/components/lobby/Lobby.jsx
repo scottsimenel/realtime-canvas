@@ -217,7 +217,7 @@ export default function Lobby({
               </h1>
             </div>
             <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              Draw, place tokens, and roll dice together in real time.
+              Draw, add shapes or images, and roll dice together in real time.
             </p>
           </div>
 
@@ -427,7 +427,7 @@ export default function Lobby({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search rooms…"
-                  className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500/60 w-full sm:w-40"
+                  className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-blue-500/60 w-full sm:w-40"
                 />
                 <button
                   type="button"

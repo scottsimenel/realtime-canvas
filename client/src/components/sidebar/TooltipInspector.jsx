@@ -83,7 +83,7 @@ function TrackerRow({
             }
           }}
           placeholder="Label (e.g., HP)"
-          className="w-20 px-2 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+          className="flex-1 min-w-0 px-2 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
         />
         <div className="flex items-center gap-1">
           <input
@@ -118,7 +118,7 @@ function TrackerRow({
                 e.currentTarget.blur();
               }
             }}
-            className="w-12 px-1 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs text-center text-slate-100 focus:outline-none focus:border-sky-500"
+            className="w-10 min-[380px]:w-12 px-1 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs text-center text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
             placeholder="0"
           />
           <span className="text-slate-400 text-xs select-none">/</span>
@@ -154,7 +154,7 @@ function TrackerRow({
                 e.currentTarget.blur();
               }
             }}
-            className="w-12 px-1 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs text-center text-slate-100 focus:outline-none focus:border-sky-500"
+            className="w-10 min-[380px]:w-12 px-1 py-1 bg-slate-900 border border-slate-800 rounded-md text-xs text-center text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
             placeholder="10"
           />
         </div>
@@ -189,7 +189,7 @@ function TrackerRow({
           })}
         </div>
 
-        <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white select-none">
+        <label className="min-h-[24px] py-0.5 flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white select-none">
           <input
             type="checkbox"
             checked={!!tracker.showOnCanvas}
@@ -226,7 +226,7 @@ function TrackerRow({
                 }
               }}
               placeholder="Amount"
-              className="w-16 px-2 py-1 bg-slate-900 border border-slate-800 rounded text-[11px] text-center text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
+              className="w-16 px-2 py-1 bg-slate-900 border border-slate-800 rounded text-[11px] text-center text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
             />
             <button
               type="button"
@@ -304,7 +304,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
           }
         }}
         placeholder="Label (e.g., AC)"
-        className="flex-1 min-w-0 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-md text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+        className="flex-1 min-w-0 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-md text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
       />
       <input
         type="text"
@@ -334,7 +334,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
           }
         }}
         placeholder="Value (e.g., 16)"
-        className="flex-1 min-w-0 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-md text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+        className="flex-1 min-w-0 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-md text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
       />
       <button
         type="button"
@@ -486,7 +486,7 @@ export default function TooltipInspector({
           aria-checked={!!tooltip.enabled}
           aria-label="Enable info card"
           onClick={() => updateTooltip({ enabled: !tooltip.enabled })}
-          className={`w-9 h-5 rounded-full p-0.5 border transition-colors duration-200 flex items-center ${
+          className={`w-10 h-6 rounded-full p-0.5 border transition-colors duration-200 flex items-center ${
             disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
           } ${
             tooltip.enabled
@@ -494,7 +494,7 @@ export default function TooltipInspector({
               : 'bg-slate-950/80 border-slate-700 justify-start'
           }`}
         >
-          <span className="w-3.5 h-3.5 rounded-full bg-white shadow-sm" />
+          <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
         </button>
       </div>
 
@@ -525,7 +525,7 @@ export default function TooltipInspector({
                 }
               }}
               placeholder="e.g., Grog the Barbarian"
-              className="w-full px-2.5 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
+              className="w-full px-2.5 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
             />
           </div>
 

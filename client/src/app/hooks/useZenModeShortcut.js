@@ -7,15 +7,15 @@ import { isEditableTarget } from '../../lib/dom.js';
  * Hook to register the global shortcut ('\') for toggling Focus Mode.
  */
 export function useZenModeShortcut() {
-  const { handleToggleZenMode, showSavesModal, showShortcutsModal } = useUiStore();
+  const { handleToggleZenMode, showSavesModal, showShortcutsModal, showDiceRoller, showUsersPopover } = useUiStore();
   const { confirmDialog } = useNotificationStore();
 
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
-      if (confirmDialog || showSavesModal || showShortcutsModal) {
+      if (e.defaultPrevented || confirmDialog || showSavesModal || showShortcutsModal || showDiceRoller || showUsersPopover) {
         return;
       }
-      if (e.key === '\\') {
+      if (e.key === '\\' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (!isEditableTarget(e.target) && !isEditableTarget(document.activeElement)) {
           e.preventDefault();
           handleToggleZenMode();
@@ -24,5 +24,5 @@ export function useZenModeShortcut() {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [handleToggleZenMode, confirmDialog, showSavesModal, showShortcutsModal]);
+  }, [handleToggleZenMode, confirmDialog, showSavesModal, showShortcutsModal, showDiceRoller, showUsersPopover]);
 }
