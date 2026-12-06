@@ -586,10 +586,12 @@ export class CanvasRegistry {
     if (updates.width !== undefined) element.width = updates.width;
     if (updates.height !== undefined) element.height = updates.height;
     if (updates.properties !== undefined) {
-      element.properties = {
-        ...(element.properties || {}),
-        ...updates.properties
-      };
+      element.properties = updates.replaceProperties
+        ? { ...updates.properties }
+        : {
+            ...(element.properties || {}),
+            ...updates.properties
+          };
     }
 
     return element;

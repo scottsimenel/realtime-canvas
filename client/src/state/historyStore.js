@@ -166,7 +166,8 @@ export function HistoryProvider({ children }) {
             y: el.y,
             width: el.width,
             height: el.height,
-            properties: el.properties,
+            properties: el.properties ? { ...el.properties } : {},
+            replaceProperties: true,
           };
           if (el.type !== undefined) {
             updates.type = el.type;
@@ -450,7 +451,8 @@ export function HistoryProvider({ children }) {
             y: el.y,
             width: el.width,
             height: el.height,
-            properties: el.properties,
+            properties: el.properties ? { ...el.properties } : {},
+            replaceProperties: true,
           };
           if (el.type !== undefined) {
             updates.type = el.type;

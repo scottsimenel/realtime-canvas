@@ -255,7 +255,7 @@ describe('historyStore behavioral unit tests', () => {
     let currentStore = getStoreInstance();
     currentStore.handleUndo();
     expect(mockSocket.emit).toHaveBeenCalledWith('element-update', {
-      batch: [{ elementId: 'el1', updates: { x: 50, y: 50, width: 20, height: 20, properties: {} } }],
+      batch: [{ elementId: 'el1', updates: { x: 50, y: 50, width: 20, height: 20, properties: {}, replaceProperties: true } }],
       tabId: 'tab-default'
     }, expect.any(Function));
     expect(mockSetTabs).toHaveBeenCalled();
@@ -264,7 +264,7 @@ describe('historyStore behavioral unit tests', () => {
     currentStore = getStoreInstance();
     currentStore.handleRedo();
     expect(mockSocket.emit).toHaveBeenCalledWith('element-update', {
-      batch: [{ elementId: 'el1', updates: { x: 100, y: 100, width: 20, height: 20, properties: {} } }],
+      batch: [{ elementId: 'el1', updates: { x: 100, y: 100, width: 20, height: 20, properties: {}, replaceProperties: true } }],
       tabId: 'tab-default'
     }, expect.any(Function));
   });
@@ -387,7 +387,8 @@ describe('historyStore behavioral unit tests', () => {
           y: 50,
           width: 100,
           height: 80,
-          properties: { fill: '#ff0000', strokeWidth: 2, tooltip: { title: 'Chest' } }
+          properties: { fill: '#ff0000', strokeWidth: 2, tooltip: { title: 'Chest' } },
+          replaceProperties: true
         }
       }],
       tabId: 'tab-default'
@@ -405,7 +406,8 @@ describe('historyStore behavioral unit tests', () => {
           y: 50,
           width: 120,
           height: 120,
-          properties: { fill: '#00ff00', strokeWidth: 4, tooltip: { title: 'Mimic' } }
+          properties: { fill: '#00ff00', strokeWidth: 4, tooltip: { title: 'Mimic' } },
+          replaceProperties: true
         }
       }],
       tabId: 'tab-default'

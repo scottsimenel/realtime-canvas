@@ -29,6 +29,23 @@ describe('mergeElement', () => {
     });
   });
 
+  test('replaces properties completely when replaceProperties is true and strips the flag', () => {
+    const el = {
+      id: 'el_1',
+      properties: { url: '/a.png', rotation: 1.5, tooltip: { enabled: true }, snapToGrid: false }
+    };
+    const updates = {
+      properties: { url: '/a.png' },
+      replaceProperties: true,
+    };
+    const result = mergeElement(el, updates);
+    expect(result).toEqual({
+      id: 'el_1',
+      properties: { url: '/a.png' },
+    });
+    expect(result).not.toHaveProperty('replaceProperties');
+  });
+
   test('does not mutate the original objects', () => {
     const el = { id: 'el_1', properties: { fill: 'red' } };
     const updates = { properties: { fill: 'blue' } };

@@ -43,6 +43,7 @@ export function useSelectionActions(currentUser) {
   const hasPendingLockRef = useRef(false);
   const isSliderDragRef = useRef(false);
   const inspectorLockedIdsRef = useRef([]);
+  const inspectorLockTabIdRef = useRef(null);
   const endTransformRef = useRef(null);
 
   useEffect(() => {
@@ -95,6 +96,7 @@ export function useSelectionActions(currentUser) {
     }
     const reqId = ++lockRequestIdRef.current;
     hasPendingLockRef.current = true;
+    inspectorLockTabIdRef.current = targetTabId;
 
     originalInspectorElementsRef.current = unlockedIds
       .map((id) => currentEls.find((item) => item.id === id))
@@ -139,7 +141,8 @@ export function useSelectionActions(currentUser) {
     if (!inspectorLockRef.current && !hadPendingLock) return;
 
     const currentEls = elementsRef.current || [];
-    const targetTabId = activeTabIdRef.current;
+    const sessionTabId = inspectorLockTabIdRef.current || activeTabIdRef.current;
+    const isSameTab = activeTabIdRef.current === sessionTabId;
     const socket = getSocket();
     if (socket && socket.connected) {
       if (inspectorLockRef.current) {
@@ -147,26 +150,32 @@ export function useSelectionActions(currentUser) {
           ? inspectorLockedIdsRef.current
           : selectedElementIdsRef.current.filter((id) => locksRef.current[id] === currentUserRef.current?.id);
         if (activeIds.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: targetTabId });
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: sessionTabId });
         }
-        setLocks((prev) => {
-          const next = { ...prev };
-          activeIds.forEach((id) => {
-            delete next[id];
+        if (isSameTab) {
+          setLocks((prev) => {
+            const next = { ...prev };
+            activeIds.forEach((id) => {
+              delete next[id];
+            });
+            return next;
           });
-          return next;
-        });
+        }
       }
 
-      if (originalInspectorElementsRef.current.length > 0) {
+      if (isSameTab && originalInspectorElementsRef.current.length > 0) {
         const currentElements = originalInspectorElementsRef.current
           .map((orig) => currentEls.find((item) => item.id === orig.id))
           .filter(Boolean)
           .map((el) => JSON.parse(JSON.stringify(el)));
 
-        const changed = originalInspectorElementsRef.current.some((before) => {
+        const survivingBefore = originalInspectorElementsRef.current.filter((before) =>
+          currentElements.some((after) => after.id === before.id)
+        );
+
+        const changed = survivingBefore.some((before) => {
           const after = currentElements.find((a) => a.id === before.id);
-          if (!after) return true;
+          if (!after) return false;
           return (
             before.x !== after.x ||
             before.y !== after.y ||
@@ -178,18 +187,19 @@ export function useSelectionActions(currentUser) {
           );
         });
 
-        if (changed) {
+        if (survivingBefore.length > 0 && changed) {
           pushHistoryAction({
             type: 'transform',
-            elementsBefore: originalInspectorElementsRef.current,
+            elementsBefore: survivingBefore,
             elementsAfter: currentElements,
-            tabId: targetTabId,
+            tabId: sessionTabId,
           });
         }
       }
     }
     inspectorLockRef.current = false;
     inspectorLockedIdsRef.current = [];
+    inspectorLockTabIdRef.current = null;
     originalInspectorElementsRef.current = [];
   }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
 

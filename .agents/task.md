@@ -381,4 +381,16 @@
 
 ## 📦 WS62–63 — Pass 9 Verification, Git Push & Pass 10 Re-Audit
 - `[x]` 62.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 63.2 Sync artifacts, commit & push Pass 9, and run Pass 10 3-way re-audits.
+- `[x]` 63.2 Sync artifacts, commit & push Pass 9 (`7b5d4bc`), and run Pass 10 3-way re-audits (AI Copy and UX Usability both returned `0 FINDINGS`).
+
+## 📦 WS64 — Pass 10 Property Replacement, Dock Expand & Board Size Controls
+- `[x]` 64.1 Support `replaceProperties` full replacement in `server/registry.js` & `client/src/lib/mergeElement.js`, emit `replaceProperties: true` for transform Undo/Redo in `historyStore.js`, and add `mergeElement` & `historyStore` unit tests (`mergeElement.test.js`, `historyStore.test.js`).
+- `[x]` 64.2 Expand collapsed sidebars on first dock toggle click instead of closing them (`CanvasDock.jsx`), and keep Board size controls accessible in `LeftSidebar.jsx` even when `showBackground` is disabled.
+
+## 📦 WS65 — Pass 10 Interrupted Canvas Cleanups & Inspector History Safety
+- `[x]` 65.1 Finish active multi-touch drags, single-pointer drags/pans/draws, and collaborative locks cleanly on `window` `blur` and `onLostPointerCapture` (`Canvas.jsx`).
+- `[x]` 65.2 Track `inspectorLockTabIdRef` and filter out vanished items before computing `'transform'` Undo diffs when items/tabs disappear remotely (`useSelectionActions.js`).
+
+## 📦 WS66 — Pass 10 Verification, Git Push & Pass 11 Re-Audit
+- `[x]` 66.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 129/129 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 66.2 Sync artifacts, commit & push Pass 10, and run Pass 11 3-way re-audits.

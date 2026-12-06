@@ -8,12 +8,15 @@
 export const mergeElement = (el, updates) => {
   if (!el) return updates || {};
   if (!updates) return el;
+  const { replaceProperties, ...restUpdates } = updates;
   return {
     ...el,
-    ...updates,
-    properties: {
-      ...(el.properties || {}),
-      ...(updates.properties || {}),
-    },
+    ...restUpdates,
+    properties: replaceProperties && updates.properties !== undefined
+      ? { ...updates.properties }
+      : {
+          ...(el.properties || {}),
+          ...(updates.properties || {}),
+        },
   };
 };

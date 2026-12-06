@@ -1077,3 +1077,24 @@ Pass 9 AI Copy Audit returned **`0 FINDINGS`**; UX Usability (5 findings) and UX
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.32s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 10 UX Friction Remediation (WS64–WS66)
+
+Pass 10 AI Copy and UX Usability audits both returned **`0 FINDINGS`**; UX Friction identified 5 verified edge cases, all remediated:
+
+1. **Property Replacement, Dock Expand & Board Size Controls (`WS64`)**
+   - Added `replaceProperties: true` support to `server/registry.js` (`updateElement`) and `client/src/lib/mergeElement.js`, and emitted `replaceProperties: true` on `'transform'` Undo/Redo in `historyStore.js` so undoing newly added properties (Info card, image rotation, snap-to-grid) removes them on the server and remote clients (`mergeElement.test.js` & `historyStore.test.js` updated/expanded).
+   - Fixed `CanvasDock.jsx` Library and Inspector buttons so clicking while a sidebar is collapsed expands it instead of closing it, and moved the **Board size** controls out of `{roomSettings.showBackground && (...)}` in `LeftSidebar.jsx` so grid-only boards can adjust or reset dimensions cleanly.
+
+2. **Interrupted Canvas Interactions & Inspector History Safety (`WS65`)**
+   - Finished active multi-touch/single-pointer drags, pans, draws, and element locks cleanly on `window` `blur` and `onLostPointerCapture` in `Canvas.jsx` (`finishActiveInteractionsRef`).
+   - Tracked `inspectorLockTabIdRef` in `useSelectionActions.js` and filtered out remotely vanished items before computing `'transform'` Undo diffs so deleted tabs/items never push invalid `'transform'` entries (`elementsAfter: []`).
+
+### Verification Suite (Pass 10)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 129/129 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 3.92s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

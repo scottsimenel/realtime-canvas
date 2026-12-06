@@ -1918,93 +1918,93 @@ export default function LeftSidebar({
                       })}
                     </div>
                   </div>
-
-                  {/* Board Size */}
-                  <div className="space-y-2 pt-2 border-t border-slate-800/40">
-                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Board size</span>
-                    <div className="flex gap-2">
-                      <div className="flex-1 space-y-1">
-                        <label htmlFor="board-width-input" className="text-[10px] text-slate-300 font-bold block">Width (px)</label>
-                        <input
-                          id="board-width-input"
-                          type="number"
-                          min="100"
-                          max="10000"
-                          placeholder={activeVirtualDimensions.width}
-                          value={boardWidthDraft}
-                          onFocus={() => {
-                            boardDimensionEscapeRef.current = false;
-                          }}
-                          onChange={(e) => setBoardWidthDraft(e.target.value)}
-                          onBlur={() => {
-                            if (boardDimensionEscapeRef.current) {
-                              boardDimensionEscapeRef.current = false;
-                              setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
-                            } else {
-                              commitBoardDimension('customBackgroundWidth', boardWidthDraft);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.currentTarget.blur();
-                            } else if (e.key === 'Escape') {
-                              boardDimensionEscapeRef.current = true;
-                              setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
-                              e.currentTarget.blur();
-                            }
-                          }}
-                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
-                        />
-                      </div>
-                      <div className="flex-1 space-y-1">
-                        <label htmlFor="board-height-input" className="text-[10px] text-slate-300 font-bold block">Height (px)</label>
-                        <input
-                          id="board-height-input"
-                          type="number"
-                          min="100"
-                          max="10000"
-                          placeholder={activeVirtualDimensions.height}
-                          value={boardHeightDraft}
-                          onFocus={() => {
-                            boardDimensionEscapeRef.current = false;
-                          }}
-                          onChange={(e) => setBoardHeightDraft(e.target.value)}
-                          onBlur={() => {
-                            if (boardDimensionEscapeRef.current) {
-                              boardDimensionEscapeRef.current = false;
-                              setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
-                            } else {
-                              commitBoardDimension('customBackgroundHeight', boardHeightDraft);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.currentTarget.blur();
-                            } else if (e.key === 'Escape') {
-                              boardDimensionEscapeRef.current = true;
-                              setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
-                              e.currentTarget.blur();
-                            }
-                          }}
-                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
-                        />
-                      </div>
-                    </div>
-                    {(roomSettings.customBackgroundWidth || roomSettings.customBackgroundHeight) && (
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateRoomSettings({
-                          customBackgroundWidth: null,
-                          customBackgroundHeight: null
-                        })}
-                        className="text-xs font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer min-h-[26px] px-2 py-1 rounded"
-                      >
-                        Reset to auto-fit
-                      </button>
-                    )}
-                  </div>
                 </div>
               )}
+
+              {/* Board Size */}
+              <div className="space-y-2 pt-2 border-t border-slate-800/40">
+                <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Board size</span>
+                <div className="flex gap-2">
+                  <div className="flex-1 space-y-1">
+                    <label htmlFor="board-width-input" className="text-[10px] text-slate-300 font-bold block">Width (px)</label>
+                    <input
+                      id="board-width-input"
+                      type="number"
+                      min="100"
+                      max="10000"
+                      placeholder={activeVirtualDimensions.width}
+                      value={boardWidthDraft}
+                      onFocus={() => {
+                        boardDimensionEscapeRef.current = false;
+                      }}
+                      onChange={(e) => setBoardWidthDraft(e.target.value)}
+                      onBlur={() => {
+                        if (boardDimensionEscapeRef.current) {
+                          boardDimensionEscapeRef.current = false;
+                          setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+                        } else {
+                          commitBoardDimension('customBackgroundWidth', boardWidthDraft);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        } else if (e.key === 'Escape') {
+                          boardDimensionEscapeRef.current = true;
+                          setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
+                    />
+                  </div>
+                  <div className="flex-1 space-y-1">
+                    <label htmlFor="board-height-input" className="text-[10px] text-slate-300 font-bold block">Height (px)</label>
+                    <input
+                      id="board-height-input"
+                      type="number"
+                      min="100"
+                      max="10000"
+                      placeholder={activeVirtualDimensions.height}
+                      value={boardHeightDraft}
+                      onFocus={() => {
+                        boardDimensionEscapeRef.current = false;
+                      }}
+                      onChange={(e) => setBoardHeightDraft(e.target.value)}
+                      onBlur={() => {
+                        if (boardDimensionEscapeRef.current) {
+                          boardDimensionEscapeRef.current = false;
+                          setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+                        } else {
+                          commitBoardDimension('customBackgroundHeight', boardHeightDraft);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        } else if (e.key === 'Escape') {
+                          boardDimensionEscapeRef.current = true;
+                          setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
+                    />
+                  </div>
+                </div>
+                {(roomSettings.customBackgroundWidth || roomSettings.customBackgroundHeight) && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateRoomSettings({
+                      customBackgroundWidth: null,
+                      customBackgroundHeight: null
+                    })}
+                    className="text-xs font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer min-h-[26px] px-2 py-1 rounded"
+                  >
+                    Reset to auto-fit
+                  </button>
+                )}
+              </div>
             </div>
 
             <hr className="border-slate-800/40" />

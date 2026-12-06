@@ -232,7 +232,8 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           type="button"
           data-library-toggle="true"
           onClick={() => {
-            const next = !showLeftSidebar;
+            const isExpanded = showLeftSidebar && !leftPanelCollapsed;
+            const next = !isExpanded;
             setShowLeftSidebar(next);
             setLeftPanelCollapsed(false);
             if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -279,7 +280,8 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           type="button"
           data-inspector-toggle="true"
           onClick={() => {
-            const next = !showRightSidebar;
+            const isExpanded = showRightSidebar && !rightPanelCollapsed;
+            const next = !isExpanded;
             setShowRightSidebar(next);
             setRightPanelCollapsed(false);
             if (next && typeof window !== 'undefined' && window.innerWidth < 1024) {

@@ -152,6 +152,7 @@ export default function Canvas({
   const tabViewportsRef = useRef(new Map());
   const prevTabIdRef = useRef(tabId);
   const prevRoomIdRef = useRef(roomId);
+  const finishActiveInteractionsRef = useRef(null);
 
   useEffect(() => {
     userZoomRef.current = userZoom;
@@ -731,6 +732,7 @@ export default function Canvas({
     const handleBlur = () => {
       isSpacePressedRef.current = false;
       setIsSpacePressed(false);
+      finishActiveInteractionsRef.current?.();
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
@@ -2449,6 +2451,27 @@ export default function Canvas({
     }
   };
 
+  useEffect(() => {
+    finishActiveInteractionsRef.current = () => {
+      activePointersRef.current = {};
+      setHoverCursor(null);
+
+      Object.keys(multiTouchDragsRef.current).forEach((pId) => {
+        finishMultiTouchDrag(pId);
+      });
+
+      const drag = dragStateRef.current;
+      if (drag) {
+        if (drag.mode === 'touch-gesture' || drag.mode === 'pan' || drag.mode === 'multi-touch-move') {
+          setDragState(null);
+        } else {
+          handleMouseUp();
+        }
+      }
+      triggerRedraw();
+    };
+  });
+
   const { scale, offsetX, offsetY } = getViewportTransform();
 
   const activeTooltipElId = hoveredElementId || (selectedElementIds.length === 1 && !isDragging ? selectedElementIds[0] : null);
@@ -2475,7 +2498,16 @@ export default function Canvas({
       onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerLeave}
       onLostPointerCapture={(e) => {
-        delete activePointersRef.current[e.pointerId];
+        const drag = dragStateRef.current;
+        const isTracked =
+          Boolean(activePointersRef.current[e.pointerId]) ||
+          Boolean(multiTouchDragsRef.current[e.pointerId]) ||
+          Boolean(drag && (drag.pointerId === undefined || drag.pointerId === e.pointerId));
+        if (isTracked) {
+          handlePointerCancel(e);
+        } else {
+          delete activePointersRef.current[e.pointerId];
+        }
       }}
       onWheel={handleWheel}
       onContextMenu={(e) => e.preventDefault()}
