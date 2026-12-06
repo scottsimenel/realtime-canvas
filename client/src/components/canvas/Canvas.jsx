@@ -877,7 +877,22 @@ export default function Canvas({
 
       if (activeTool === 'select') {
         const coords = getCanvasCoords(e);
+        const { scale } = getViewportTransform();
         if (!isConnected) {
+          if (selectedElementIds.length > 1) {
+            const bbox = getGroupBoundingBox(selectedElementIds, elements);
+            if (bbox && getGroupHandleAtCoords(coords.x, coords.y, bbox, scale)) {
+              notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+              return;
+            }
+          } else if (selectedElementIds.length === 1) {
+            const activeElement = elements.find((el) => el.id === selectedElementIds[0]);
+            if (activeElement && !activeElement.properties?.locked && getHandleAtCoords(coords.x, coords.y, activeElement, scale)) {
+              notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+              return;
+            }
+          }
+
           const hitElement =
             getElementAtCoords(coords.x, coords.y, elements) ||
             getLockedElementAtCoords(coords.x, coords.y, elements);
@@ -898,26 +913,41 @@ export default function Canvas({
           triggerRedraw();
           return;
         }
-        const { scale } = getViewportTransform();
 
-        // Allow single-element resize/rotate handles when no conflicting drag is active
+        // Allow single-element or group resize/rotate handles when no conflicting drag is active
         if (
-          selectedElementIds.length === 1 &&
           (!dragStateRef.current || dragStateRef.current.mode === 'multi-touch-move') &&
           Object.keys(multiTouchDragsRef.current).length === 0
         ) {
-          const activeElement = elements.find((el) => el.id === selectedElementIds[0]);
-          if (activeElement && !activeElement.properties?.locked) {
-            const lockHolderId = locks[activeElement.id];
-            const isLockedBySomeoneElse = lockHolderId && lockHolderId !== currentUser?.id;
-            if (!activeElement.properties?.locked && !isLockedBySomeoneElse) {
-              const handle = getHandleAtCoords(coords.x, coords.y, activeElement, scale);
-              if (handle) {
+          if (selectedElementIds.length > 1) {
+            const anyUnlocked = selectedElementIds.some((id) => {
+              const el = elements.find((item) => item.id === id);
+              return el && !el.properties?.locked && (!locks[el.id] || locks[el.id] === currentUser?.id);
+            });
+            if (anyUnlocked) {
+              const bbox = getGroupBoundingBox(selectedElementIds, elements);
+              if (bbox && getGroupHandleAtCoords(coords.x, coords.y, bbox, scale)) {
                 handleMouseDown(e);
                 if (dragStateRef.current) {
                   dragStateRef.current.pointerId = e.pointerId;
                 }
                 return;
+              }
+            }
+          } else if (selectedElementIds.length === 1) {
+            const activeElement = elements.find((el) => el.id === selectedElementIds[0]);
+            if (activeElement && !activeElement.properties?.locked) {
+              const lockHolderId = locks[activeElement.id];
+              const isLockedBySomeoneElse = lockHolderId && lockHolderId !== currentUser?.id;
+              if (!activeElement.properties?.locked && !isLockedBySomeoneElse) {
+                const handle = getHandleAtCoords(coords.x, coords.y, activeElement, scale);
+                if (handle) {
+                  handleMouseDown(e);
+                  if (dragStateRef.current) {
+                    dragStateRef.current.pointerId = e.pointerId;
+                  }
+                  return;
+                }
               }
             }
           }
@@ -1552,6 +1582,155 @@ export default function Canvas({
     });
   };
 
+  const runEraserStep = (dragSession, targetX, targetY) => {
+    if (!dragSession) return;
+    const socket = socketRef.current;
+    const eraserRad = eraserSize / 2;
+    const currentEls = elementsRef.current || [];
+    const elementsToErase = currentEls.filter(
+      (el) => el.type === 'path' && checkEraserIntersectsPath(targetX, targetY, eraserRad, el)
+    );
+    if (elementsToErase.length === 0) return;
+
+    const unlockableElements = elementsToErase.filter((el) => {
+      if (el.properties?.locked) return false;
+      const lockHolderId = locks[el.id];
+      return !lockHolderId || lockHolderId === currentUser?.id;
+    });
+
+    if (unlockableElements.length === 0) {
+      if (!dragSession.lockWarned) {
+        dragSession.lockWarned = true;
+        notifyLockedErase(elementsToErase);
+      }
+      return;
+    }
+
+    if (!socket || !socket.connected) {
+      if (!dragSession.offlineWarned) {
+        dragSession.offlineWarned = true;
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      }
+      return;
+    }
+
+    const splitEntries = unlockableElements.map((el) => ({
+      original: el,
+      subPaths: splitPathElement(targetX, targetY, eraserRad, el),
+    }));
+    const toDeleteIds = splitEntries.map((entry) => entry.original.id);
+    const toCreateElements = splitEntries.flatMap((entry) => entry.subPaths);
+    if (toDeleteIds.length === 0) return;
+
+    const deleteIdSet = new Set(toDeleteIds);
+    const nextEls = [
+      ...currentEls.filter((el) => !deleteIdSet.has(el.id)),
+      ...toCreateElements,
+    ];
+    elementsRef.current = nextEls;
+    setElements(nextEls);
+    setSelectedElementIds((prev) => prev.filter((id) => !deleteIdSet.has(id)));
+    dragSession.deletedIds.push(...toDeleteIds);
+    dragSession.createdElements.push(...toCreateElements);
+
+    const emitWithTimeout = (eventName, payload) =>
+      new Promise((resolve) => {
+        if (!socket.connected) {
+          resolve({ success: false, error: 'Offline — waiting to reconnect.' });
+          return;
+        }
+        let settled = false;
+        let timerId = null;
+        const finish = (res) => {
+          if (settled) return;
+          settled = true;
+          if (timerId) clearTimeout(timerId);
+          socket.off(EVENTS.DISCONNECT, onDisconnect);
+          resolve(res);
+        };
+        const onDisconnect = () => finish({ success: false, disconnected: true });
+        timerId = setTimeout(() => finish({ success: false, timedOut: true }), 8000);
+        socket.once(EVENTS.DISCONNECT, onDisconnect);
+        socket.emit(eventName, payload, (res) => finish(res || { success: false }));
+      });
+
+    const chained = dragSession.emitChain.then(async () => {
+      const liveEntries = splitEntries.filter((entry) => !dragSession.abortedFragmentIds.has(entry.original.id));
+      const droppedEntries = splitEntries.filter((entry) => dragSession.abortedFragmentIds.has(entry.original.id));
+      droppedEntries.forEach((entry) => {
+        entry.subPaths.forEach((sp) => dragSession.abortedFragmentIds.add(sp.id));
+      });
+      if (liveEntries.length === 0) return;
+
+      const serverDeleteIds = liveEntries.map((entry) => entry.original.id);
+      const delRes = await emitWithTimeout(EVENTS.ELEMENT_DELETE, { elementIds: serverDeleteIds, tabId });
+      const confirmedDeleteSet =
+        delRes && delRes.success !== false
+          ? new Set(Array.isArray(delRes.deletedIds) ? delRes.deletedIds : serverDeleteIds)
+          : new Set();
+
+      const rejectedEntries = liveEntries.filter((entry) => !confirmedDeleteSet.has(entry.original.id));
+      if (rejectedEntries.length > 0) {
+        const subIdsToRemove = new Set();
+        const originalsToRestore = [];
+        rejectedEntries.forEach((entry) => {
+          entry.subPaths.forEach((sp) => {
+            subIdsToRemove.add(sp.id);
+            dragSession.abortedFragmentIds.add(sp.id);
+          });
+          originalsToRestore.push(entry.original);
+        });
+
+        const reconcileRejections = (list) => {
+          const withoutSplit = list.filter((el) => !subIdsToRemove.has(el.id));
+          const present = new Set(withoutSplit.map((el) => el.id));
+          const missingOriginals = originalsToRestore.filter((orig) => !present.has(orig.id));
+          return [...withoutSplit, ...missingOriginals];
+        };
+
+        if (Array.isArray(elementsRef.current)) {
+          elementsRef.current = reconcileRejections(elementsRef.current);
+        }
+        setElements((prev) => reconcileRejections(prev));
+        triggerRedraw();
+
+        if (!dragSession.lockWarned && !delRes?.disconnected && !delRes?.timedOut) {
+          dragSession.lockWarned = true;
+          notify({ type: 'info', message: 'Someone else is editing this drawing.', duration: 2400 });
+        } else if ((delRes?.disconnected || delRes?.timedOut) && !dragSession.offlineWarned) {
+          dragSession.offlineWarned = true;
+          notify({ type: 'warning', message: 'Connection interrupted while erasing.' });
+        }
+      }
+
+      const confirmedEntries = liveEntries.filter((entry) => confirmedDeleteSet.has(entry.original.id));
+      for (const entry of confirmedEntries) {
+        dragSession.confirmedDeletedIds.add(entry.original.id);
+        for (const newEl of entry.subPaths) {
+          const createRes = await emitWithTimeout(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
+          if (createRes && createRes.success !== false) {
+            const savedEl = createRes.element || newEl;
+            dragSession.confirmedCreatedMap.set(savedEl.id, savedEl);
+          } else {
+            dragSession.abortedFragmentIds.add(newEl.id);
+            if (Array.isArray(elementsRef.current)) {
+              elementsRef.current = elementsRef.current.filter((el) => el.id !== newEl.id);
+            }
+            setElements((prev) => prev.filter((el) => el.id !== newEl.id));
+            triggerRedraw();
+            if (!dragSession.offlineWarned) {
+              dragSession.offlineWarned = true;
+              notify({ type: 'error', message: createRes?.error || "Couldn't finish erasing that drawing." });
+            }
+          }
+        }
+      }
+    });
+
+    dragSession.emitChain = chained;
+    dragSession.pendingPromises.push(chained);
+  };
+
   const handleMouseDown = (e) => {
     setHoveredElementId(null);
     const coords = getCanvasCoords(e);
@@ -1658,13 +1837,15 @@ export default function Canvas({
     }
 
     if (activeTool === 'eraser') {
-      const deletedIds = [];
-      const createdElements = [];
-
-      setDragState({
+      const eraseSession = {
         mode: 'erase',
-        deletedIds,
-        createdElements,
+        deletedIds: [],
+        createdElements: [],
+        confirmedDeletedIds: new Set(),
+        confirmedCreatedMap: new Map(),
+        abortedFragmentIds: new Set(),
+        emitChain: Promise.resolve(),
+        pendingPromises: [],
         startX: coords.x,
         startY: coords.y,
         isTouch: e.pointerType === 'touch',
@@ -1674,7 +1855,9 @@ export default function Canvas({
             .filter(({ el }) => el.type === 'path')
             .map(({ el, idx }) => [el.id, { ...JSON.parse(JSON.stringify(el)), _layerIndex: idx }])
         ),
-      });
+      };
+
+      setDragState(eraseSession);
       eraserHoverRef.current = coords;
 
       // On touch devices, defer destructive path deletions until movement or tap-up
@@ -1684,53 +1867,7 @@ export default function Canvas({
         return;
       }
 
-      const eraserRad = eraserSize / 2;
-      const currentEls = elementsRef.current || [];
-      const elementsToErase = currentEls.filter(
-        (el) => el.type === 'path' && checkEraserIntersectsPath(coords.x, coords.y, eraserRad, el)
-      );
-
-      if (elementsToErase.length > 0) {
-        const unlockableElements = elementsToErase.filter((el) => {
-          if (el.properties?.locked) return false;
-          const lockHolderId = locks[el.id];
-          return !lockHolderId || lockHolderId === currentUser?.id;
-        });
-
-        if (unlockableElements.length > 0) {
-          const toDeleteIds = [];
-          const toCreateElements = [];
-
-          unlockableElements.forEach((el) => {
-            const subPaths = splitPathElement(coords.x, coords.y, eraserRad, el);
-            toDeleteIds.push(el.id);
-            toCreateElements.push(...subPaths);
-          });
-
-          if (toDeleteIds.length > 0) {
-            const nextEls = [
-              ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
-              ...toCreateElements,
-            ];
-            elementsRef.current = nextEls;
-            setElements(nextEls);
-            setSelectedElementIds((prev) =>
-              prev.filter((id) => !toDeleteIds.includes(id))
-            );
-
-            socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId });
-            toCreateElements.forEach((newEl) => {
-              socket.emit(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
-            });
-
-            deletedIds.push(...toDeleteIds);
-            createdElements.push(...toCreateElements);
-          }
-        } else if (dragStateRef.current && !dragStateRef.current.lockWarned) {
-          dragStateRef.current.lockWarned = true;
-          notifyLockedErase(elementsToErase);
-        }
-      }
+      runEraserStep(eraseSession, coords.x, coords.y);
       triggerRedraw();
       return;
     }
@@ -1982,63 +2119,7 @@ export default function Canvas({
       }
 
       if (drag.mode === 'erase') {
-        const socket = socketRef.current;
-        const eraserRad = eraserSize / 2;
-        const currentEls = elementsRef.current || [];
-        const elementsToErase = currentEls.filter(
-          (el) => el.type === 'path' && checkEraserIntersectsPath(coords.x, coords.y, eraserRad, el)
-        );
-
-        if (elementsToErase.length > 0) {
-          const unlockableElements = elementsToErase.filter((el) => {
-            if (el.properties?.locked) return false;
-            const lockHolderId = locks[el.id];
-            return !lockHolderId || lockHolderId === currentUser?.id;
-          });
-
-          if (unlockableElements.length > 0) {
-            const toDeleteIds = [];
-            const toCreateElements = [];
-
-            unlockableElements.forEach((el) => {
-              const subPaths = splitPathElement(coords.x, coords.y, eraserRad, el);
-              toDeleteIds.push(el.id);
-              toCreateElements.push(...subPaths);
-            });
-
-            if (toDeleteIds.length > 0) {
-              if (!socket || !socket.connected) {
-                if (dragStateRef.current && dragStateRef.current.mode === 'erase' && !dragStateRef.current.offlineWarned) {
-                  dragStateRef.current.offlineWarned = true;
-                  notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-                }
-                return;
-              }
-              const nextEls = [
-                ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
-                ...toCreateElements,
-              ];
-              elementsRef.current = nextEls;
-              setElements(nextEls);
-              setSelectedElementIds((prev) =>
-                prev.filter((id) => !toDeleteIds.includes(id))
-              );
-
-              socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId });
-              toCreateElements.forEach((newEl) => {
-                socket.emit(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
-              });
-
-              if (dragStateRef.current && dragStateRef.current.mode === 'erase') {
-                dragStateRef.current.deletedIds.push(...toDeleteIds);
-                dragStateRef.current.createdElements.push(...toCreateElements);
-              }
-            }
-          } else if (!drag.lockWarned) {
-            drag.lockWarned = true;
-            notifyLockedErase(elementsToErase);
-          }
-        }
+        runEraserStep(drag, coords.x, coords.y);
         return;
       }
 
@@ -2414,79 +2495,32 @@ export default function Canvas({
 
       if (drag.mode === 'erase') {
         if (drag.deletedIds && drag.deletedIds.length === 0 && drag.startX !== undefined) {
-          const eraserRad = eraserSize / 2;
-          const currentEls = elementsRef.current || [];
-          const elementsToErase = currentEls.filter(
-            (el) => el.type === 'path' && checkEraserIntersectsPath(drag.startX, drag.startY, eraserRad, el)
-          );
-
-          if (elementsToErase.length > 0) {
-            const unlockableElements = elementsToErase.filter((el) => {
-              if (el.properties?.locked) return false;
-              const lockHolderId = locks[el.id];
-              return !lockHolderId || lockHolderId === currentUser?.id;
-            });
-
-            if (unlockableElements.length > 0) {
-              const toDeleteIds = [];
-              const toCreateElements = [];
-
-              unlockableElements.forEach((el) => {
-                const subPaths = splitPathElement(drag.startX, drag.startY, eraserRad, el);
-                toDeleteIds.push(el.id);
-                toCreateElements.push(...subPaths);
-              });
-
-              if (toDeleteIds.length > 0) {
-                const socket = socketRef.current;
-                if (!socket || !socket.connected) {
-                  if (!drag.offlineWarned) {
-                    notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-                  }
-                } else {
-                  const nextEls = [
-                    ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
-                    ...toCreateElements,
-                  ];
-                  elementsRef.current = nextEls;
-                  setElements(nextEls);
-                  setSelectedElementIds((prev) =>
-                    prev.filter((id) => !toDeleteIds.includes(id))
-                  );
-
-                  socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId });
-                  toCreateElements.forEach((newEl) => {
-                    socket.emit(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
-                  });
-
-                  drag.deletedIds.push(...toDeleteIds);
-                  drag.createdElements.push(...toCreateElements);
-                }
-              }
-            } else if (!drag.lockWarned) {
-              drag.lockWarned = true;
-              notifyLockedErase(elementsToErase);
-            }
-          }
+          runEraserStep(drag, drag.startX, drag.startY);
         }
 
-        if (pushHistoryAction && drag.deletedIds && drag.deletedIds.length > 0) {
-          const latestEls = elementsRef.current || [];
-          const elementsBefore = drag.deletedIds
-            .map((id) => drag.originalElementsMap.get(id))
-            .filter(Boolean);
-          const elementsAfter = drag.createdElements.filter((el) =>
-            latestEls.some((currentEl) => currentEl.id === el.id)
-          );
-          pushHistoryAction({
-            type: 'erase',
-            elementsBefore,
-            elementsAfter,
-            tabId,
-          });
-        }
+        const session = drag;
         setDragState(null);
         triggerRedraw();
+
+        if (pushHistoryAction && session.pendingPromises && session.pendingPromises.length > 0) {
+          Promise.all(session.pendingPromises).then(() => {
+            if (!session.confirmedDeletedIds || session.confirmedDeletedIds.size === 0) return;
+            const latestEls = elementsRef.current || [];
+            const elementsBefore = Array.from(session.confirmedDeletedIds)
+              .map((id) => session.originalElementsMap.get(id))
+              .filter(Boolean);
+            if (elementsBefore.length === 0) return;
+            const elementsAfter = Array.from(session.confirmedCreatedMap.values()).filter((el) =>
+              latestEls.some((currentEl) => currentEl.id === el.id)
+            );
+            pushHistoryAction({
+              type: 'erase',
+              elementsBefore,
+              elementsAfter,
+              tabId,
+            });
+          });
+        }
         return;
       }
 

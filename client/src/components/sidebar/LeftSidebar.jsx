@@ -1570,7 +1570,23 @@ export default function LeftSidebar({
 
                 {showHiddenMode ? (
                   hiddenAssets.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-4 italic">No hidden images</p>
+                    (searchQuery.trim() || activeFilter !== 'all') ? (
+                      <div className="text-xs text-slate-300 text-center py-5 px-3 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl space-y-2">
+                        <p>No matching hidden images.</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setActiveFilter('all');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-semibold cursor-pointer transition"
+                        >
+                          Clear filters
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 text-center py-4 italic">No hidden images.</p>
+                    )
                   ) : (
                     <div className="grid grid-cols-2 gap-2.5">
                       {hiddenAssets.map((img) => (

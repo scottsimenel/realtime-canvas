@@ -428,4 +428,15 @@
 
 ## 📦 WS76–77 — Pass 13 Verification, Git Push & Pass 14 Re-Audit
 - `[x]` 76.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 132/132 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 77.2 Sync artifacts, commit & push Pass 13, and run Pass 14 3-way re-audits.
+- `[x]` 77.2 Sync artifacts, commit & push Pass 13 (`852cfb3`), and run Pass 14 3-way re-audits.
+
+## 📦 WS78 — Pass 14 Hidden Empty State & Tabletop Handle Fixes
+- `[x]` 78.1 Distinguish filtered vs empty states in `showHiddenMode` inside `LeftSidebar.jsx` with a `"Clear filters"` reset button (`"No matching hidden images."` vs `"No hidden images."`).
+- `[x]` 78.2 Support online group resize/rotate handles in Tabletop Mode (`getGroupHandleAtCoords`), and guard offline Tabletop handle taps with `"Offline — waiting to reconnect."` warnings without clearing selection (`Canvas.jsx`).
+
+## 📦 WS79 — Pass 14 Eraser Server Ack Reconciliation & Rollback
+- `[x]` 79.1 Replace inline Eraser emit paths with serialized `runEraserStep` using ack-checked `ELEMENT_DELETE` and `ELEMENT_CREATE` (with disconnect/timeout guards, locked/failed path restoration, split fragment cleanup, and ack-confirmed `'erase'` Undo history in `Canvas.jsx`).
+
+## 📦 WS80 — Pass 14 Verification, Git Push & Pass 15 Re-Audit
+- `[x]` 80.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 132/132 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 80.2 Sync artifacts, commit & push Pass 14, and run Pass 15 3-way re-audits.

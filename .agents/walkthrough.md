@@ -1161,3 +1161,23 @@ Pass 13 AI Copy Audit returned **`0 FINDINGS`**; UX Friction (3 findings) and UX
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.24s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 14 UX Usability, UX Friction & AI Copy Remediation (WS78–WS80)
+
+Following Pass 14 three-way audits (1 finding per audit, 3 total), all items were remediated:
+
+1. **Hidden Images Filtered Empty State & Tabletop Handles (`WS78`)**
+   - Updated `LeftSidebar.jsx` `showHiddenMode` empty branch to render `"No matching hidden images."` with a `"Clear filters"` action button whenever search/filter controls are active.
+   - Enabled online group resize/rotate handles in Tabletop Mode (`getGroupHandleAtCoords`) and added offline handle guards in `Canvas.jsx` so tapping handles offline preserves selection and notifies instead of deselecting.
+
+2. **Eraser Ack Reconciliation & Rollback (`WS79`)**
+   - Unified mouse-down, drag-move, and touch-tap Eraser mutations in `Canvas.jsx` through serialized `runEraserStep` with timeout/disconnect-guarded `ELEMENT_DELETE` -> `ELEMENT_CREATE` acknowledgment callbacks, rolling back rejected paths cleanly and pushing `'erase'` Undo history only from server-confirmed entries.
+
+### Verification Suite (Pass 14)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 132/132 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.91s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
