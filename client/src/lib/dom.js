@@ -108,13 +108,20 @@ export function sanitizeRoomCodeInput(raw) {
 
 /**
  * Normalizes a room code for joining or comparing against server room IDs,
- * trimming leading/trailing hyphens and falling back to 'canvas-default'.
+ * matching server-side `sanitizeRoomId` punctuation, hyphen collapsing, and truncation.
  * @param {string} raw
  * @returns {string}
  */
 export function normalizeRoomCodeForJoin(raw) {
-  const sanitized = sanitizeRoomCodeInput(raw).replace(/^-+|-+$/g, '');
-  return sanitized || 'canvas-default';
+  if (typeof raw !== 'string') return 'canvas-default';
+  const clean = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return clean || 'canvas-default';
 }
 
 /**

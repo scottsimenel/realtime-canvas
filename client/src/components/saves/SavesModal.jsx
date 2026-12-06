@@ -150,7 +150,7 @@ export default function SavesModal({
               disabled={!saveName.trim() || isSaving}
               className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer shadow-md select-none active:scale-95 ${
                 saveName.trim() && !isSaving
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-indigo-500/10'
+                  ? 'bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white shadow-indigo-500/10'
                   : 'bg-slate-900 border border-slate-800 text-slate-400 cursor-not-allowed'
               }`}
             >

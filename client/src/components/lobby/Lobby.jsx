@@ -30,13 +30,19 @@ export default function Lobby({
   const [searchQuery, setSearchQuery] = useState('');
   const [roomFilter, setRoomFilter] = useState('all'); // 'all' | 'active' | 'saved'
   const nameInputRef = useRef(null);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const [inviteRoom] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const urlRoom = params.get('room') || params.get('roomId');
       if (urlRoom && urlRoom.trim()) {
-        const cleaned = sanitizeRoomCodeInput(urlRoom).replace(/^-+|-+$/g, '');
-        return cleaned || null;
+        return normalizeRoomCodeForJoin(urlRoom);
       }
     } catch {
       // Ignore URL parsing errors
@@ -178,7 +184,7 @@ export default function Lobby({
     setRoomIdInput(newRoom);
   };
 
-  const attemptJoin = (e, targetId) => {
+  const attemptJoin = async (e, targetId) => {
     if (e?.preventDefault) e.preventDefault();
     if (!nameInput.trim()) {
       setNameError('Enter a name before joining a room.');
@@ -188,8 +194,13 @@ export default function Lobby({
     }
     setNameError('');
     setIsJoining(true);
-    handleJoin(e, targetId);
-    setTimeout(() => setIsJoining(false), 1500);
+    try {
+      await handleJoin(e, targetId);
+    } finally {
+      if (isMountedRef.current) {
+        setIsJoining(false);
+      }
+    }
   };
 
   const handle1ClickJoin = (targetId) => {
@@ -237,18 +248,18 @@ export default function Lobby({
 
         {/* Invite Banner if joining from link */}
         {inviteRoom && (
-          <div className="mb-6 p-3.5 rounded-2xl bg-indigo-950/40 border border-indigo-700/50 flex items-center justify-between gap-3 text-xs sm:text-sm">
-            <div className="flex items-center gap-2 text-indigo-200">
+          <div className="mb-6 p-3.5 rounded-2xl bg-indigo-950/40 border border-indigo-700/50 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="flex items-center gap-2 text-indigo-200 min-w-0 flex-1">
               <Icon name="mail" className="w-4 h-4 text-indigo-300 shrink-0" />
-              <span>
-                You&apos;re invited to join <span className="font-mono font-bold text-indigo-300">{inviteRoom}</span>
+              <span className="min-w-0">
+                You&apos;re invited to join <span className="font-mono font-bold text-indigo-300 break-all">{inviteRoom}</span>
               </span>
             </div>
             <button
               type="button"
               onClick={() => handle1ClickJoin(inviteRoom)}
               disabled={!connected || isJoining}
-              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white font-semibold transition active:scale-95 cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Join room
             </button>
@@ -443,7 +454,7 @@ export default function Lobby({
             </div>
 
             {/* Filter Tabs */}
-            <div className="flex items-center gap-1.5 py-3 border-b border-slate-800/40 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 py-3 border-b border-slate-800/40 text-xs">
               <button
                 type="button"
                 onClick={() => setRoomFilter('all')}

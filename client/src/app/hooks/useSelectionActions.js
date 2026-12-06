@@ -39,7 +39,8 @@ export function useSelectionActions(currentUser) {
   const activeTabIdRef = useRef(activeTabId);
   const currentUserRef = useRef(currentUser);
   const isInspectorFocusedRef = useRef(isInspectorFocused);
-  const isLockPendingRef = useRef(false);
+  const lockRequestIdRef = useRef(0);
+  const hasPendingLockRef = useRef(false);
   const isSliderDragRef = useRef(false);
   const inspectorLockedIdsRef = useRef([]);
   const endTransformRef = useRef(null);
@@ -92,7 +93,8 @@ export function useSelectionActions(currentUser) {
       isInspectorFocusedRef.current = true;
       setIsInspectorFocused(true);
     }
-    isLockPendingRef.current = true;
+    const reqId = ++lockRequestIdRef.current;
+    hasPendingLockRef.current = true;
 
     originalInspectorElementsRef.current = unlockedIds
       .map((id) => currentEls.find((item) => item.id === id))
@@ -100,13 +102,13 @@ export function useSelectionActions(currentUser) {
       .map((el) => JSON.parse(JSON.stringify(el)));
 
     socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: unlockedIds, tabId: targetTabId }, (res) => {
-      if (!isLockPendingRef.current) {
+      if (lockRequestIdRef.current !== reqId) {
         if (res && res.success && res.lockedIds?.length > 0) {
           socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: res.lockedIds, tabId: targetTabId });
         }
         return;
       }
-      isLockPendingRef.current = false;
+      hasPendingLockRef.current = false;
       if (res && res.success) {
         const acquiredIds = res.lockedIds && res.lockedIds.length > 0 ? res.lockedIds : unlockedIds;
         inspectorLockRef.current = true;
@@ -131,8 +133,9 @@ export function useSelectionActions(currentUser) {
     isInspectorFocusedRef.current = false;
     setIsInspectorFocused(false);
     isSliderDragRef.current = false;
-    const hadPendingLock = isLockPendingRef.current;
-    isLockPendingRef.current = false;
+    lockRequestIdRef.current += 1;
+    const hadPendingLock = hasPendingLockRef.current;
+    hasPendingLockRef.current = false;
     if (!inspectorLockRef.current && !hadPendingLock) return;
 
     const currentEls = elementsRef.current || [];
@@ -212,7 +215,7 @@ export function useSelectionActions(currentUser) {
       if (activeIds.length === 0) return;
 
       const elementsSnapshot = JSON.parse(JSON.stringify(currentEls));
-      const isGroupedSession = inspectorLockRef.current || isLockPendingRef.current;
+      const isGroupedSession = inspectorLockRef.current || hasPendingLockRef.current;
       const elementsBefore = !isGroupedSession
         ? activeIds
             .map((id) => currentEls.find((item) => item.id === id))
@@ -361,11 +364,18 @@ export function useSelectionActions(currentUser) {
     });
 
     if (unlockedIds.length === 0) {
+      const hasBoardLocked = selectedElementIds.some(
+        (id) => elements.find((item) => item.id === id)?.properties?.locked
+      );
       notify({
         type: 'warning',
-        message: selectedElementIds.length === 1
-          ? 'This item is locked — unlock it in Layers first.'
-          : 'Selected items are locked — unlock them in Layers first.',
+        message: hasBoardLocked
+          ? (selectedElementIds.length === 1
+              ? 'This item is locked — unlock it in Layers first.'
+              : 'Selected items are locked — unlock them in Layers first.')
+          : (selectedElementIds.length === 1
+              ? 'Someone else is editing this item.'
+              : 'Someone else is editing those items.'),
       });
       return;
     }
@@ -384,21 +394,36 @@ export function useSelectionActions(currentUser) {
 
     socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
       if (res && res.success) {
-        setTabs((prev) =>
-          prev.map((t) => {
-            if (t.id !== activeTabId) return t;
-            return {
-              ...t,
-              elements: t.elements.filter((el) => !unlockedIds.includes(el.id)),
-            };
-          })
-        );
-        setSelectedElementIds((prev) => prev.filter((id) => !unlockedIds.includes(id)));
-        pushHistoryAction({
-          type: 'delete',
-          elements: elementsToDelete,
-          tabId: activeTabId,
-        });
+        const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
+        const deletedSet = new Set(actualDeletedIds);
+        const actualElementsToDelete = elementsToDelete.filter((el) => deletedSet.has(el.id));
+
+        if (actualDeletedIds.length > 0) {
+          setTabs((prev) =>
+            prev.map((t) => {
+              if (t.id !== activeTabId) return t;
+              return {
+                ...t,
+                elements: t.elements.filter((el) => !deletedSet.has(el.id)),
+              };
+            })
+          );
+          setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+          pushHistoryAction({
+            type: 'delete',
+            elements: actualElementsToDelete,
+            tabId: activeTabId,
+          });
+        }
+        if (actualDeletedIds.length < unlockedIds.length) {
+          const skippedCount = unlockedIds.length - actualDeletedIds.length;
+          notify({
+            type: 'info',
+            message: skippedCount === 1
+              ? '1 item could not be deleted because someone else is editing it.'
+              : `${skippedCount} items could not be deleted because someone else is editing them.`,
+          });
+        }
       } else {
         notify({
           type: 'error',
@@ -446,26 +471,40 @@ export function useSelectionActions(currentUser) {
 
       socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockableDrawingIds, tabId: activeTabId }, (res) => {
         if (res && res.success) {
-          setTabs((prev) =>
-            prev.map((t) => {
-              if (t.id !== activeTabId) return t;
-              return {
-                ...t,
-                elements: t.elements.filter((el) => !unlockableDrawingIds.includes(el.id)),
-              };
-            })
-          );
-          setSelectedElementIds((prev) => prev.filter((id) => !unlockableDrawingIds.includes(id)));
-          pushHistoryAction({
-            type: 'delete',
-            elements: elementsToDelete,
-            tabId: activeTabId,
-          });
-          notify({
-            type: 'info',
-            message: count === 1 ? 'Cleared 1 drawing.' : `Cleared ${count} drawings.`,
-            duration: 2500,
-          });
+          const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockableDrawingIds;
+          const deletedSet = new Set(actualDeletedIds);
+          const actualElementsToDelete = elementsToDelete.filter((el) => deletedSet.has(el.id));
+          if (actualDeletedIds.length > 0) {
+            setTabs((prev) =>
+              prev.map((t) => {
+                if (t.id !== activeTabId) return t;
+                return {
+                  ...t,
+                  elements: t.elements.filter((el) => !deletedSet.has(el.id)),
+                };
+              })
+            );
+            setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+            pushHistoryAction({
+              type: 'delete',
+              elements: actualElementsToDelete,
+              tabId: activeTabId,
+            });
+            notify({
+              type: 'info',
+              message: actualDeletedIds.length === 1 ? 'Cleared 1 drawing.' : `Cleared ${actualDeletedIds.length} drawings.`,
+              duration: 2500,
+            });
+          }
+          if (actualDeletedIds.length < unlockableDrawingIds.length) {
+            const skippedCount = unlockableDrawingIds.length - actualDeletedIds.length;
+            notify({
+              type: 'info',
+              message: skippedCount === 1
+                ? '1 drawing could not be cleared because someone else is editing it.'
+                : `${skippedCount} drawings could not be cleared because someone else is editing them.`,
+            });
+          }
         } else {
           notify({ type: 'error', message: "Couldn't clear drawings." });
         }
@@ -475,10 +514,25 @@ export function useSelectionActions(currentUser) {
     }
   }, [elements, locks, currentUser, setSelectedElementIds, pushHistoryAction, setTabs, activeTabId, confirm, notify]);
 
+  // End orphaned inspector focus/locks when selected items disappear remotely
+  useEffect(() => {
+    if (!isInspectorFocusedRef.current && !inspectorLockRef.current && !hasPendingLockRef.current) {
+      return;
+    }
+    const elementIdSet = new Set(elements.map((el) => el.id));
+    const hasAnySelectedPresent = selectedElementIds.some((id) => elementIdSet.has(id));
+    const hasLockedPresent =
+      inspectorLockedIdsRef.current.length === 0 ||
+      inspectorLockedIdsRef.current.some((id) => elementIdSet.has(id) && selectedElementIds.includes(id));
+    if (!hasAnySelectedPresent || !hasLockedPresent) {
+      handleEndInspectorTransform();
+    }
+  }, [selectedElementIds, elements, handleEndInspectorTransform, inspectorLockRef]);
+
   // Cleanup inspector locks on true unmount only
   useEffect(() => {
     return () => {
-      if (inspectorLockRef.current || isLockPendingRef.current) {
+      if (inspectorLockRef.current || hasPendingLockRef.current) {
         endTransformRef.current?.();
       }
     };
@@ -487,7 +541,7 @@ export function useSelectionActions(currentUser) {
   // Global pointerup to release slider drags if mouse leaves slider
   useEffect(() => {
     const handleGlobalPointerUp = () => {
-      if ((inspectorLockRef.current || isLockPendingRef.current) && (isSliderDragRef.current || !isInspectorFocusedRef.current)) {
+      if ((inspectorLockRef.current || hasPendingLockRef.current) && (isSliderDragRef.current || !isInspectorFocusedRef.current)) {
         handleEndInspectorTransform();
       }
     };

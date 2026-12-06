@@ -14,7 +14,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
 export function useSaveEvents({ setUsers } = {}) {
   const { setTabs, setActiveTabId } = useCanvasStore();
   const { setAssets, setFolders } = useUploadStore();
-  const { setSelectedElementIds } = useSelectionStore();
+  const { setSelectedElementIds, setIsInspectorFocused, inspectorLockRef } = useSelectionStore();
   const { setHistory, setRedoStack } = useHistoryStore();
   const { notify, confirm } = useNotificationStore();
 
@@ -191,6 +191,8 @@ export function useSaveEvents({ setUsers } = {}) {
       setHistory([]);
       setRedoStack([]);
       setSelectedElementIds([]);
+      setIsInspectorFocused(false);
+      inspectorLockRef.current = false;
       notify({
         type: 'info',
         message: 'Save loaded — room updated for everyone here.',
@@ -203,7 +205,7 @@ export function useSaveEvents({ setUsers } = {}) {
     return () => {
       s.off(EVENTS.ROOM_STATE_LOADED, onRoomStateLoaded);
     };
-  }, [setTabs, setAssets, setFolders, setActiveTabId, setHistory, setRedoStack, setSelectedElementIds, setUsers, notify]);
+  }, [setTabs, setAssets, setFolders, setActiveTabId, setHistory, setRedoStack, setSelectedElementIds, setIsInspectorFocused, inspectorLockRef, setUsers, notify]);
 
   return {
     saves,

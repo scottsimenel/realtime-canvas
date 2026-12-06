@@ -341,4 +341,20 @@
 
 ## 📦 WS52 — Pass 6 Verification, Git Push & Pass 7 Re-Audit
 - `[x]` 52.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 52.2 Sync artifacts, commit & push Pass 6, and run Pass 7 3-way re-audits.
+- `[x]` 52.2 Sync artifacts, commit & push Pass 6 (`f836072`), and run Pass 7 3-way re-audits.
+
+## 📦 WS53 — Pass 7 Selection, Lock & History Integrity
+- `[x]` 53.1 Replace boolean `isLockPendingRef` with monotonic `lockRequestIdRef` + `hasPendingLockRef`, clean up orphaned `isInspectorFocused`/locks on remote disappearance, distinguish remote vs board lock warnings, and filter deleted IDs from undo history (`useSelectionActions.js`, `useSaveEvents.js`).
+- `[x]` 53.2 Suppress locked group selection handles/cursors (`CanvasRenderer.js`), update `elementsRef.current` synchronously during drags, gate group `ELEMENT_UPDATE` emits strictly on `drag.lockedIds`, and defer fast-flick `pushHistoryAction` until `ELEMENT_LOCK` ack (`Canvas.jsx`).
+
+## 📦 WS54 — Pass 7 Copy, Room Normalization & Shortcut Precision
+- `[x]` 54.1 Filter batch delete/update undo records by server ack results (`deletedIds`/`elements`), distinguish remote-lock vs board-lock copy, report partial-lock deletions accurately, and branch singular/plural lock, nudge, and upload disconnect copy (`useKeyboardShortcuts.js`, `clipboardStore.js`, `historyStore.js`, `InspectorWidget.jsx`, `uploadStore.js`, `Canvas.jsx`).
+- `[x]` 54.2 Align `normalizeRoomCodeForJoin` regex/slice order with server `sanitizeRoomId` (`dom.js`, `dom.test.js`), await `handleJoin` Promise cleanly in `Lobby.jsx`, add 500ms/`disconnect` fallback in `handleLeaveRoom` (`App.jsx`), and make Lobby invite banner & filter row responsive (`Lobby.jsx`).
+
+## 📦 WS55 — Pass 7 Responsive UI, Accessibility & Input Polish
+- `[x]` 55.1 Allow responsive `<header>` wrapping (`min-h-16 sm:py-2`) with secondary label breakpoints (`Header.jsx`), darken `SavesModal` Save CTA gradient, add `tabIndex={0}` to `ShortcutsModal` scroll container, enlarge `DiceRollerWidget` history toggle, and restore focus to sidebar triggers (`CanvasDock.jsx`).
+- `[x]` 55.2 Clear `pendingSliderTimeoutRef` and revert offline slider drafts (`LeftSidebar.jsx`), and convert `gridScaleNumber` to drafted `scaleNumberDraft` with `Enter`/`Escape`/offline revert (`RightSidebar.jsx`).
+
+## 📦 WS56 — Pass 7 Verification, Git Push & Pass 8 Re-Audit
+- `[x]` 56.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 56.2 Sync artifacts, commit & push Pass 7, and run Pass 8 3-way re-audits.

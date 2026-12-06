@@ -61,11 +61,18 @@ export function ClipboardProvider({
     });
 
     if (unlockedIds.length === 0) {
+      const hasBoardLocked = selectedElementIds.some(
+        (id) => elements.find((item) => item.id === id)?.properties?.locked
+      );
       notify({
         type: 'warning',
-        message: selectedElementIds.length === 1
-          ? 'This item is locked — unlock it in Layers first.'
-          : 'Selected items are locked — unlock them in Layers first.',
+        message: hasBoardLocked
+          ? (selectedElementIds.length === 1
+              ? 'This item is locked — unlock it in Layers first.'
+              : 'Selected items are locked — unlock them in Layers first.')
+          : (selectedElementIds.length === 1
+              ? 'Someone else is editing this item.'
+              : 'Someone else is editing those items.'),
       });
       return;
     }
@@ -81,27 +88,45 @@ export function ClipboardProvider({
       })
       .filter(Boolean);
 
-    clipboardRef.current = elementsToCut.map((el) => {
+    const clipboardCandidates = elementsToCut.map((el) => {
       const copy = { ...el };
       delete copy._layerIndex;
       return copy;
     });
+    clipboardRef.current = clipboardCandidates;
     pasteOffsetRef.current = 20;
 
     socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
       if (res && res.success) {
-        setElements((prev) => prev.filter((el) => !unlockedIds.includes(el.id)));
-        setSelectedElementIds((prev) => prev.filter((id) => !unlockedIds.includes(id)));
-        pushHistoryAction({
-          type: 'delete',
-          elements: elementsToCut,
-          tabId: activeTabId,
-        });
-        notify({
-          type: 'info',
-          message: elementsToCut.length === 1 ? 'Cut 1 item.' : `Cut ${elementsToCut.length} items.`,
-          duration: 2200,
-        });
+        const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
+        const deletedSet = new Set(actualDeletedIds);
+        const actualCutHistory = elementsToCut.filter((el) => deletedSet.has(el.id));
+        const actualClipboard = clipboardCandidates.filter((el) => deletedSet.has(el.id));
+        clipboardRef.current = actualClipboard;
+
+        if (actualDeletedIds.length > 0) {
+          setElements((prev) => prev.filter((el) => !deletedSet.has(el.id)));
+          setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+          pushHistoryAction({
+            type: 'delete',
+            elements: actualCutHistory,
+            tabId: activeTabId,
+          });
+          notify({
+            type: 'info',
+            message: actualCutHistory.length === 1 ? 'Cut 1 item.' : `Cut ${actualCutHistory.length} items.`,
+            duration: 2200,
+          });
+        }
+        if (actualDeletedIds.length < unlockedIds.length) {
+          const skippedCount = unlockedIds.length - actualDeletedIds.length;
+          notify({
+            type: 'info',
+            message: skippedCount === 1
+              ? '1 item could not be cut because someone else is editing it.'
+              : `${skippedCount} items could not be cut because someone else is editing them.`,
+          });
+        }
       } else {
         notify({
           type: 'error',

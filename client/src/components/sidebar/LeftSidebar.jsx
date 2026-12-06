@@ -124,6 +124,7 @@ export default function LeftSidebar({
   const newFolderButtonRef = useRef(null);
   const folderNameEscapeRef = useRef(false);
   const scaleUnitEscapeRef = useRef(false);
+  const scaleNumberEscapeRef = useRef(false);
   const isSubmittingAssetRef = useRef(false);
   const isSubmittingFolderRef = useRef(false);
   const closeButtonRef = useRef(null);
@@ -149,6 +150,15 @@ export default function LeftSidebar({
       addSubfolderButtonRefs.current.get(folderId)?.focus();
     }, 0);
   };
+
+  const [scaleNumberDraft, setScaleNumberDraft] = useState(
+    roomSettings?.gridScaleNumber !== undefined ? String(roomSettings.gridScaleNumber) : '5'
+  );
+  const [prevScaleNumber, setPrevScaleNumber] = useState(roomSettings?.gridScaleNumber);
+  if (roomSettings?.gridScaleNumber !== prevScaleNumber) {
+    setPrevScaleNumber(roomSettings?.gridScaleNumber);
+    setScaleNumberDraft(roomSettings?.gridScaleNumber !== undefined ? String(roomSettings.gridScaleNumber) : '5');
+  }
 
   const [scaleUnitDraft, setScaleUnitDraft] = useState(roomSettings?.gridScaleUnit ?? 'ft');
   const [prevScaleUnit, setPrevScaleUnit] = useState(roomSettings?.gridScaleUnit);
@@ -180,19 +190,43 @@ export default function LeftSidebar({
     };
   }, []);
 
+  const revertSliderDraft = (updates) => {
+    if ('gridSize' in updates) {
+      setGridSizeDraft(roomSettings?.gridSize ?? 40);
+    }
+    if ('gridLineWidth' in updates) {
+      setGridLineWidthDraft(roomSettings?.gridLineWidth ?? 1);
+    }
+  };
+
   const emitThrottledSetting = (updates) => {
     const now = Date.now();
     if (now - sliderThrottleRef.current >= 50) {
       sliderThrottleRef.current = now;
-      handleUpdateRoomSettings(updates);
+      if (handleUpdateRoomSettings(updates) === false) {
+        revertSliderDraft(updates);
+      }
     } else {
       if (pendingSliderTimeoutRef.current) {
         clearTimeout(pendingSliderTimeoutRef.current);
       }
       pendingSliderTimeoutRef.current = setTimeout(() => {
+        pendingSliderTimeoutRef.current = null;
         sliderThrottleRef.current = Date.now();
-        handleUpdateRoomSettings(updates);
+        if (handleUpdateRoomSettings(updates) === false) {
+          revertSliderDraft(updates);
+        }
       }, 50);
+    }
+  };
+
+  const commitSliderSetting = (updates) => {
+    if (pendingSliderTimeoutRef.current) {
+      clearTimeout(pendingSliderTimeoutRef.current);
+      pendingSliderTimeoutRef.current = null;
+    }
+    if (handleUpdateRoomSettings(updates) === false) {
+      revertSliderDraft(updates);
     }
   };
 
@@ -1049,7 +1083,13 @@ export default function LeftSidebar({
           <button
             ref={closeButtonRef}
             type="button"
-            onClick={() => { setShowLeftSidebar(false); setLeftPanelCollapsed(false); }}
+            onClick={() => {
+              setShowLeftSidebar(false);
+              setLeftPanelCollapsed(false);
+              setTimeout(() => {
+                document.querySelector('[data-library-toggle="true"]')?.focus();
+              }, 0);
+            }}
             aria-label="Close Library"
             className="text-slate-300 hover:text-white p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center"
             title="Close"
@@ -2054,8 +2094,8 @@ export default function LeftSidebar({
                         setGridSizeDraft(val);
                         emitThrottledSetting({ gridSize: val });
                       }}
-                      onMouseUp={() => handleUpdateRoomSettings({ gridSize: gridSizeDraft })}
-                      onTouchEnd={() => handleUpdateRoomSettings({ gridSize: gridSizeDraft })}
+                      onMouseUp={() => commitSliderSetting({ gridSize: gridSizeDraft })}
+                      onTouchEnd={() => commitSliderSetting({ gridSize: gridSizeDraft })}
                       className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
@@ -2077,8 +2117,8 @@ export default function LeftSidebar({
                         setGridLineWidthDraft(val);
                         emitThrottledSetting({ gridLineWidth: val });
                       }}
-                      onMouseUp={() => handleUpdateRoomSettings({ gridLineWidth: gridLineWidthDraft })}
-                      onTouchEnd={() => handleUpdateRoomSettings({ gridLineWidth: gridLineWidthDraft })}
+                      onMouseUp={() => commitSliderSetting({ gridLineWidth: gridLineWidthDraft })}
+                      onTouchEnd={() => commitSliderSetting({ gridLineWidth: gridLineWidthDraft })}
                       className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
@@ -2137,16 +2177,42 @@ export default function LeftSidebar({
                         <input
                           type="text"
                           aria-label="Distance per grid cell"
-                          value={roomSettings.gridScaleNumber !== undefined ? roomSettings.gridScaleNumber : 5}
+                          value={scaleNumberDraft}
+                          onFocus={() => {
+                            scaleNumberEscapeRef.current = false;
+                          }}
                           onChange={(e) => {
                             const val = e.target.value;
                             if (val === '' || /^\d*\.?\d*$/.test(val)) {
-                              handleUpdateRoomSettings({ gridScaleNumber: val });
+                              setScaleNumberDraft(val);
                             }
                           }}
-                          onBlur={(e) => {
-                            if (e.target.value.trim() === '') {
-                              handleUpdateRoomSettings({ gridScaleNumber: 5 });
+                          onBlur={() => {
+                            const fallbackNum = roomSettings?.gridScaleNumber !== undefined ? roomSettings.gridScaleNumber : 5;
+                            if (scaleNumberEscapeRef.current) {
+                              scaleNumberEscapeRef.current = false;
+                              setScaleNumberDraft(String(fallbackNum));
+                              return;
+                            }
+                            const parsed = parseFloat(scaleNumberDraft);
+                            const nextNum = Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
+                            if (nextNum !== fallbackNum) {
+                              const ok = handleUpdateRoomSettings({ gridScaleNumber: nextNum });
+                              if (ok === false) {
+                                setScaleNumberDraft(String(fallbackNum));
+                                return;
+                              }
+                            }
+                            setScaleNumberDraft(String(nextNum));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            } else if (e.key === 'Escape') {
+                              const fallbackNum = roomSettings?.gridScaleNumber !== undefined ? roomSettings.gridScaleNumber : 5;
+                              scaleNumberEscapeRef.current = true;
+                              setScaleNumberDraft(String(fallbackNum));
+                              e.currentTarget.blur();
                             }
                           }}
                           className="w-12 bg-transparent text-white text-xs font-medium focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 rounded px-0.5"

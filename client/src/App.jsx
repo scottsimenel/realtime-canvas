@@ -55,7 +55,7 @@ export default function App() {
   const handleJoin = useCallback(
     (e, overrideRoomId) => {
       if (e?.preventDefault) e.preventDefault();
-      if (!nameInput.trim()) return;
+      if (!nameInput.trim()) return Promise.resolve(false);
 
       const rawTarget = (overrideRoomId || roomIdInput || 'canvas-default').trim();
       const targetRoom = normalizeRoomCodeForJoin(rawTarget);
@@ -63,7 +63,25 @@ export default function App() {
       saveProfile(nameInput, colorInput);
 
       const socket = socketRef.current;
-      if (socket && socket.connected) {
+      if (!socket || !socket.connected) {
+        notify({ type: 'error', message: 'Not connected to the server yet. Wait a moment and try again.' });
+        return Promise.resolve(false);
+      }
+
+      return new Promise((resolve) => {
+        let settled = false;
+        let timeoutId = null;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          if (timeoutId) clearTimeout(timeoutId);
+          socket.off(EVENTS.DISCONNECT, onDisconnect);
+          resolve(ok);
+        };
+        const onDisconnect = () => finish(false);
+        timeoutId = setTimeout(() => finish(false), 6000);
+        socket.once(EVENTS.DISCONNECT, onDisconnect);
+
         socket.emit(
           EVENTS.JOIN_ROOM,
           { name: nameInput.trim(), color: colorInput, roomId: targetRoom },
@@ -100,20 +118,28 @@ export default function App() {
               } catch {
                 // Ignore URL history errors
               }
+              finish(true);
             } else {
               notify({ type: 'error', message: "Couldn't join this room. Check your connection and try again." });
+              finish(false);
             }
           }
         );
-      } else {
-        notify({ type: 'error', message: 'Not connected to the server yet. Wait a moment and try again.' });
-      }
+      });
     },
     [nameInput, colorInput, roomIdInput, activeTabId, setTabs, setAssets, setFolders, setActiveTabId, resetRoomState, notify]
   );
 
   const handleLeaveRoom = useCallback(() => {
+    let done = false;
+    let timeoutId = null;
+    const socket = socketRef.current;
+
     const clearUrlAndReset = () => {
+      if (done) return;
+      done = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (socket) socket.off(EVENTS.DISCONNECT, clearUrlAndReset);
       const latest = loadSavedProfile(nameInput, colorInput);
       setNameInput(latest.name);
       setColorInput(latest.color);
@@ -129,8 +155,9 @@ export default function App() {
       }
     };
 
-    const socket = socketRef.current;
     if (socket && socket.connected) {
+      timeoutId = setTimeout(clearUrlAndReset, 500);
+      socket.once(EVENTS.DISCONNECT, clearUrlAndReset);
       socket.emit(EVENTS.LEAVE_ROOM, clearUrlAndReset);
     } else {
       clearUrlAndReset();

@@ -475,43 +475,54 @@ export const drawSelectionOutlines = (ctx, selectedElementIds, elements, getGrou
   if (selectedElementIds.length > 1) {
     const bbox = getGroupBoundingBox(selectedElementIds, elements);
     if (bbox) {
+      const selectedElements = selectedElementIds
+        .map((id) => elements.find((el) => el.id === id))
+        .filter(Boolean);
+      const allSelectedLocked = selectedElements.length > 0 && selectedElements.every((el) => el.properties?.locked);
+
       ctx.save();
-      ctx.strokeStyle = '#0ea5e9';
+      ctx.strokeStyle = allSelectedLocked ? '#f59e0b' : '#0ea5e9';
       ctx.lineWidth = 1.5 / scale;
+      if (allSelectedLocked) {
+        ctx.setLineDash([4 / scale, 3 / scale]);
+      }
       ctx.strokeRect(bbox.x - 4 / scale, bbox.y - 4 / scale, bbox.width + 8 / scale, bbox.height + 8 / scale);
+      ctx.setLineDash([]);
 
-      ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 1 / scale;
-      ctx.beginPath();
-      ctx.moveTo(bbox.cx, bbox.y - 4 / scale);
-      ctx.lineTo(bbox.cx, bbox.y - 24 / scale);
-      ctx.stroke();
+      if (!allSelectedLocked) {
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 1 / scale;
+        ctx.beginPath();
+        ctx.moveTo(bbox.cx, bbox.y - 4 / scale);
+        ctx.lineTo(bbox.cx, bbox.y - 24 / scale);
+        ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 1.5 / scale;
-      ctx.beginPath();
-      ctx.arc(bbox.cx, bbox.y - 24 / scale, 6 / scale, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 1.5 / scale;
+        ctx.beginPath();
+        ctx.arc(bbox.cx, bbox.y - 24 / scale, 6 / scale, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.stroke();
 
-      const handleSize = 8.5 / scale;
-      const offset = 4 / scale;
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 1.5 / scale;
+        const handleSize = 8.5 / scale;
+        const offset = 4 / scale;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 1.5 / scale;
 
-      ctx.fillRect(bbox.x - offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(bbox.x - offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(bbox.x - offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(bbox.x - offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
 
-      ctx.fillRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y - offset - handleSize / 2, handleSize, handleSize);
 
-      ctx.fillRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(bbox.x + bbox.width + offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
 
-      ctx.fillRect(bbox.x - offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(bbox.x - offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(bbox.x - offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(bbox.x - offset - handleSize / 2, bbox.y + bbox.height + offset - handleSize / 2, handleSize, handleSize);
+      }
 
       ctx.restore();
     }

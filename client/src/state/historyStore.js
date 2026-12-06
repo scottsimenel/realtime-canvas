@@ -168,12 +168,16 @@ export function HistoryProvider({ children }) {
         });
         socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
           if (res && res.success) {
+            const updatedIds = Array.isArray(res.elements)
+              ? new Set(res.elements.map((el) => el.id))
+              : null;
             setTabs((prev) =>
               prev.map((t) =>
                 t.id === targetTabId
                   ? {
                       ...t,
                       elements: t.elements.map((el) => {
+                        if (updatedIds && !updatedIds.has(el.id)) return el;
                         const before = action.elementsBefore.find((b) => b.id === el.id);
                         if (before) {
                           const clean = { ...before };
@@ -186,6 +190,15 @@ export function HistoryProvider({ children }) {
                   : t
               )
             );
+            if (updatedIds && updatedIds.size < batch.length) {
+              const skippedCount = batch.length - updatedIds.size;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be undone because someone else is editing it.'
+                  : `${skippedCount} items could not be undone because someone else is editing them.`,
+              });
+            }
           } else {
             restoreOnError();
           }
@@ -418,12 +431,16 @@ export function HistoryProvider({ children }) {
         });
         socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
           if (res && res.success) {
+            const updatedIds = Array.isArray(res.elements)
+              ? new Set(res.elements.map((el) => el.id))
+              : null;
             setTabs((prev) =>
               prev.map((t) =>
                 t.id === targetTabId
                   ? {
                       ...t,
                       elements: t.elements.map((el) => {
+                        if (updatedIds && !updatedIds.has(el.id)) return el;
                         const after = action.elementsAfter.find((b) => b.id === el.id);
                         if (after) {
                           const clean = { ...after };
@@ -436,6 +453,15 @@ export function HistoryProvider({ children }) {
                   : t
               )
             );
+            if (updatedIds && updatedIds.size < batch.length) {
+              const skippedCount = batch.length - updatedIds.size;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be redone because someone else is editing it.'
+                  : `${skippedCount} items could not be redone because someone else is editing them.`,
+              });
+            }
           } else {
             restoreRedoOnError();
           }

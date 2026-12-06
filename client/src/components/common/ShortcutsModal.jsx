@@ -130,7 +130,11 @@ export default function ShortcutsModal({ onClose }) {
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-5">
+        <div
+          tabIndex={0}
+          aria-label="Keyboard shortcuts list"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1 space-y-5 rounded-xl focus-visible:ring-2 focus-visible:ring-sky-400"
+        >
           {SHORTCUT_GROUPS.map((group) => (
             <section key={group.title} className="space-y-2">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">

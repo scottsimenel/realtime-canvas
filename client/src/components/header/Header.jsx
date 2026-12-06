@@ -143,7 +143,7 @@ export default function Header({
       aria-hidden={!showHeader}
       className={`relative transition-all duration-300 ease-in-out flex items-center justify-between gap-1.5 sm:gap-2 z-50 ${
         showHeader
-          ? 'min-h-16 py-1.5 sm:h-16 sm:py-0 px-2 sm:px-6 flex-wrap gap-y-1.5 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
+          ? 'min-h-16 py-1.5 sm:py-2 px-2 sm:px-6 flex-wrap gap-y-1.5 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
           : 'h-0 py-0 px-6 border-b-0 opacity-0 pointer-events-none overflow-hidden invisible'
       }`}
     >
@@ -176,13 +176,13 @@ export default function Header({
               title="Copy invite link"
             >
               <Icon name={copied ? 'check' : 'link'} className="w-3 h-3" />
-              <span className="hidden sm:inline">{copied ? 'Link copied' : 'Invite'}</span>
+              <span className="hidden lg:inline">{copied ? 'Link copied' : 'Invite'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+      <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 lg:gap-3 max-w-full">
         {/* Undo / Redo / Saves / Shortcuts / Lobby */}
         <div className="flex items-center gap-1 sm:gap-1.5">
           <button
@@ -198,7 +198,7 @@ export default function Header({
             title="Undo (Ctrl+Z)"
           >
             <Icon name="undo" className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Undo</span>
+            <span className="hidden lg:inline">Undo</span>
           </button>
 
           <button
@@ -214,7 +214,7 @@ export default function Header({
             title="Redo (Ctrl+Shift+Z)"
           >
             <Icon name="redo" className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Redo</span>
+            <span className="hidden lg:inline">Redo</span>
           </button>
 
           <button
@@ -225,7 +225,7 @@ export default function Header({
             title="Open saves"
           >
             <Icon name="save" className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Saves</span>
+            <span className="hidden lg:inline">Saves</span>
           </button>
 
           {onOpenShortcuts && (
@@ -249,14 +249,14 @@ export default function Header({
               title="Back to lobby"
             >
               <Icon name="log-out" className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Lobby</span>
+              <span className="hidden lg:inline">Lobby</span>
             </button>
           )}
         </div>
 
         {/* Connection status badge */}
         <div
-          className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs"
+          className="hidden sm:flex items-center gap-2 px-2.5 xl:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs"
           title={connected ? 'Connected' : 'Reconnecting…'}
         >
           <span
@@ -264,7 +264,7 @@ export default function Header({
               connected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
             }`}
           />
-          <span className="font-semibold text-slate-200">
+          <span className="hidden xl:inline font-semibold text-slate-200">
             {connected ? 'Connected' : 'Reconnecting…'}
           </span>
         </div>
@@ -289,7 +289,7 @@ export default function Header({
           >
             <Icon name="users" className="w-3.5 h-3.5 text-slate-300" />
             <span className="font-bold">{users.length}</span>
-            <span className="hidden sm:inline"> online</span>
+            <span className="hidden lg:inline"> online</span>
           </button>
           {showUsersPopover && (
             <div

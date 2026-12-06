@@ -1007,3 +1007,29 @@ Following the Pass 6 three-way parallel audits (**AI Copy: `0 FINDINGS`**, UX Us
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.25s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 7 UX Usability, UX Friction & AI Copy Remediation (WS53–WS56)
+
+Following the Pass 7 three-way audits (21 verified findings across lock race/history integrity, room join/leave flows, copy precision, and narrow-viewport/focus polish), all items were remediated:
+
+1. **Selection, Lock & History Integrity (`WS53`)**
+   - Replaced boolean `isLockPendingRef` with monotonic `lockRequestIdRef` + `hasPendingLockRef` in `useSelectionActions.js`, added cleanup for orphaned `isInspectorFocused` and locks when selected items disappear remotely, distinguished remote vs board lock warnings, and filtered deleted IDs from undo history.
+   - Reset `isInspectorFocused` and `inspectorLockRef` on room state loads in `useSaveEvents.js`.
+   - Suppressed group selection handles and cursors in `CanvasRenderer.js` when all selected items are locked; synced `elementsRef.current` during multi-touch/mouse drags, gated `group-*` `ELEMENT_UPDATE` emits strictly on `drag.lockedIds`, and deferred fast-flick `pushHistoryAction` until `ELEMENT_LOCK` ack confirmation in `Canvas.jsx`.
+
+2. **Copy, Room Normalization & Shortcut Precision (`WS54`)**
+   - Filtered batch delete/update undo records by server `deletedIds`/`elements` acks (`useKeyboardShortcuts.js`, `clipboardStore.js`, `historyStore.js`, `InspectorWidget.jsx`), aligned singular/plural copy for lock denial, arrow-nudge failure, and mid-upload disconnects (`Canvas.jsx`, `uploadStore.js`), and reported partial-lock deletions accurately.
+   - Matched `normalizeRoomCodeForJoin` regex/slice order to server `sanitizeRoomId` (`dom.js`, `dom.test.js`), returned/awaited a clean Promise from `handleJoin` in `Lobby.jsx` (with `isMountedRef`), added a 500ms/`disconnect` fallback in `handleLeaveRoom` (`App.jsx`), and made Lobby invite banner and filter controls wrap cleanly.
+
+3. **Responsive UI, Accessibility & Input Polish (`WS55`)**
+   - Updated `Header.jsx` to `min-h-16 sm:py-2` with wrapping controls and responsive secondary labels, darkened `SavesModal.jsx` Save CTA contrast (`from-blue-700 to-indigo-700`), added `tabIndex={0}` to `ShortcutsModal.jsx` scroll body, enlarged `DiceRollerWidget.jsx` history toggle hit area, and restored focus to `[data-library-toggle]` / `[data-inspector-toggle]` triggers in `CanvasDock.jsx`.
+   - Cleared pending slider timers and reverted offline slider drafts in `LeftSidebar.jsx`, and converted `gridScaleNumber` into drafted `scaleNumberDraft` with `Enter`/`Escape`/offline revert in `RightSidebar.jsx`.
+
+### Verification Suite (Pass 7)
+- **ESLint (`npm --prefix client run lint`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 128/128 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.27s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

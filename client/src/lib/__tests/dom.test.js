@@ -29,8 +29,9 @@ describe('dom helpers', () => {
     expect(sanitizeRoomCodeInput('a'.repeat(50)).length).toBe(32);
   });
 
-  test('normalizeRoomCodeForJoin trims hyphens and matches server defaults', () => {
+  test('normalizeRoomCodeForJoin trims hyphens, replaces punctuation, and matches server defaults', () => {
     expect(normalizeRoomCodeForJoin('Dungeon-1')).toBe('dungeon-1');
+    expect(normalizeRoomCodeForJoin('dungeon.1')).toBe('dungeon-1');
     expect(normalizeRoomCodeForJoin('-room-')).toBe('room');
     expect(normalizeRoomCodeForJoin('---')).toBe('canvas-default');
     expect(normalizeRoomCodeForJoin('')).toBe('canvas-default');

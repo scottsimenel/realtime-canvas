@@ -680,7 +680,13 @@ export default function RightSidebar({
         <button
           ref={closeButtonRef}
           type="button"
-          onClick={() => { setShowRightSidebar(false); setRightPanelCollapsed(false); }}
+          onClick={() => {
+            setShowRightSidebar(false);
+            setRightPanelCollapsed(false);
+            setTimeout(() => {
+              document.querySelector('[data-inspector-toggle="true"]')?.focus();
+            }, 0);
+          }}
           aria-label="Close Inspector"
           className="text-slate-300 hover:text-white p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center"
           title="Close"

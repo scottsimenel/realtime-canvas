@@ -506,7 +506,7 @@ export default function DiceRollerWidget({
                         );
                         setExpandedRollId((prev) => (prev === roll.rollId ? null : roll.rollId));
                       }}
-                      className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left bg-transparent border-0 p-0 cursor-pointer rounded"
+                      className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left bg-transparent border-0 min-h-[24px] py-1 cursor-pointer rounded"
                     >
                       <span className="flex items-center gap-2 font-bold min-w-0">
                         <span

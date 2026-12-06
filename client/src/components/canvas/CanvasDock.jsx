@@ -230,6 +230,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
         {/* 3. Panel Toggles */}
         <button
           type="button"
+          data-library-toggle="true"
           onClick={() => {
             const next = !showLeftSidebar;
             setShowLeftSidebar(next);
@@ -276,6 +277,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
 
         <button
           type="button"
+          data-inspector-toggle="true"
           onClick={() => {
             const next = !showRightSidebar;
             setShowRightSidebar(next);

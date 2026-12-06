@@ -42,6 +42,7 @@ function InspectorWidgetContent({
 
   const selectedElements = elements.filter((el) => selectedElementIds.includes(el.id));
   const allBoardLocked = selectedElements.length > 0 && selectedElements.every((el) => el.properties?.locked);
+  const hasBoardLocked = selectedElements.some((el) => el.properties?.locked);
   const shapesSelected = selectedElements.filter(
     (el) => ['rectangle', 'circle', 'triangle', 'star', 'hexagon'].includes(el.type)
   );
@@ -614,9 +615,15 @@ function InspectorWidgetContent({
           onClick={handleDeleteSelected}
           title={
             deletableCount === 0
-              ? (selectedElementIds.length === 1
-                  ? 'Selected item is locked — unlock in Layers to delete'
-                  : 'Selected items are locked — unlock in Layers to delete')
+              ? (!hasBoardLocked
+                  ? (selectedElementIds.length === 1
+                      ? 'Someone else is editing this item'
+                      : 'Someone else is editing selected items')
+                  : (selectedElementIds.length === 1
+                      ? 'Selected item is locked — unlock in Layers to delete'
+                      : 'Selected items are locked — unlock them in Layers to delete'))
+              : deletableCount < selectedElementIds.length
+              ? `Delete ${deletableCount} unlocked ${deletableCount === 1 ? 'item' : 'items'}`
               : (selectedElementIds.length === 1 ? 'Delete selected item' : 'Delete selected items')
           }
           className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
@@ -627,9 +634,9 @@ function InspectorWidgetContent({
         >
           <Icon name="trash" className="w-3.5 h-3.5" />
           <span>
-            {selectedElementIds.length === 1
-              ? 'Delete item'
-              : `Delete ${selectedElementIds.length} items`}
+            {deletableCount > 0 && deletableCount < selectedElementIds.length
+              ? `Delete ${deletableCount} unlocked ${deletableCount === 1 ? 'item' : 'items'}`
+              : (selectedElementIds.length === 1 ? 'Delete item' : `Delete ${selectedElementIds.length} items`)}
           </span>
         </button>
         </fieldset>

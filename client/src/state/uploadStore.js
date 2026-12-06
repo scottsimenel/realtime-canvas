@@ -137,7 +137,9 @@ export function UploadProvider({ children }) {
       if (data.success && data.files) {
         const socket = getSocket();
         if (!socket || !socket.connected) {
-          const msg = 'Offline — images uploaded, but connection was lost before adding to library.';
+          const msg = data.files.length === 1
+            ? 'Offline — image uploaded, but connection was lost before adding to library.'
+            : 'Offline — images uploaded, but connection was lost before adding to library.';
           setUploadError(msg);
           notify({ type: 'warning', message: msg });
           return;

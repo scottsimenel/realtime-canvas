@@ -129,11 +129,18 @@ export function useKeyboardShortcuts() {
           return !lockHolderId || lockHolderId === socket.id;
         });
         if (unlockedIds.length === 0) {
+          const hasBoardLocked = selectedElementIds.some(
+            (id) => elements.find((item) => item.id === id)?.properties?.locked
+          );
           notify({
             type: 'warning',
-            message: selectedElementIds.length === 1
-              ? 'This item is locked — unlock it in Layers first.'
-              : 'Selected items are locked — unlock them in Layers first.',
+            message: hasBoardLocked
+              ? (selectedElementIds.length === 1
+                  ? 'This item is locked — unlock it in Layers first.'
+                  : 'Selected items are locked — unlock them in Layers first.')
+              : (selectedElementIds.length === 1
+                  ? 'Someone else is editing this item.'
+                  : 'Someone else is editing those items.'),
           });
           return;
         }
@@ -148,15 +155,29 @@ export function useKeyboardShortcuts() {
 
         socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
           if (res && res.success) {
-            setTabs((prev) =>
-              prev.map((t) =>
-                t.id === activeTabId
-                  ? { ...t, elements: t.elements.filter((el) => !unlockedIds.includes(el.id)) }
-                  : t
-              )
-            );
-            setSelectedElementIds((prev) => prev.filter((id) => !unlockedIds.includes(id)));
-            pushHistoryAction({ type: 'delete', elements: elementsToDelete, tabId: activeTabId });
+            const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
+            const deletedSet = new Set(actualDeletedIds);
+            const actualElementsToDelete = elementsToDelete.filter((el) => deletedSet.has(el.id));
+            if (actualDeletedIds.length > 0) {
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.id === activeTabId
+                    ? { ...t, elements: t.elements.filter((el) => !deletedSet.has(el.id)) }
+                    : t
+                )
+              );
+              setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+              pushHistoryAction({ type: 'delete', elements: actualElementsToDelete, tabId: activeTabId });
+            }
+            if (actualDeletedIds.length < unlockedIds.length) {
+              const skippedCount = unlockedIds.length - actualDeletedIds.length;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be deleted because someone else is editing it.'
+                  : `${skippedCount} items could not be deleted because someone else is editing them.`,
+              });
+            }
           } else {
             notify({
               type: 'error',
@@ -228,12 +249,47 @@ export function useKeyboardShortcuts() {
 
         socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: activeTabId }, (res) => {
           if (res && res.success) {
-            pushHistoryAction({
-              type: 'transform',
-              elementsBefore,
-              elementsAfter,
-              tabId: activeTabId,
-            });
+            const updatedIds = Array.isArray(res.elements)
+              ? new Set(res.elements.map((el) => el.id))
+              : null;
+            if (updatedIds && updatedIds.size < elementsBefore.length) {
+              const rejectedById = new Map(
+                elementsBefore.filter((el) => !updatedIds.has(el.id)).map((el) => [el.id, el])
+              );
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.id === activeTabId
+                    ? {
+                        ...t,
+                        elements: t.elements.map((el) => rejectedById.get(el.id) || el),
+                      }
+                    : t
+                )
+              );
+              const movedBefore = elementsBefore.filter((el) => updatedIds.has(el.id));
+              const movedAfter = elementsAfter.filter((el) => updatedIds.has(el.id));
+              if (movedBefore.length > 0) {
+                pushHistoryAction({
+                  type: 'transform',
+                  elementsBefore: movedBefore,
+                  elementsAfter: movedAfter,
+                  tabId: activeTabId,
+                });
+              }
+              notify({
+                type: 'info',
+                message: rejectedById.size === 1
+                  ? '1 item could not be moved because someone else is editing it.'
+                  : `${rejectedById.size} items could not be moved because someone else is editing them.`,
+              });
+            } else {
+              pushHistoryAction({
+                type: 'transform',
+                elementsBefore,
+                elementsAfter,
+                tabId: activeTabId,
+              });
+            }
           } else {
             const beforeById = new Map(elementsBefore.map((el) => [el.id, el]));
             setTabs((prev) =>
@@ -246,7 +302,12 @@ export function useKeyboardShortcuts() {
                   : t
               )
             );
-            notify({ type: 'error', message: res?.error || "Couldn't move selected items." });
+            notify({
+              type: 'error',
+              message: res?.error || (movableIds.length === 1
+                ? "Couldn't move the selected item."
+                : "Couldn't move the selected items."),
+            });
           }
         });
         return;

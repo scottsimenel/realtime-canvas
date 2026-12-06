@@ -306,7 +306,7 @@ export default function Canvas({
       return next;
     });
 
-    if (pushHistoryAction && session.originalElement && currentElement) {
+    if (session.hasLock && pushHistoryAction && session.originalElement && currentElement) {
       const elCopy = JSON.parse(JSON.stringify(currentElement));
       if (hasElementsChanged([session.originalElement], [elCopy])) {
         pushHistoryAction({
@@ -583,6 +583,32 @@ export default function Canvas({
     }
   };
 
+  const finishFastFlickSingleElement = useCallback((elementId, originalSnapshotList) => {
+    const socket = socketRef.current;
+    const currentElement = elementsRef.current.find((el) => el.id === elementId);
+    if (socket && socket.connected) {
+      if (currentElement) {
+        socket.emit(EVENTS.ELEMENT_UPDATE, {
+          elementId: currentElement.id,
+          updates: buildElementTransformUpdates(currentElement),
+          tabId,
+        });
+      }
+      socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId, tabId });
+    }
+    if (pushHistoryAction && originalSnapshotList && currentElement) {
+      const elCopy = JSON.parse(JSON.stringify(currentElement));
+      if (hasElementsChanged(originalSnapshotList, [elCopy])) {
+        pushHistoryAction({
+          type: 'transform',
+          elementsBefore: originalSnapshotList,
+          elementsAfter: [elCopy],
+          tabId,
+        });
+      }
+    }
+  }, [socketRef, tabId, pushHistoryAction]);
+
   const handleGroupLockAck = useCallback((response, targetIds, originalGroupElements) => {
     const socket = socketRef.current;
     if (response && response.success && response.lockedIds && response.lockedIds.length > 0) {
@@ -610,7 +636,7 @@ export default function Canvas({
           });
           return next;
         });
-      } else if (socket && socket.connected) {
+      } else {
         const batch = response.lockedIds
           .map((id) => elementsRef.current.find((el) => el.id === id))
           .filter(Boolean)
@@ -618,10 +644,27 @@ export default function Canvas({
             elementId: el.id,
             updates: buildElementTransformUpdates(el),
           }));
-        if (batch.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+        if (socket && socket.connected) {
+          if (batch.length > 0) {
+            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+          }
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
         }
-        socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
+        if (pushHistoryAction) {
+          const elementsBefore = originalGroupElements.filter((el) => response.lockedIds.includes(el.id));
+          const elementsAfter = response.lockedIds
+            .map((id) => elementsRef.current.find((el) => el.id === id))
+            .filter(Boolean)
+            .map((el) => JSON.parse(JSON.stringify(el)));
+          if (hasElementsChanged(elementsBefore, elementsAfter)) {
+            pushHistoryAction({
+              type: 'transform',
+              elementsBefore,
+              elementsAfter,
+              tabId,
+            });
+          }
+        }
       }
     } else {
       if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
@@ -629,9 +672,13 @@ export default function Canvas({
       }
       restoreElementsSnapshot(originalGroupElements);
       triggerRedraw();
-      notify({ type: 'info', message: 'Someone else is editing those items.', duration: 2400 });
+      notify({
+        type: 'info',
+        message: targetIds.length === 1 ? 'Someone else is editing this item.' : 'Someone else is editing those items.',
+        duration: 2400,
+      });
     }
-  }, [socketRef, restoreElementsSnapshot, triggerRedraw, notify, setLocks, currentUser?.id, tabId, setDragState]);
+  }, [socketRef, restoreElementsSnapshot, triggerRedraw, notify, setLocks, currentUser?.id, tabId, setDragState, pushHistoryAction]);
 
   // Spacebar panning key listeners (Delete/Backspace is handled centrally in useKeyboardShortcuts)
   useEffect(() => {
@@ -796,15 +843,7 @@ export default function Canvas({
                 activeSession.hasLock = true;
                 setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
               } else {
-                const currentElement = elementsRef.current.find((el) => el.id === targetId);
-                if (currentElement) {
-                  socket.emit(EVENTS.ELEMENT_UPDATE, {
-                    elementId: currentElement.id,
-                    updates: buildElementTransformUpdates(currentElement),
-                    tabId,
-                  });
-                }
-                socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: targetId, tabId });
+                finishFastFlickSingleElement(targetId, [originalSnapshot]);
               }
             } else {
               if (multiTouchDragsRef.current[pId]?.elementId === targetId) {
@@ -932,15 +971,7 @@ export default function Canvas({
                 dragStateRef.current.hasLock = true;
                 setLocks((prev) => ({ ...prev, [pinchTarget.id]: currentUser.id }));
               } else {
-                const currentElement = elementsRef.current.find((el) => el.id === pinchTarget.id);
-                if (currentElement) {
-                  socket.emit(EVENTS.ELEMENT_UPDATE, {
-                    elementId: currentElement.id,
-                    updates: buildElementTransformUpdates(currentElement),
-                    tabId,
-                  });
-                }
-                socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: pinchTarget.id, tabId });
+                finishFastFlickSingleElement(pinchTarget.id, originalElements);
               }
             } else {
               if (dragStateRef.current && dragStateRef.current.mode === 'token-pinch-resize' && dragStateRef.current.elementId === pinchTarget.id) {
@@ -1034,6 +1065,11 @@ export default function Canvas({
       );
 
       if (element.x !== newX || element.y !== newY) {
+        if (Array.isArray(elementsRef.current)) {
+          elementsRef.current = elementsRef.current.map((el) =>
+            el.id === session.elementId ? { ...el, x: newX, y: newY } : el
+          );
+        }
         setElements((prev) =>
           prev.map((el) => (el.id === session.elementId ? { ...el, x: newX, y: newY } : el))
         );
@@ -1194,12 +1230,18 @@ export default function Canvas({
             else if (handle === 'rotate') nextCursor = 'cursor-grab';
           }
         } else if (selectedElementIds.length > 1) {
-          const bbox = getGroupBoundingBox(selectedElementIds, elements);
-          if (bbox) {
-            const handle = getGroupHandleAtCoords(coords.x, coords.y, bbox, scale);
-            if (handle === 'nw' || handle === 'se') nextCursor = 'cursor-nwse-resize';
-            else if (handle === 'ne' || handle === 'sw') nextCursor = 'cursor-nesw-resize';
-            else if (handle === 'rotate') nextCursor = 'cursor-grab';
+          const anyUnlocked = selectedElementIds.some((id) => {
+            const el = elements.find((item) => item.id === id);
+            return el && !el.properties?.locked;
+          });
+          if (anyUnlocked) {
+            const bbox = getGroupBoundingBox(selectedElementIds, elements);
+            if (bbox) {
+              const handle = getGroupHandleAtCoords(coords.x, coords.y, bbox, scale);
+              if (handle === 'nw' || handle === 'se') nextCursor = 'cursor-nwse-resize';
+              else if (handle === 'ne' || handle === 'sw') nextCursor = 'cursor-nesw-resize';
+              else if (handle === 'rotate') nextCursor = 'cursor-grab';
+            }
           }
         }
 
@@ -1562,15 +1604,7 @@ export default function Canvas({
                   dragStateRef.current.hasLock = true;
                   setLocks((prev) => ({ ...prev, [activeId]: currentUser.id }));
                 } else {
-                  const currentElement = elementsRef.current.find((el) => el.id === activeId);
-                  if (currentElement) {
-                    socket.emit(EVENTS.ELEMENT_UPDATE, {
-                      elementId: currentElement.id,
-                      updates: buildElementTransformUpdates(currentElement),
-                      tabId,
-                    });
-                  }
-                  socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: activeId, tabId });
+                  finishFastFlickSingleElement(activeId, originalResizeSnapshot);
                 }
               } else {
                 if (dragStateRef.current && dragStateRef.current.elementId === activeId) {
@@ -1668,15 +1702,7 @@ export default function Canvas({
             dragStateRef.current.hasLock = true;
             setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
           } else {
-            const currentElement = elementsRef.current.find((el) => el.id === targetId);
-            if (currentElement) {
-              socket.emit(EVENTS.ELEMENT_UPDATE, {
-                elementId: currentElement.id,
-                updates: buildElementTransformUpdates(currentElement),
-                tabId,
-              });
-            }
-            socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: targetId, tabId });
+            finishFastFlickSingleElement(targetId, originalMoveSnapshot);
           }
         } else {
           if (dragStateRef.current && dragStateRef.current.elementId === targetId) {
@@ -2017,8 +2043,8 @@ export default function Canvas({
       }
 
       if (updatesBatch.length > 0) {
-        setElements((prev) =>
-          prev.map((el) => {
+        const applyUpdates = (list) =>
+          list.map((el) => {
             const match = updatesBatch.find((u) => u.elementId === el.id);
             if (match) {
               return {
@@ -2031,17 +2057,20 @@ export default function Canvas({
               };
             }
             return el;
-          })
-        );
+          });
+        if (Array.isArray(elementsRef.current)) {
+          elementsRef.current = applyUpdates(elementsRef.current);
+        }
+        setElements((prev) => applyUpdates(prev));
 
         const socket = socketRef.current;
         if (socket && socket.connected) {
           if (drag.mode.startsWith('group-')) {
-            const unlockedBatch = updatesBatch.filter((item) => {
-              return drag.lockedIds.includes(item.elementId) || !locks[item.elementId] || locks[item.elementId] === currentUser?.id;
-            });
-            if (unlockedBatch.length > 0) {
-              socket.emit(EVENTS.ELEMENT_UPDATE, { batch: unlockedBatch, tabId });
+            const lockedBatch = updatesBatch.filter((item) =>
+              drag.lockedIds.includes(item.elementId)
+            );
+            if (lockedBatch.length > 0) {
+              socket.emit(EVENTS.ELEMENT_UPDATE, { batch: lockedBatch, tabId });
             }
           } else if (drag.hasLock) {
             socket.emit(EVENTS.ELEMENT_UPDATE, {
@@ -2286,10 +2315,10 @@ export default function Canvas({
           });
         }
 
-        if (pushHistoryAction && drag.originalElements) {
+        if (activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
           const affectedIds = drag.originalElements.map((el) => el.id);
           const currentElements = affectedIds
-            .map((id) => elements.find((el) => el.id === id))
+            .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
             .filter(Boolean)
             .map((el) => JSON.parse(JSON.stringify(el)));
 
@@ -2321,7 +2350,7 @@ export default function Canvas({
           return next;
         });
 
-        if (pushHistoryAction && drag.originalElements) {
+        if (drag.hasLock && pushHistoryAction && drag.originalElements) {
           const currentElement = elementsRef.current.find((el) => el.id === drag.elementId) || elements.find((el) => el.id === drag.elementId);
           if (currentElement) {
             const elCopy = JSON.parse(JSON.stringify(currentElement));
