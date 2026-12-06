@@ -291,7 +291,8 @@ export default function Canvas({
       elements.find((el) => el.id === session.elementId);
 
     const socket = socketRef.current;
-    if (socket && socket.connected && session.hasLock) {
+    const connectedNow = Boolean(socket && socket.connected);
+    if (connectedNow && session.hasLock) {
       if (currentElement) {
         socket.emit(EVENTS.ELEMENT_UPDATE, {
           elementId: currentElement.id,
@@ -308,7 +309,7 @@ export default function Canvas({
       return next;
     });
 
-    if (session.hasLock && pushHistoryAction && session.originalElement && currentElement) {
+    if (connectedNow && session.hasLock && pushHistoryAction && session.originalElement && currentElement) {
       const elCopy = JSON.parse(JSON.stringify(currentElement));
       if (hasElementsChanged([session.originalElement], [elCopy])) {
         pushHistoryAction({
@@ -320,7 +321,7 @@ export default function Canvas({
       }
     }
 
-    if (!session.hasLock && session.originalElement && (!socket || !socket.connected)) {
+    if (!connectedNow && session.originalElement) {
       restoreElementsSnapshot([session.originalElement]);
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
     }
@@ -786,7 +787,7 @@ export default function Canvas({
           return next;
         });
       }
-      if (activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
+      if (connectedNow && activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
         const affectedIds = drag.originalElements.map((el) => el.id);
         const currentElements = affectedIds
           .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
@@ -800,12 +801,15 @@ export default function Canvas({
             tabId,
           });
         }
+      } else if (!connectedNow && drag.originalElements) {
+        restoreElementsSnapshot(drag.originalElements);
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       }
-    } else if (drag.hasLock && drag.elementId && drag.elementId !== excludeElementId) {
+    } else if (['move', 'resize', 'rotate', 'token-pinch-resize'].includes(drag.mode) && drag.elementId && drag.elementId !== excludeElementId) {
       const currentElement =
         elementsRef.current.find((el) => el.id === drag.elementId) ||
         elements.find((el) => el.id === drag.elementId);
-      if (connectedNow) {
+      if (connectedNow && drag.hasLock) {
         if (currentElement) {
           socket.emit(EVENTS.ELEMENT_UPDATE, {
             elementId: currentElement.id,
@@ -820,7 +824,7 @@ export default function Canvas({
         delete next[drag.elementId];
         return next;
       });
-      if (pushHistoryAction && drag.originalElements && currentElement) {
+      if (connectedNow && drag.hasLock && pushHistoryAction && drag.originalElements && currentElement) {
         const elCopy = JSON.parse(JSON.stringify(currentElement));
         if (hasElementsChanged(drag.originalElements, [elCopy])) {
           pushHistoryAction({
@@ -830,6 +834,9 @@ export default function Canvas({
             tabId,
           });
         }
+      } else if (!connectedNow && drag.originalElements) {
+        restoreElementsSnapshot(drag.originalElements);
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       }
     }
   };
@@ -2599,10 +2606,11 @@ export default function Canvas({
         const activeIds = drag.lockedIds.length > 0
           ? drag.lockedIds
           : selectedElementIds.filter(id => locks[id] === currentUser?.id);
+        const socket = socketRef.current;
+        const connectedNow = Boolean(socket && socket.connected);
 
         if (activeIds.length > 0) {
-          const socket = socketRef.current;
-          if (socket && socket.connected) {
+          if (connectedNow) {
             const batch = activeIds
               .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
               .filter(Boolean)
@@ -2624,12 +2632,10 @@ export default function Canvas({
           });
         }
 
-        if (activeIds.length === 0 && drag.originalElements && (!socketRef.current || !socketRef.current.connected)) {
+        if (!connectedNow && drag.originalElements) {
           restoreElementsSnapshot(drag.originalElements);
           notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-        }
-
-        if (activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
+        } else if (connectedNow && activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
           const affectedIds = drag.originalElements.map((el) => el.id);
           const currentElements = affectedIds
             .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
@@ -2647,7 +2653,8 @@ export default function Canvas({
         }
       } else if (drag.hasLock || drag.mode === 'move' || drag.mode === 'resize' || drag.mode === 'rotate' || drag.mode === 'token-pinch-resize') {
         const socket = socketRef.current;
-        if (socket && socket.connected && drag.hasLock) {
+        const connectedNow = Boolean(socket && socket.connected);
+        if (connectedNow && drag.hasLock) {
           const currentElement = elementsRef.current.find((el) => el.id === drag.elementId) || elements.find((el) => el.id === drag.elementId);
           if (currentElement) {
             socket.emit(EVENTS.ELEMENT_UPDATE, {
@@ -2658,18 +2665,18 @@ export default function Canvas({
           }
           socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: drag.elementId, tabId });
         }
-        setLocks((prev) => {
-          const next = { ...prev };
-          delete next[drag.elementId];
-          return next;
-        });
-
-        if (!drag.hasLock && drag.originalElements && (!socket || !socket.connected)) {
-          restoreElementsSnapshot(drag.originalElements);
-          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        if (drag.elementId) {
+          setLocks((prev) => {
+            const next = { ...prev };
+            delete next[drag.elementId];
+            return next;
+          });
         }
 
-        if (drag.hasLock && pushHistoryAction && drag.originalElements) {
+        if (!connectedNow && drag.originalElements) {
+          restoreElementsSnapshot(drag.originalElements);
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else if (connectedNow && drag.hasLock && pushHistoryAction && drag.originalElements) {
           const currentElement = elementsRef.current.find((el) => el.id === drag.elementId) || elements.find((el) => el.id === drag.elementId);
           if (currentElement) {
             const elCopy = JSON.parse(JSON.stringify(currentElement));
@@ -2729,15 +2736,18 @@ export default function Canvas({
 
   useEffect(() => {
     handleDisconnectPendingRef.current = () => {
-      let didAbortPending = false;
+      let didAbortActiveTransform = false;
+      const clearedLockIds = new Set();
+
       Object.values(multiTouchDragsRef.current).forEach((session) => {
-        if (!session.hasLock) {
-          delete multiTouchDragsRef.current[session.pointerId];
-          if (session.originalElement) {
-            restoreElementsSnapshot([session.originalElement]);
-          }
-          didAbortPending = true;
+        delete multiTouchDragsRef.current[session.pointerId];
+        if (session.elementId) {
+          clearedLockIds.add(session.elementId);
         }
+        if (session.originalElement) {
+          restoreElementsSnapshot([session.originalElement]);
+        }
+        didAbortActiveTransform = true;
       });
       if (
         Object.keys(multiTouchDragsRef.current).length === 0 &&
@@ -2748,18 +2758,40 @@ export default function Canvas({
 
       const drag = dragStateRef.current;
       if (drag) {
-        const isPendingGroup = drag.mode.startsWith('group-') && (!drag.lockedIds || drag.lockedIds.length === 0);
-        const isPendingSingle = ['move', 'resize', 'rotate', 'token-pinch-resize'].includes(drag.mode) && !drag.hasLock;
-        if (isPendingGroup || isPendingSingle) {
+        const isGroupTransform = drag.mode.startsWith('group-');
+        const isSingleTransform = ['move', 'resize', 'rotate', 'token-pinch-resize'].includes(drag.mode);
+        if (isGroupTransform || isSingleTransform) {
+          if (isGroupTransform) {
+            (drag.lockedIds || []).forEach((id) => clearedLockIds.add(id));
+            selectedElementIds
+              .filter((id) => locks[id] === currentUser?.id)
+              .forEach((id) => clearedLockIds.add(id));
+          } else if (drag.elementId) {
+            clearedLockIds.add(drag.elementId);
+          }
           if (drag.originalElements) {
             restoreElementsSnapshot(drag.originalElements);
           }
           setDragState(null);
-          didAbortPending = true;
+          didAbortActiveTransform = true;
         }
       }
 
-      if (didAbortPending) {
+      if (clearedLockIds.size > 0) {
+        setLocks((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          clearedLockIds.forEach((id) => {
+            if (id in next) {
+              delete next[id];
+              changed = true;
+            }
+          });
+          return changed ? next : prev;
+        });
+      }
+
+      if (didAbortActiveTransform) {
         activePointersRef.current = {};
         setHoverCursor(null);
         triggerRedraw();

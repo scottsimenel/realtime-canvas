@@ -7,6 +7,32 @@ import { useHistoryStore } from '../../state/historyStore.js';
 import { newTabId } from '../../lib/ids.js';
 import { locksArrayToMap } from '../../lib/locks.js';
 
+const TAB_REQUEST_TIMEOUT_MS = 10000;
+
+/**
+ * Emit a tab mutation socket event with disconnect and timeout recovery so
+ * callbacks settle once and never hang when connectivity drops mid-flight.
+ */
+function emitTabRequest(socket, eventName, payload, onResult, timeoutMs = TAB_REQUEST_TIMEOUT_MS) {
+  let settled = false;
+  let timerId = null;
+
+  const finish = (result) => {
+    if (settled) return;
+    settled = true;
+    if (timerId) {
+      clearTimeout(timerId);
+    }
+    socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+    onResult(result);
+  };
+
+  const onDisconnect = () => finish({ success: false, disconnected: true });
+  timerId = setTimeout(() => finish({ success: false, timedOut: true }), timeoutMs);
+  socket.once?.(EVENTS.DISCONNECT, onDisconnect);
+  socket.emit(eventName, payload, (res) => finish(res || { success: false }));
+}
+
 /**
  * Hook to manage collaborative board tab CRUD operations.
  * @param {function} setUsers State setter for active user list.
@@ -35,13 +61,17 @@ export function useTabs(setUsers) {
       prev.map((u) => (u.id === socket.id ? { ...u, activeTabId: tabId } : u))
     );
 
-    socket.emit(EVENTS.TAB_SWITCH, { tabId }, (res) => {
+    emitTabRequest(socket, EVENTS.TAB_SWITCH, { tabId }, (res) => {
       if (!res || !res.success) {
         setActiveTabId(previousTabId);
         setUsers((prev) =>
           prev.map((u) => (u.id === socket.id ? { ...u, activeTabId: previousTabId } : u))
         );
-        notify({ type: 'error', message: "Couldn't switch boards." });
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't switch boards." }
+        );
       }
     });
   }, [activeTabId, setActiveTabId, setUsers, notify]);
@@ -60,7 +90,7 @@ export function useTabs(setUsers) {
     }
     const newName = `Board ${counter}`;
 
-    socket.emit(EVENTS.TAB_CREATE, { tabId: createdTabId, name: newName }, (res) => {
+    emitTabRequest(socket, EVENTS.TAB_CREATE, { tabId: createdTabId, name: newName }, (res) => {
       if (res && res.success && res.tab) {
         const formattedTab = {
           ...res.tab,
@@ -69,7 +99,11 @@ export function useTabs(setUsers) {
         setTabs((prev) => [...prev, formattedTab]);
         handleSwitchTab(createdTabId);
       } else {
-        notify({ type: 'error', message: "Couldn't create a new board." });
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't create a new board." }
+        );
       }
     });
   }, [tabs, setTabs, handleSwitchTab, notify]);
@@ -99,7 +133,13 @@ export function useTabs(setUsers) {
     });
     if (!confirmed) return;
 
-    socket.emit(EVENTS.TAB_DELETE, { tabId }, (res) => {
+    const activeSocket = getSocket();
+    if (!activeSocket || !activeSocket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
+    emitTabRequest(activeSocket, EVENTS.TAB_DELETE, { tabId }, (res) => {
       if (res && res.success) {
         setTabs((prev) => prev.filter((t) => t.id !== tabId));
         pruneTabHistory?.(tabId);
@@ -116,7 +156,11 @@ export function useTabs(setUsers) {
         }
         notify({ type: 'info', message: `Deleted "${boardName}".`, duration: 2500 });
       } else {
-        notify({ type: 'error', message: "Couldn't delete that board." });
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't delete that board." }
+        );
       }
     });
   }, [tabs, setTabs, setActiveTabId, setUsers, pruneTabHistory, confirm, notify]);
@@ -144,12 +188,16 @@ export function useTabs(setUsers) {
       prev.map((t) => (t.id === tabId ? { ...t, name: trimmedName } : t))
     );
 
-    socket.emit(EVENTS.TAB_RENAME, { tabId, name: trimmedName }, (res) => {
+    emitTabRequest(socket, EVENTS.TAB_RENAME, { tabId, name: trimmedName }, (res) => {
       if (!res || !res.success) {
         setTabs((prev) =>
           prev.map((t) => (t.id === tabId ? { ...t, name: previousName } : t))
         );
-        notify({ type: 'error', message: "Couldn't rename that board." });
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't rename that board." }
+        );
       }
     });
   }, [tabs, setTabs, notify]);

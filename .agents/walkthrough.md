@@ -1202,3 +1202,22 @@ Pass 15 AI Copy Audit returned **`0 FINDINGS`**; UX Usability (4 async/rollback 
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.89s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 16 Remediation (`WS85–WS87`)
+
+Pass 16 three-way re-audits on commit `51a8612` returned `0 FINDINGS` for **AI Copy** and **UX Friction**, and 2 verified findings for **UX Usability**, both fixed below:
+
+1. **Mid-drag disconnect & offline drop rollback/history guard ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**:
+   - Updated `finishMultiTouchDrag`, `commitAndUnlockActiveDrag`, `handleMouseUp` (both group and single transforms), and `handleDisconnectPendingRef` so both pending and already-locked drags abort cleanly on `EVENTS.DISCONNECT`, clear local lock entries, roll back to `originalElement`/`originalElements` with `'Offline — waiting to reconnect.'` when disconnected, and only push `'transform'` history when `socket && socket.connected`.
+2. **Post-confirm connection re-check & tab ack recovery ([useTabs.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useTabs.js), [useTabs.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/__tests__/useTabs.test.js))**:
+   - Re-checked `getSocket()` connectivity in `handleDeleteTab` right after `confirm(...)` resolves so offline disconnects during the dialog abort with `'Offline — waiting to reconnect.'` before emitting `EVENTS.TAB_DELETE`.
+   - Added `emitTabRequest` with disconnect & 10s timeout settlement for `TAB_SWITCH`, `TAB_CREATE`, `TAB_DELETE`, and `TAB_RENAME`, preserving optimistic rollback and adding 4 unit tests in `useTabs.test.js`.
+
+### Verification Suite (Pass 16)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 20/20 test files passed, 137/137 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.89s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

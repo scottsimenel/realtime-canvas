@@ -451,4 +451,12 @@
 
 ## 📦 WS83–84 — Pass 15 Verification, Git Push & Pass 16 Re-Audit
 - `[x]` 83.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 133/133 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 84.2 Sync artifacts, commit & push Pass 15, and run Pass 16 3-way re-audits.
+- `[x]` 84.2 Sync artifacts, commit & push Pass 15, and run Pass 16 3-way re-audits (AI Copy = `0 FINDINGS`, UX Friction = `0 FINDINGS`, UX Usability = 2 findings).
+
+## 🔧 WS85–86 — Pass 16 Remediation (UX Usability Findings 1–2)
+- `[x]` 85.1 Fix mid-drag disconnect & offline drop handling in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx) (`finishMultiTouchDrag`, `commitAndUnlockActiveDrag`, `handleMouseUp`, and `handleDisconnectPendingRef`) so locked and pending transforms abort/roll back with an offline toast on disconnect/offline drop and never push un-synced `'transform'` entries to `historyStore`.
+- `[x]` 86.1 Re-check `socket.connected` after confirmation dialog in `handleDeleteTab` and add `emitTabRequest` disconnect/timeout recovery + unit tests in [useTabs.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useTabs.js) and [useTabs.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/__tests__/useTabs.test.js).
+
+## 📦 WS87 — Pass 16 Verification, Git Push & Pass 17 Re-Audit
+- `[x]` 87.1 Pass ESLint (`--max-warnings=0`), Vitest (20/20 files, 137/137 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 87.2 Sync artifacts, commit & push Pass 16, and run Pass 17 3-way re-audits.
