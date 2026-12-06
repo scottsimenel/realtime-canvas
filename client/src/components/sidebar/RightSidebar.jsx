@@ -573,6 +573,7 @@ export default function RightSidebar({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          captureLayersScrollAnchor();
                           setSelectedElementIds([el.id]);
                           if (setLocateElementTrigger) {
                             setLocateElementTrigger(el.id);

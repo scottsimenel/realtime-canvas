@@ -1401,3 +1401,19 @@ Pass 25 three-way audits on `1293d15` returned **AI Copy = `0 FINDINGS`**, **UX 
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.98s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 26 Remediation: Locate Scroll Anchoring, Secondary Pointer Guard & Tab-Switch Drag Cleanup
+
+Pass 26 three-way audits on `12153bd` returned **AI Copy = `0 FINDINGS`**, **UX Friction = 1 finding**, and **UX Usability = 2 findings**:
+1. **Desktop Layers Scroll Anchor on Locate ([RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx))**: Added `captureLayersScrollAnchor()` in the `"Locate on board"` handler so selecting an item from Layers preserves scroll position when `InspectorWidget` mounts above.
+2. **Tabletop Secondary Pointer Drag Guard ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Factored `finishPointerDragSession` and guarded `multi-touch-move` clearing on `Object.keys(multiTouchDragsRef.current).length === 0` across pointer up/cancel/leave so secondary non-drag contacts cannot drop active drag/Info-card suppression state.
+3. **Tab-Switch Pen/Tabletop/Transform Teardown ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Added `originTabId` guards on Pen strokes, committed locked single/group/multi-touch transforms (or restored unconfirmed snapshots) on the originating `tabId` during cleanup, cleared `dragStateRef`/`tempDrawingPathRef`/`activePointersRef`, and reset drag/cursor UI state across tab switches.
+
+### Verification Suite (Pass 26)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 158/158 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.01s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

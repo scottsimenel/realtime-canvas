@@ -153,6 +153,9 @@ export default function Canvas({
 
   const [userZoom, setUserZoom] = useState(1);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [hoverCursor, setHoverCursor] = useState(null);
+  const [activeDragMode, setActiveDragMode] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
   const activePointersRef = useRef({}); // maps pointerId -> { clientX, clientY }
   const userZoomRef = useRef(userZoom);
   const panOffsetRef = useRef(panOffset);
@@ -160,6 +163,8 @@ export default function Canvas({
   const prevTabIdRef = useRef(tabId);
   const tabIdRef = useRef(tabId);
   const tabsRef = useRef(tabs);
+  const pushHistoryActionRef = useRef(pushHistoryAction);
+  const setTabsRef = useRef(setTabs);
   const prevRoomIdRef = useRef(roomId);
   const finishActiveInteractionsRef = useRef(null);
   const handleDisconnectPendingRef = useRef(null);
@@ -168,7 +173,9 @@ export default function Canvas({
   useEffect(() => {
     tabIdRef.current = tabId;
     tabsRef.current = tabs;
-  }, [tabId, tabs]);
+    pushHistoryActionRef.current = pushHistoryAction;
+    setTabsRef.current = setTabs;
+  }, [tabId, tabs, pushHistoryAction, setTabs]);
 
   useEffect(() => {
     userZoomRef.current = userZoom;
@@ -216,6 +223,9 @@ export default function Canvas({
         setUserZoom(saved.userZoom);
         setPanOffset(saved.panOffset);
         setMeasurePoints(null);
+        setActiveDragMode(null);
+        setIsDragging(false);
+        setHoverCursor(null);
       }, 0);
     }
   }, [tabId]);
@@ -279,9 +289,6 @@ export default function Canvas({
   const touchStartRef = useRef(null); // { distance, midpoint, userZoom, panOffset }
   const isSpacePressedRef = useRef(false);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
-  const [hoverCursor, setHoverCursor] = useState(null);
-  const [activeDragMode, setActiveDragMode] = useState(null);
-  const [isDragging, setIsDragging] = useState(false);
 
   const syncCanvasDragLocks = useCallback(() => {
     if (!canvasActiveLockIdsRef) return;
@@ -399,16 +406,148 @@ export default function Canvas({
     const sockRef = socketRef;
     const canvasLocksRef = canvasActiveLockIdsRef;
     return () => {
+      const socket = sockRef.current;
+      const connectedNow = Boolean(socket && socket.connected);
+      const originTab = (tabsRef.current || []).find((t) => t.id === tabId);
+      const tabElements = originTab?.elements || [];
+
+      const restoreOriginTabSnapshots = (snapshots) => {
+        if (!originTab || !snapshots || snapshots.length === 0 || !setTabsRef.current) return;
+        const byId = new Map(snapshots.map((item) => [item.id, item]));
+        setTabsRef.current((prev) =>
+          prev.map((t) =>
+            t.id === tabId
+              ? { ...t, elements: (t.elements || []).map((el) => byId.get(el.id) || el) }
+              : t
+          )
+        );
+      };
+
       const sessions = Object.values(multiDrags.current);
       if (sessions.length > 0) {
-        const socket = sockRef.current;
+        const snapshotsToRestore = [];
         sessions.forEach((session) => {
-          if (session.hasLock && socket && socket.connected) {
+          if (originTab && connectedNow && session.hasLock) {
+            const currentElement = tabElements.find((el) => el.id === session.elementId);
+            if (currentElement) {
+              const elCopy = JSON.parse(JSON.stringify(currentElement));
+              socket.emit(
+                EVENTS.ELEMENT_UPDATE,
+                {
+                  elementId: currentElement.id,
+                  updates: buildElementTransformUpdates(currentElement),
+                  tabId,
+                },
+                (res) => {
+                  if (
+                    res &&
+                    res.success &&
+                    pushHistoryActionRef.current &&
+                    session.originalElement &&
+                    hasElementsChanged([session.originalElement], [elCopy])
+                  ) {
+                    pushHistoryActionRef.current({
+                      type: 'transform',
+                      elementsBefore: [session.originalElement],
+                      elementsAfter: [elCopy],
+                      tabId,
+                    });
+                  }
+                }
+              );
+            }
             socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: session.elementId, tabId });
+          } else if (session.originalElement) {
+            snapshotsToRestore.push(session.originalElement);
           }
         });
+        restoreOriginTabSnapshots(snapshotsToRestore);
         multiDrags.current = {};
       }
+
+      const activeDrag = dragStateRef.current;
+      if (activeDrag) {
+        const isSingleTransform = ['move', 'resize', 'rotate', 'token-pinch-resize'].includes(activeDrag.mode);
+        const isGroupTransform = Boolean(activeDrag.mode?.startsWith('group-'));
+        if (isSingleTransform && activeDrag.elementId) {
+          if (originTab && connectedNow && activeDrag.hasLock) {
+            const currentElement = tabElements.find((el) => el.id === activeDrag.elementId);
+            if (currentElement) {
+              const elCopy = JSON.parse(JSON.stringify(currentElement));
+              socket.emit(
+                EVENTS.ELEMENT_UPDATE,
+                {
+                  elementId: currentElement.id,
+                  updates: buildElementTransformUpdates(currentElement),
+                  tabId,
+                },
+                (res) => {
+                  if (
+                    res &&
+                    res.success &&
+                    pushHistoryActionRef.current &&
+                    activeDrag.originalElements &&
+                    hasElementsChanged(activeDrag.originalElements, [elCopy])
+                  ) {
+                    pushHistoryActionRef.current({
+                      type: 'transform',
+                      elementsBefore: activeDrag.originalElements,
+                      elementsAfter: [elCopy],
+                      tabId,
+                    });
+                  }
+                }
+              );
+            }
+            socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: activeDrag.elementId, tabId });
+          } else if (activeDrag.originalElements) {
+            restoreOriginTabSnapshots(activeDrag.originalElements);
+          }
+        } else if (isGroupTransform) {
+          const lockedIds = Array.isArray(activeDrag.lockedIds) ? activeDrag.lockedIds : [];
+          if (originTab && connectedNow && activeDrag.hasLock && lockedIds.length > 0) {
+            const updatedLocked = lockedIds
+              .map((id) => tabElements.find((el) => el.id === id))
+              .filter(Boolean)
+              .map((el) => JSON.parse(JSON.stringify(el)));
+            if (updatedLocked.length > 0) {
+              const batch = updatedLocked.map((el) => ({
+                elementId: el.id,
+                updates: buildElementTransformUpdates(el),
+              }));
+              const originalLocked = (activeDrag.originalElements || []).filter((el) =>
+                lockedIds.includes(el.id)
+              );
+              socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId }, (res) => {
+                if (
+                  res &&
+                  res.success &&
+                  pushHistoryActionRef.current &&
+                  originalLocked.length > 0 &&
+                  hasElementsChanged(originalLocked, updatedLocked)
+                ) {
+                  pushHistoryActionRef.current({
+                    type: 'transform',
+                    elementsBefore: originalLocked,
+                    elementsAfter: updatedLocked,
+                    tabId,
+                  });
+                }
+              });
+            }
+            socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: lockedIds, tabId });
+          } else if (activeDrag.originalElements) {
+            restoreOriginTabSnapshots(activeDrag.originalElements);
+          }
+        }
+        dragStateRef.current = null;
+      }
+
+      tempDrawingPathRef.current = null;
+      eraserHoverRef.current = null;
+      touchStartRef.current = null;
+      activePointersRef.current = {};
+
       if (canvasLocksRef) {
         canvasLocksRef.current = { tabId: null, ids: new Set() };
       }
@@ -1565,6 +1704,27 @@ export default function Canvas({
     }
   };
 
+  const finishPointerDragSession = (pointerId) => {
+    const drag = dragStateRef.current;
+    if (!drag) return false;
+    if (drag.pointerId !== undefined && drag.pointerId !== pointerId) {
+      return true;
+    }
+    if (drag.mode === 'multi-touch-move') {
+      if (Object.keys(multiTouchDragsRef.current).length === 0) {
+        setDragState(null);
+        triggerRedraw();
+      }
+      return true;
+    }
+    if (drag.mode === 'touch-gesture' || drag.mode === 'pan') {
+      setDragState(null);
+      triggerRedraw();
+      return true;
+    }
+    return false;
+  };
+
   const handlePointerUp = (e) => {
     try {
       if (containerRef.current?.hasPointerCapture?.(e.pointerId)) {
@@ -1580,17 +1740,11 @@ export default function Canvas({
       return;
     }
 
-    const drag = dragStateRef.current;
-    if (drag) {
-      if (drag.pointerId !== undefined && drag.pointerId !== e.pointerId) {
-        return;
-      }
-      if (drag.mode === 'touch-gesture' || drag.mode === 'pan' || drag.mode === 'multi-touch-move') {
-        setDragState(null);
-        triggerRedraw();
-        return;
-      }
+    if (finishPointerDragSession(e.pointerId)) {
+      return;
+    }
 
+    if (dragStateRef.current) {
       handleMouseUp();
     }
   };
@@ -1611,17 +1765,11 @@ export default function Canvas({
       return;
     }
 
-    const drag = dragStateRef.current;
-    if (drag) {
-      if (drag.pointerId !== undefined && drag.pointerId !== e.pointerId) {
-        return;
-      }
-      if (drag.mode === 'touch-gesture' || drag.mode === 'pan' || drag.mode === 'multi-touch-move') {
-        setDragState(null);
-        triggerRedraw();
-        return;
-      }
+    if (finishPointerDragSession(e.pointerId)) {
+      return;
+    }
 
+    if (dragStateRef.current) {
       handleMouseUp();
     }
   };
@@ -1640,16 +1788,8 @@ export default function Canvas({
       return;
     }
 
-    const drag = dragStateRef.current;
-    if (drag) {
-      if (drag.pointerId !== undefined && drag.pointerId !== e.pointerId) {
-        return;
-      }
-      if (drag.mode === 'touch-gesture' || drag.mode === 'pan' || drag.mode === 'multi-touch-move') {
-        setDragState(null);
-        triggerRedraw();
-        return;
-      }
+    if (finishPointerDragSession(e.pointerId)) {
+      return;
     }
 
     setHoveredElementId(null);
@@ -1965,6 +2105,7 @@ export default function Canvas({
       };
       setDragState({
         mode: 'draw',
+        originTabId: tabId,
       });
       triggerRedraw();
       return;
@@ -2565,6 +2706,12 @@ export default function Canvas({
       }
 
       if (drag.mode === 'draw') {
+        if (drag.originTabId && drag.originTabId !== tabId) {
+          tempDrawingPathRef.current = null;
+          setDragState(null);
+          triggerRedraw();
+          return;
+        }
         const strokePath = tempDrawingPathRef.current;
         if (strokePath && strokePath.points && strokePath.points.length >= 1) {
           const rawPoints = strokePath.points.length === 1
