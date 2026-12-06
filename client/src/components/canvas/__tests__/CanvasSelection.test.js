@@ -21,6 +21,7 @@ import {
   formatZoomPercentage,
   calculateNudgedPosition,
   calculateTooltipLayout,
+  calculateViewportCenter,
 } from '../CanvasSelection.js';
 
 describe('CanvasSelection math', () => {
@@ -589,6 +590,17 @@ describe('CanvasSelection math', () => {
       const normal = calculateTooltipLayout({ x: 400, y: 300, width: 100, height: 100 }, 0, 0, 1, 800);
       expect(normal.isFlipped).toBe(false);
       expect(normal.left).toBe(450);
+    });
+
+    test('calculateViewportCenter maps pan and zoom back to visible board center', () => {
+      expect(
+        calculateViewportCenter({ width: 1920, height: 1080 }, { width: 1920, height: 1080 }, 1, { x: 0, y: 0 })
+      ).toEqual({ x: 960, y: 540 });
+
+      // At 2x zoom and scale=2, pan (-400, +200) shifts viewport center by (+200, -100) in virtual coords
+      expect(
+        calculateViewportCenter({ width: 1920, height: 1080 }, { width: 1920, height: 1080 }, 2, { x: -400, y: 200 })
+      ).toEqual({ x: 1160, y: 440 });
     });
   });
 });

@@ -72,9 +72,11 @@ export default function SavesModal({
     };
   }, [onClose, confirmDialog]);
 
+  const isAnyActionPending = isSaving || Boolean(pendingSaveId);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!saveName.trim() || isSaving) return;
+    if (!saveName.trim() || isAnyActionPending) return;
     const succeeded = await onCreateSave(saveName.trim());
     if (succeeded !== false) {
       setSaveName('');
@@ -142,14 +144,14 @@ export default function SavesModal({
               onChange={(e) => setSaveName(e.target.value)}
               placeholder="e.g., Castle map, Pre-battle"
               maxLength={40}
-              disabled={isSaving}
+              disabled={isAnyActionPending}
               className="min-w-0 flex-1 bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-indigo-500/80 transition disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!saveName.trim() || isSaving}
+              disabled={!saveName.trim() || isAnyActionPending}
               className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer shadow-md select-none active:scale-95 ${
-                saveName.trim() && !isSaving
+                saveName.trim() && !isAnyActionPending
                   ? 'bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white shadow-indigo-500/10'
                   : 'bg-slate-900 border border-slate-800 text-slate-400 cursor-not-allowed'
               }`}
@@ -211,9 +213,9 @@ export default function SavesModal({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        disabled={isPending}
+                        disabled={isAnyActionPending}
                         onClick={() => onLoadSave(save.id)}
-                        className="px-3 py-1.5 bg-indigo-600/15 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600 hover:text-white rounded-lg text-[11px] font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 bg-indigo-600/15 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600 hover:text-white rounded-lg text-[11px] font-bold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Load save"
                       >
                         {isPending ? 'Working…' : 'Load'}
@@ -222,10 +224,10 @@ export default function SavesModal({
                       {!isAutosave && onOverwriteSave && (
                         <button
                           type="button"
-                          disabled={isPending}
+                          disabled={isAnyActionPending}
                           onClick={() => onOverwriteSave(save)}
                           aria-label={`Overwrite save ${save.name}`}
-                          className="px-2.5 py-1.5 bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg text-[11px] font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                          className="px-2.5 py-1.5 bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg text-[11px] font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Overwrite with current room"
                         >
                           Overwrite
@@ -235,10 +237,10 @@ export default function SavesModal({
                       {!isAutosave && (
                         <button
                           type="button"
-                          disabled={isPending}
+                          disabled={isAnyActionPending}
                           onClick={() => onDeleteSave(save.id, save.name)}
                           aria-label={`Delete save ${save.name}`}
-                          className="w-8 h-8 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 rounded-lg text-xs transition active:scale-95 cursor-pointer flex items-center justify-center disabled:opacity-50"
+                          className="w-8 h-8 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 rounded-lg text-xs transition active:scale-95 cursor-pointer flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Delete save"
                         >
                           <Icon name="trash" className="w-3.5 h-3.5" />

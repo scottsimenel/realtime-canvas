@@ -227,6 +227,8 @@ describe('historyStore behavioral unit tests', () => {
   });
 
   test('undo and redo round-trip for "delete" action', () => {
+    currentTabs = [{ id: 'tab-default', elements: [] }];
+    HistoryProvider({ children: null });
     const store = getStoreInstance();
     const action = {
       type: 'delete',
@@ -540,6 +542,68 @@ describe('historyStore behavioral unit tests', () => {
       message: 'Cannot undo — this item is locked. Unlock it in Layers first.',
     });
     expect(getStoreInstance().history).toHaveLength(1);
+    expect(getStoreInstance().redoStack).toHaveLength(0);
+  });
+
+  test('redo "create" skips surviving board elements and pops redoStack when all items already exist', () => {
+    const el1 = { id: 'el-1', type: 'rectangle', x: 10, y: 10, properties: {} };
+    const el2 = { id: 'el-2', type: 'circle', x: 50, y: 50, properties: {} };
+    currentTabs = [
+      {
+        id: 'tab-default',
+        name: 'Main',
+        elements: [
+          { id: 'el-1', type: 'rectangle', x: 10, y: 10, properties: { locked: true } },
+          { id: 'el-2', type: 'circle', x: 50, y: 50, properties: {} },
+        ],
+      },
+    ];
+    HistoryProvider({ children: null });
+
+    const store = getStoreInstance();
+    store.pushHistoryAction({
+      type: 'create',
+      tabId: 'tab-default',
+      elements: [el1, el2],
+    });
+
+    // Partial undo deletes unlocked el-2 while leaving locked el-1 on the board
+    getStoreInstance().handleUndo();
+    expect(getStoreInstance().redoStack).toHaveLength(1);
+    mockSocket.emit.mockClear();
+
+    // Redo must recreate only missing el-2 without overwriting locked el-1
+    getStoreInstance().handleRedo();
+    const createCalls = mockSocket.emit.mock.calls.filter(([evt]) => evt === 'element-create');
+    expect(createCalls).toHaveLength(1);
+    expect(createCalls[0][1]).toEqual({ element: el2, tabId: 'tab-default' });
+
+    // If all elements are already present on the board, redo should skip and pop redoStack cleanly
+    currentTabs = [
+      {
+        id: 'tab-default',
+        name: 'Main',
+        elements: [{ id: 'el-1', type: 'rectangle', x: 10, y: 10, properties: {} }],
+      },
+    ];
+    HistoryProvider({ children: null });
+    getStoreInstance().pushHistoryAction({
+      type: 'create',
+      tabId: 'tab-default',
+      elements: [el1],
+    });
+    mockSocket.emit.mockImplementationOnce((_evt, _payload, cb) => cb?.({ success: true }));
+    getStoreInstance().handleUndo();
+    currentTabs = [
+      {
+        id: 'tab-default',
+        name: 'Main',
+        elements: [{ id: 'el-1', type: 'rectangle', x: 10, y: 10, properties: { locked: true } }],
+      },
+    ];
+    mockSocket.emit.mockClear();
+    getStoreInstance().handleRedo();
+    expect(mockSocket.emit).not.toHaveBeenCalled();
     expect(getStoreInstance().redoStack).toHaveLength(0);
   });
 

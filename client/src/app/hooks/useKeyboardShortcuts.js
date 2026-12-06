@@ -17,7 +17,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
  */
 export function useKeyboardShortcuts() {
   const { handleUndo, handleRedo, pushHistoryAction } = useHistoryStore();
-  const { handleCopy, handleCut, handlePaste } = useClipboardStore();
+  const { handleCopy, handleCut, handlePaste, handleDuplicate } = useClipboardStore();
   const {
     activeTool,
     setActiveTool,
@@ -89,8 +89,7 @@ export function useKeyboardShortcuts() {
       if (hasMod && key === 'd') {
         e.preventDefault();
         if (selectedElementIds.length > 0) {
-          handleCopy();
-          handlePaste();
+          handleDuplicate();
         }
         return;
       }
@@ -369,6 +368,7 @@ export function useKeyboardShortcuts() {
     handleCopy,
     handleCut,
     handlePaste,
+    handleDuplicate,
     pushHistoryAction,
     activeTool,
     setActiveTool,

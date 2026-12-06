@@ -412,6 +412,18 @@ export default function LeftSidebar({
     }
   };
 
+  const expandFolderPath = (targetFolderId) => {
+    if (!targetFolderId) return;
+    const toExpand = new Set();
+    let cursor = targetFolderId;
+    while (cursor && !toExpand.has(cursor)) {
+      toExpand.add(cursor);
+      const match = (folders || []).find((f) => f.id === cursor);
+      cursor = match?.parentId || null;
+    }
+    setCollapsedFolderIds((prev) => prev.filter((id) => !toExpand.has(id)));
+  };
+
   const handleDropOnFolder = (e, folderId) => {
     e.preventDefault();
     e.stopPropagation();
@@ -419,7 +431,7 @@ export default function LeftSidebar({
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       handleImageUpload(e.dataTransfer.files, currentRoomId, folderId);
-      setCollapsedFolderIds((prev) => prev.filter((id) => id !== folderId));
+      expandFolderPath(folderId);
       return;
     }
 
@@ -434,7 +446,7 @@ export default function LeftSidebar({
         const check = canMoveFolder(data.folderId, folderId, folders);
         if (check.valid) {
           handleMoveFolder(data.folderId, folderId);
-          setCollapsedFolderIds((prev) => prev.filter((id) => id !== folderId));
+          expandFolderPath(folderId);
         } else if (check.error) {
           notify({ type: 'warning', message: check.error });
         }
@@ -446,8 +458,9 @@ export default function LeftSidebar({
 
       const targetAssetId = data.assetId || ((assets || []).find((a) => a.url === data.url)?.id);
       if (targetAssetId) {
-        handleMoveAsset(targetAssetId, folderId);
-        setCollapsedFolderIds((prev) => prev.filter((id) => id !== folderId));
+        if (handleMoveAsset(targetAssetId, folderId) !== false) {
+          expandFolderPath(folderId);
+        }
       }
     } catch (err) {
       console.error('Failed to handle drop on folder:', err);
@@ -652,7 +665,10 @@ export default function LeftSidebar({
                 e.stopPropagation();
                 const target = e.target.value || null;
                 if (target !== (img.folderId || null)) {
-                  handleMoveAsset(img.id, target);
+                  const moved = handleMoveAsset(img.id, target);
+                  if (moved !== false && target) {
+                    expandFolderPath(target);
+                  }
                 }
               }}
               onClick={(e) => e.stopPropagation()}
@@ -730,7 +746,10 @@ export default function LeftSidebar({
               e.stopPropagation();
               const target = e.target.value || null;
               if (target !== (img.folderId || null)) {
-                handleMoveAsset(img.id, target);
+                const moved = handleMoveAsset(img.id, target);
+                if (moved !== false && target) {
+                  expandFolderPath(target);
+                }
               }
             }}
             className="text-[10px] bg-slate-950 border border-slate-800 text-slate-200 rounded px-1.5 py-1 min-h-[24px] w-full max-w-none cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
@@ -1747,7 +1766,7 @@ export default function LeftSidebar({
                             ) : null
                           ) : (
                             <p className="text-xs text-slate-300 text-center py-5 px-3 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl animate-in zoom-in-95 duration-200">
-                              No images yet. Upload images below or restore hidden ones.
+                              No visible images. Upload images below or restore hidden ones.
                             </p>
                           )
                         ) : (

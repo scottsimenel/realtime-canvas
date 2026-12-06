@@ -569,7 +569,7 @@ export default function Lobby({
                   </p>
                   <p className="text-[11px] mt-1 text-slate-400 max-w-xs">
                     {hasActiveFilters
-                      ? 'Try another search, or create a new room with any room code.'
+                      ? 'Try another search or filter, or create a new room with any room code.'
                       : 'Create a new room using any room code.'}
                   </p>
                   {hasActiveFilters && (

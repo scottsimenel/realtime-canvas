@@ -338,4 +338,37 @@ describe('RoomManager & Multi-Room Isolation Tests', () => {
     const deletedAfterUnlock = reg.deleteElement(defaultTabId, 'el-locked-1', 'sock-1');
     assert.strictEqual(deletedAfterUnlock, true);
   });
+
+  it('prevents createElement from overwriting an existing element or stripping its lock', () => {
+    const manager = new RoomManager();
+    const reg = manager.getOrCreateRoom(testRoomA);
+    const defaultTabId = reg.tabs.keys().next().value;
+
+    const original = reg.createElement(defaultTabId, {
+      id: 'el-existing-1',
+      type: 'rectangle',
+      x: 40,
+      y: 60,
+      width: 100,
+      height: 100,
+      properties: { locked: true, fill: '#10b981' },
+    });
+    assert.ok(original);
+
+    const duplicateAttempt = reg.createElement(defaultTabId, {
+      id: 'el-existing-1',
+      type: 'rectangle',
+      x: 200,
+      y: 300,
+      width: 50,
+      height: 50,
+      properties: { locked: false, fill: '#ef4444' },
+    });
+    assert.strictEqual(duplicateAttempt, null);
+
+    const preserved = reg.tabs.get(defaultTabId).elements.get('el-existing-1');
+    assert.strictEqual(preserved.x, 40);
+    assert.strictEqual(preserved.properties.locked, true);
+    assert.strictEqual(preserved.properties.fill, '#10b981');
+  });
 });

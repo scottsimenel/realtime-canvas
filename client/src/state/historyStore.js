@@ -119,6 +119,19 @@ export function HistoryProvider({ children }) {
         });
         return;
       }
+    } else if (action.type === 'delete') {
+      const missingElements = action.elements.filter((el) => !existingIds.has(el.id));
+      if (missingElements.length === 0) {
+        setHistory((prev) => prev.slice(1));
+        notify({
+          type: 'info',
+          message: action.elements.length === 1
+            ? 'Skipped undo — that item is already on the board.'
+            : 'Skipped undo — those items are already on the board.',
+          duration: 2800,
+        });
+        return;
+      }
     } else if (action.type === 'transform') {
       const survivingBefore = action.elementsBefore.filter((el) => existingIds.has(el.id));
       if (survivingBefore.length === 0) {
@@ -226,9 +239,9 @@ export function HistoryProvider({ children }) {
         break;
       }
       case 'delete': {
-        const sortedElements = [...action.elements].sort(
-          (a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999)
-        );
+        const sortedElements = action.elements
+          .filter((el) => !existingIds.has(el.id))
+          .sort((a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999));
         let restoredCount = 0;
         sortedElements.forEach((element) => {
           const cleanElement = { ...element };
@@ -342,9 +355,9 @@ export function HistoryProvider({ children }) {
       case 'erase': {
         const toDeleteIds = (action.elementsAfter || []).map((el) => el.id).filter((id) => existingIds.has(id));
         const recreateBeforeElements = () => {
-          const sortedBefore = [...action.elementsBefore].sort(
-            (a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999)
-          );
+          const sortedBefore = action.elementsBefore
+            .filter((el) => !existingIds.has(el.id))
+            .sort((a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999));
           const currentTab = (tabsRef.current || []).find((t) => t.id === targetTabId);
           const orderedSnapshot = currentTab
             ? currentTab.elements.filter((el) => !toDeleteIds.includes(el.id))
@@ -553,13 +566,27 @@ export function HistoryProvider({ children }) {
         });
         return;
       }
-      if (toDeleteIds.length === 0 && (action.elementsAfter || []).length === 0) {
+      const missingAfter = (action.elementsAfter || []).filter((el) => !existingIds.has(el.id));
+      if (toDeleteIds.length === 0 && missingAfter.length === 0) {
         setRedoStack((prev) => prev.slice(1));
         notify({
           type: 'info',
           message: action.elementsBefore.length === 1
             ? 'Skipped redo — that item was already removed.'
             : 'Skipped redo — those items were already removed.',
+          duration: 2800,
+        });
+        return;
+      }
+    } else if (action.type === 'create') {
+      const missingElements = action.elements.filter((el) => !existingIds.has(el.id));
+      if (missingElements.length === 0) {
+        setRedoStack((prev) => prev.slice(1));
+        notify({
+          type: 'info',
+          message: action.elements.length === 1
+            ? 'Skipped redo — that item is already on the board.'
+            : 'Skipped redo — those items are already on the board.',
           duration: 2800,
         });
         return;
@@ -596,10 +623,12 @@ export function HistoryProvider({ children }) {
 
     switch (action.type) {
       case 'create': {
-        action.elements.forEach((element) => {
-          const cleanElement = { ...element };
-          delete cleanElement._layerIndex;
-          emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
+        action.elements
+          .filter((el) => !existingIds.has(el.id))
+          .forEach((element) => {
+            const cleanElement = { ...element };
+            delete cleanElement._layerIndex;
+            emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
             if (res && res.success) {
               setTabs((prev) =>
                 prev.map((t) =>
@@ -730,8 +759,10 @@ export function HistoryProvider({ children }) {
       case 'erase': {
         const toDeleteIds = action.elementsBefore.map((el) => el.id).filter((id) => existingIds.has(id));
         const recreateAfterElements = () => {
-          (action.elementsAfter || []).forEach((element) => {
-            const cleanElement = { ...element };
+          (action.elementsAfter || [])
+            .filter((el) => !existingIds.has(el.id))
+            .forEach((element) => {
+              const cleanElement = { ...element };
             delete cleanElement._layerIndex;
             emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
               if (res && res.success) {

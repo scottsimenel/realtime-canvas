@@ -19,7 +19,7 @@ export function useElementActions() {
   const { elements, setElements, setTabs, activeTabId, locks = {} } = useCanvasStore();
   const { pushHistoryAction } = useHistoryStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
-  const { activeVirtualDimensions, activeTool, setActiveTool } = useUiStore();
+  const { activeVirtualDimensions, viewportCenterRef, activeTool, setActiveTool } = useUiStore();
   const { notify } = useNotificationStore();
   const {
     draggedElementId,
@@ -41,8 +41,13 @@ export function useElementActions() {
 
       const w = (type === 'circle' || type === 'star' || type === 'hexagon') ? 100 : 120;
       const h = 100;
-      const defaultCenterX = activeVirtualDimensions?.width ? activeVirtualDimensions.width / 2 : 500;
-      const defaultCenterY = activeVirtualDimensions?.height ? activeVirtualDimensions.height / 2 : 500;
+      const viewportCenter = viewportCenterRef?.current;
+      const defaultCenterX = Number.isFinite(viewportCenter?.x)
+        ? viewportCenter.x
+        : (activeVirtualDimensions?.width ? activeVirtualDimensions.width / 2 : 500);
+      const defaultCenterY = Number.isFinite(viewportCenter?.y)
+        ? viewportCenter.y
+        : (activeVirtualDimensions?.height ? activeVirtualDimensions.height / 2 : 500);
       const spawnX = (customX !== undefined) ? customX - w / 2 : Math.round(defaultCenterX - w / 2 + (Math.random() - 0.5) * 60);
       const spawnY = (customY !== undefined) ? customY - h / 2 : Math.round(defaultCenterY - h / 2 + (Math.random() - 0.5) * 60);
 
@@ -105,7 +110,7 @@ export function useElementActions() {
         }
       });
     },
-    [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
+    [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, viewportCenterRef, notify]
   );
 
   const handleSpawnImage = useCallback(
@@ -145,8 +150,13 @@ export function useElementActions() {
           spawnX = customX - w / 2;
           spawnY = customY - h / 2;
         } else {
-          const defaultCenterX = activeVirtualDimensions?.width ? activeVirtualDimensions.width / 2 : 500;
-          const defaultCenterY = activeVirtualDimensions?.height ? activeVirtualDimensions.height / 2 : 500;
+          const viewportCenter = viewportCenterRef?.current;
+          const defaultCenterX = Number.isFinite(viewportCenter?.x)
+            ? viewportCenter.x
+            : (activeVirtualDimensions?.width ? activeVirtualDimensions.width / 2 : 500);
+          const defaultCenterY = Number.isFinite(viewportCenter?.y)
+            ? viewportCenter.y
+            : (activeVirtualDimensions?.height ? activeVirtualDimensions.height / 2 : 500);
           spawnX = Math.round(defaultCenterX - w / 2 + (Math.random() - 0.5) * 60);
           spawnY = Math.round(defaultCenterY - h / 2 + (Math.random() - 0.5) * 60);
         }
@@ -216,7 +226,7 @@ export function useElementActions() {
         spawnWithDimensions(Math.round(160 * (150 / 110)), 150);
       };
     },
-    [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
+    [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, viewportCenterRef, notify]
   );
 
   const isElementOrderLocked = useCallback((el, socket) => {

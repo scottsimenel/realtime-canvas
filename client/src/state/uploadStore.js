@@ -523,10 +523,10 @@ export function UploadProvider({ children }) {
     const socket = getSocket();
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-      return;
+      return false;
     }
     const currentAsset = assets.find((a) => a.id === assetId);
-    if (!currentAsset) return;
+    if (!currentAsset) return false;
     const previousFolderId = currentAsset.folderId || null;
     const safeFolderId = folderId || null;
     setAssets((prev) =>
@@ -538,6 +538,14 @@ export function UploadProvider({ children }) {
         setAssets((prev) =>
           prev.map((a) => (a.id === assetId ? { ...a, folderId: res.asset.folderId } : a))
         );
+        const destinationName = res.asset.folderId
+          ? (folders.find((f) => f.id === res.asset.folderId)?.name || 'folder')
+          : 'Main library';
+        notify({
+          type: 'info',
+          message: `Moved "${currentAsset.name || 'image'}" to ${destinationName}.`,
+          duration: 2400,
+        });
       } else {
         setAssets((prev) =>
           prev.map((a) =>
@@ -553,7 +561,8 @@ export function UploadProvider({ children }) {
         );
       }
     });
-  }, [assets, notify]);
+    return true;
+  }, [assets, folders, notify]);
 
   const allImageAssets = useMemo(() => {
     const list = [];

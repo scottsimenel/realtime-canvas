@@ -101,6 +101,13 @@ vi.mock('../historyStore.js', () => ({
   })
 }));
 
+const mockNotify = vi.fn();
+vi.mock('../notificationStore.js', () => ({
+  useNotificationStore: () => ({
+    notify: mockNotify,
+  }),
+}));
+
 describe('State stores behavioral unit tests (Node mode)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -216,6 +223,55 @@ describe('State stores behavioral unit tests (Node mode)', () => {
     mockSetSelectedElementIds.mockClear();
     value.handleCut();
     expect(mockSetSelectedElementIds).not.toHaveBeenCalled();
+  });
+
+  test('ClipboardProvider handleDuplicate clones selection without clobbering clipboard or firing Copied toast', () => {
+    mockSocket.connected = true;
+    ClipboardProvider({ children: null });
+
+    const value = reactMockValueCapture.captured;
+    value.handleCopy();
+    mockNotify.mockClear();
+    mockSocket.emit.mockClear();
+    mockSetTabs.mockClear();
+    mockPushHistoryAction.mockClear();
+
+    value.handleDuplicate();
+
+    expect(mockSocket.emit).toHaveBeenCalledWith(
+      'element-create',
+      expect.objectContaining({
+        element: expect.objectContaining({ x: 70, y: 70, type: 'circle' }),
+        tabId: 'tab-default',
+      }),
+      expect.any(Function)
+    );
+    expect(mockPushHistoryAction).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'create', tabId: 'tab-default' })
+    );
+    expect(mockNotify).not.toHaveBeenCalled();
+
+    // Prior clipboard entry from handleCopy remains intact for subsequent paste (+20 offset)
+    mockSocket.emit.mockClear();
+    value.handlePaste();
+    expect(mockSocket.emit).toHaveBeenCalledWith(
+      'element-create',
+      expect.objectContaining({
+        element: expect.objectContaining({ x: 70, y: 70 }),
+      }),
+      expect.any(Function)
+    );
+
+    // Offline duplicate emits only a single warning toast
+    mockNotify.mockClear();
+    mockSocket.connected = false;
+    value.handleDuplicate();
+    expect(mockNotify).toHaveBeenCalledTimes(1);
+    expect(mockNotify).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Offline — waiting to reconnect.',
+    });
+    mockSocket.connected = true;
   });
 
   test('UiProvider handleCanvasInteraction closes sidebars on mobile (<1024px)', () => {

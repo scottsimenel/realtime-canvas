@@ -869,4 +869,31 @@ export const calculateTooltipLayout = (element, offsetX, offsetY, scale, canvasW
   return { left, top: screenTopY - 10, isFlipped: false };
 };
 
+/**
+ * Computes the current visible viewport center in virtual board coordinates.
+ * @param {{ width: number, height: number }} virtualDimensions
+ * @param {{ width: number, height: number }} canvasSize
+ * @param {number} [userZoom=1]
+ * @param {{ x: number, y: number }} [panOffset={ x: 0, y: 0 }]
+ * @returns {{ x: number, y: number }}
+ */
+export const calculateViewportCenter = (
+  virtualDimensions,
+  canvasSize,
+  userZoom = 1,
+  panOffset = { x: 0, y: 0 }
+) => {
+  const virtualWidth = virtualDimensions?.width || 1920;
+  const virtualHeight = virtualDimensions?.height || 1080;
+  const canvasW = canvasSize?.width || virtualWidth;
+  const canvasH = canvasSize?.height || virtualHeight;
+  const baseScale = Math.min(canvasW / virtualWidth, canvasH / virtualHeight) || 1;
+  const scale = baseScale * (userZoom || 1) || 1;
+
+  return {
+    x: Math.round(virtualWidth / 2 - (panOffset?.x || 0) / scale),
+    y: Math.round(virtualHeight / 2 - (panOffset?.y || 0) / scale),
+  };
+};
+
 

@@ -236,13 +236,24 @@ describe('uploadStore behavioral unit tests', () => {
     stateIndex = 0;
     UploadProvider({ children: null });
     store = reactMockValueCapture.captured;
+    mockNotify.mockClear();
 
-    store.handleMoveAsset('asset_x', trapsFolderId);
+    const moved = store.handleMoveAsset('asset_x', trapsFolderId);
+    expect(moved).toBe(true);
     expect(mockSocket.emit).toHaveBeenCalledWith(
       'asset-move',
       expect.objectContaining({ assetId: 'asset_x', folderId: trapsFolderId }),
       expect.any(Function)
     );
+    expect(mockNotify).toHaveBeenCalledWith({
+      type: 'info',
+      message: 'Moved "Asset X" to Deadly Traps.',
+      duration: 2400,
+    });
+
+    mockSocket.connected = false;
+    expect(store.handleMoveAsset('asset_x', null)).toBe(false);
+    mockSocket.connected = true;
 
     stateIndex = 0;
     UploadProvider({ children: null });

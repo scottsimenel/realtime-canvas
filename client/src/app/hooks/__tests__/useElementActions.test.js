@@ -43,6 +43,7 @@ const mockSocket = {
 };
 
 vi.mock('../../../lib/socket.js', () => ({
+  SOCKET_URL: 'http://localhost:5000',
   getSocket: () => mockSocket,
 }));
 
@@ -103,9 +104,11 @@ vi.mock('../../../state/uploadStore.js', () => ({
   }),
 }));
 
+const mockViewportCenterRef = { current: null };
 vi.mock('../../../state/uiStore.js', () => ({
   useUiStore: () => ({
     activeVirtualDimensions: { width: 1920, height: 1080 },
+    viewportCenterRef: mockViewportCenterRef,
     activeTool: 'select',
     setActiveTool: vi.fn(),
   }),
@@ -116,6 +119,7 @@ describe('useElementActions layer adjustment tests', () => {
     vi.clearAllMocks();
     mockSocketListeners.clear();
     mockSocket.connected = true;
+    mockViewportCenterRef.current = null;
     mockActiveTabId = 'tab-1';
     mockElements = [
       { id: 'el-bottom', type: 'image', x: 0, y: 0 },
@@ -273,5 +277,45 @@ describe('useElementActions layer adjustment tests', () => {
 
     handleDragLeave({ currentTarget: rowEl, relatedTarget: { id: 'outside' } });
     expect(mockSetDragOverElementId).toHaveBeenCalledWith(null);
+  });
+
+  test('handleSpawnShape and handleSpawnImage center around viewportCenterRef when set', () => {
+    mockViewportCenterRef.current = { x: 1400, y: 250 };
+    const { handleSpawnShape, handleSpawnImage } = useElementActions();
+
+    handleSpawnShape('rectangle', '#3b82f6', '#1e40af');
+    const shapeCall = mockSocket.emit.mock.calls.find(([evt]) => evt === EVENTS.ELEMENT_CREATE);
+    expect(shapeCall).toBeTruthy();
+    const spawnedShape = shapeCall[1].element;
+    expect(spawnedShape.x).toBeGreaterThanOrEqual(1400 - 60 - 30);
+    expect(spawnedShape.x).toBeLessThanOrEqual(1400 - 60 + 30);
+    expect(spawnedShape.y).toBeGreaterThanOrEqual(250 - 50 - 30);
+    expect(spawnedShape.y).toBeLessThanOrEqual(250 - 50 + 30);
+
+    mockSocket.emit.mockClear();
+    const originalImage = globalThis.Image;
+    let createdImage = null;
+    globalThis.Image = class FakeImage {
+      constructor() {
+        this.naturalWidth = 100;
+        this.naturalHeight = 100;
+        createdImage = this;
+      }
+      set src(_val) {}
+    };
+    try {
+      handleSpawnImage('/uploads/token.png');
+      createdImage?.onload?.();
+    } finally {
+      globalThis.Image = originalImage;
+    }
+
+    const imageCall = mockSocket.emit.mock.calls.find(([evt]) => evt === EVENTS.ELEMENT_CREATE);
+    expect(imageCall).toBeTruthy();
+    const spawnedImage = imageCall[1].element;
+    expect(spawnedImage.x).toBeGreaterThanOrEqual(1400 - 75 - 30);
+    expect(spawnedImage.x).toBeLessThanOrEqual(1400 - 75 + 30);
+    expect(spawnedImage.y).toBeGreaterThanOrEqual(250 - 75 - 30);
+    expect(spawnedImage.y).toBeLessThanOrEqual(250 - 75 + 30);
   });
 });

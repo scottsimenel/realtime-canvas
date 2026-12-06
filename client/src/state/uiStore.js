@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, createElement } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, createElement } from 'react';
 
 const UiContext = createContext(null);
 
@@ -107,6 +107,7 @@ export function UiProvider({ children }) {
   }, [showLeftSidebar, showRightSidebar, isLeftPanelPinned]);
 
   const [locateElementTrigger, setLocateElementTrigger] = useState(null);
+  const viewportCenterRef = useRef(null);
 
   const value = {
     showHeader,
@@ -154,9 +155,11 @@ export function UiProvider({ children }) {
     showShortcutsModal,
     setShowShortcutsModal,
     viewportActionTrigger,
-    setViewportActionTrigger
+    setViewportActionTrigger,
+    viewportCenterRef
   };
 
+  // eslint-disable-next-line react-hooks/refs
   return createElement(UiContext.Provider, { value }, children);
 }
 

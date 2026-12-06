@@ -27,6 +27,7 @@ import {
   calculateMultiplicativeZoom,
   formatZoomPercentage,
   calculateTooltipLayout,
+  calculateViewportCenter,
 } from './CanvasSelection.js';
 import {
   drawBackground,
@@ -119,6 +120,7 @@ export default function Canvas({
     showSavesModal,
     showDiceRoller,
     showUsersPopover,
+    viewportCenterRef,
   } = useUiStore();
   const zoomBarRightClass = showRightSidebar
     ? (rightPanelCollapsed ? 'right-3 sm:right-10 xl:right-4' : 'right-3 sm:right-[21rem] xl:right-4')
@@ -170,6 +172,20 @@ export default function Canvas({
     userZoomRef.current = userZoom;
     panOffsetRef.current = panOffset;
   }, [userZoom, panOffset]);
+
+  useEffect(() => {
+    if (viewportCenterRef) {
+      viewportCenterRef.current = calculateViewportCenter(virtualDimensions, canvasSize, userZoom, panOffset);
+    }
+  }, [viewportCenterRef, virtualDimensions, canvasSize, userZoom, panOffset]);
+
+  useEffect(() => {
+    return () => {
+      if (viewportCenterRef) {
+        viewportCenterRef.current = null;
+      }
+    };
+  }, [viewportCenterRef]);
 
   // Reset viewport memory on room change
   useEffect(() => {

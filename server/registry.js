@@ -612,6 +612,7 @@ export class CanvasRegistry {
   createElement(tabId, element) {
     const tab = this.tabs.get(tabId);
     if (!tab) return null;
+    if (tab.elements.has(element.id)) return null;
 
     const newElement = {
       id: element.id,

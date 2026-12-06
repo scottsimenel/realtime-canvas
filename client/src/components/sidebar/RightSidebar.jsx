@@ -550,6 +550,9 @@ export default function RightSidebar({
                           if (setLocateElementTrigger) {
                             setLocateElementTrigger(el.id);
                           }
+                          if (typeof window !== 'undefined' && window.innerWidth < 1024 && setShowRightSidebar) {
+                            setShowRightSidebar(false);
+                          }
                         }}
                         aria-label={`Locate ${displayName} on board`}
                         className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer"

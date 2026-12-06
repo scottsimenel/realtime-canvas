@@ -152,22 +152,18 @@ export function ClipboardProvider({
     });
   }, [selectedElementIds, elements, locks, pushHistoryAction, setTabs, setSelectedElementIds, activeTabId, notify]);
 
-  const handlePaste = useCallback(() => {
+  const spawnClonedElements = useCallback((sourceList, offset, errorMessage) => {
     const socket = getSocket();
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-      return;
+      return false;
     }
-    if (clipboardRef.current.length === 0) {
-      notify({ type: 'info', message: 'Clipboard is empty.', duration: 2200 });
-      return;
+    if (!Array.isArray(sourceList) || sourceList.length === 0) {
+      return false;
     }
 
     const targetTabId = activeTabId;
-    const offset = pasteOffsetRef.current;
-    pasteOffsetRef.current += 20;
-
-    const newElements = clipboardRef.current.map((el) => {
+    const newElements = sourceList.map((el) => {
       const cloned = JSON.parse(JSON.stringify(el));
       cloned.id = `${newElementId()}_${cloned.id.substring(3, 8)}`;
       cloned.x += offset;
@@ -198,7 +194,7 @@ export function ClipboardProvider({
         if (res && res.success) {
           succeededElements.push(element);
         } else {
-          // Rollback failed/disconnected optimistic paste on originating tab
+          // Rollback failed/disconnected optimistic clone on originating tab
           setTabs((prev) =>
             prev.map((t) =>
               t.id === targetTabId
@@ -214,7 +210,7 @@ export function ClipboardProvider({
             }
           } else if (!notifiedError) {
             notifiedError = true;
-            notify({ type: 'error', message: "Couldn't paste item to the board." });
+            notify({ type: 'error', message: errorMessage });
           }
         }
 
@@ -227,14 +223,50 @@ export function ClipboardProvider({
         }
       });
     });
+
+    return true;
   }, [setTabs, setSelectedElementIds, pushHistoryAction, activeTabId, notify]);
+
+  const handlePaste = useCallback(() => {
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+    if (clipboardRef.current.length === 0) {
+      notify({ type: 'info', message: 'Clipboard is empty.', duration: 2200 });
+      return;
+    }
+
+    const offset = pasteOffsetRef.current;
+    pasteOffsetRef.current += 20;
+    spawnClonedElements(clipboardRef.current, offset, "Couldn't paste item to the board.");
+  }, [spawnClonedElements, notify]);
+
+  const handleDuplicate = useCallback(() => {
+    if (selectedElementIds.length === 0) return;
+
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
+    const sourceElements = selectedElementIds
+      .map((id) => elements.find((item) => item.id === id))
+      .filter(Boolean);
+    if (sourceElements.length === 0) return;
+
+    spawnClonedElements(sourceElements, 20, "Couldn't duplicate item.");
+  }, [selectedElementIds, elements, spawnClonedElements, notify]);
 
   const value = useMemo(() => ({
     handleCopy,
     handleCut,
     handlePaste,
+    handleDuplicate,
     clearClipboard,
-  }), [handleCopy, handleCut, handlePaste, clearClipboard]);
+  }), [handleCopy, handleCut, handlePaste, handleDuplicate, clearClipboard]);
 
   // eslint-disable-next-line react-hooks/refs
   return createElement(ClipboardContext.Provider, { value }, children);
