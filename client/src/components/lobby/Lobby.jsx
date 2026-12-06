@@ -536,27 +536,31 @@ export default function Lobby({
                   return (
                     <div
                       key={room.id}
-                      onClick={() => setRoomIdInput(room.id)}
-                      onDoubleClick={() => handle1ClickJoin(room.id)}
-                      className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer ${
+                      className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
                         isSelected
                           ? 'bg-blue-950/30 border-blue-500/70 shadow-lg shadow-blue-500/10'
                           : 'bg-slate-900/60 hover:bg-slate-900 border-slate-800/80 hover:border-slate-700'
                       }`}
                     >
-                      {/* Room Details */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-sm text-slate-100 truncate">
+                      {/* Selectable Room Details Button (keyboard & pointer) */}
+                      <button
+                        type="button"
+                        onClick={() => setRoomIdInput(room.id)}
+                        onDoubleClick={() => handle1ClickJoin(room.id)}
+                        aria-pressed={isSelected}
+                        className="flex-1 min-w-0 w-full text-left bg-transparent border-0 p-0 cursor-pointer rounded-lg focus-visible:ring-2 focus-visible:ring-sky-400"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-slate-100 truncate">
                             {room.name || room.id}
-                          </h3>
+                          </span>
                           <span className="text-[10px] font-mono text-slate-300 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 shrink-0">
                             #{room.id}
                           </span>
-                        </div>
+                        </span>
 
                         {/* Room stats & badges */}
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-slate-300">
+                        <span className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-slate-300">
                           <span
                             className={`px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 ${
                               isOnline
@@ -586,39 +590,36 @@ export default function Lobby({
                           <span className="text-slate-400 text-[10px]">
                             • {formatRelativeTime(room.lastActive)}
                           </span>
-                        </div>
+                        </span>
 
                         {/* Active users avatar preview */}
                         {room.users && room.users.length > 0 && (
-                          <div className="flex items-center gap-1 mt-2">
-                            <div className="flex items-center -space-x-1.5 overflow-hidden">
+                          <span className="flex items-center gap-1 mt-2">
+                            <span className="flex items-center -space-x-1.5 overflow-hidden">
                               {room.users.slice(0, 5).map((u) => (
-                                <div
+                                <span
                                   key={u.id}
                                   title={u.name}
                                   style={{ backgroundColor: u.color, color: getContrastingTextColor(u.color) }}
                                   className="w-4 h-4 rounded-full border border-slate-900 flex items-center justify-center text-[8px] font-bold shadow-sm"
                                 >
                                   {u.name ? u.name.charAt(0).toUpperCase() : '?'}
-                                </div>
+                                </span>
                               ))}
-                            </div>
+                            </span>
                             {room.users.length > 5 && (
                               <span className="text-[10px] text-slate-400 ml-1">
                                 +{room.users.length - 5}
                               </span>
                             )}
-                          </div>
+                          </span>
                         )}
-                      </div>
+                      </button>
 
                       {/* Join Action Button */}
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handle1ClickJoin(room.id);
-                        }}
+                        onClick={() => handle1ClickJoin(room.id)}
                         disabled={!connected || isJoining}
                         className={`px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                           isSelected

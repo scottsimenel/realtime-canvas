@@ -63,7 +63,7 @@ export default function LeftSidebar({
     handleDeleteFolder,
     handleMoveAsset
   } = useUploadStore();
-  const { isLeftPanelPinned, setIsLeftPanelPinned } = useUiStore();
+  const { isLeftPanelPinned, setIsLeftPanelPinned, showHeader, showTabsBar } = useUiStore();
   const { notify, confirm } = useNotificationStore();
 
   const [showNewFolderForm, setShowNewFolderForm] = useState(false);
@@ -602,7 +602,7 @@ export default function LeftSidebar({
       </div>
 
       {/* Touch-friendly compact action strip below thumbnail on coarse/no-hover devices */}
-      <div className="flex [@media(hover:hover)]:hidden items-center justify-between gap-1 px-1.5 py-1 bg-slate-900/80 border-t border-slate-800/80">
+      <div className="flex flex-wrap [@media(hover:hover)]:hidden items-center justify-between gap-1 gap-y-1.5 px-1.5 py-1 bg-slate-900/80 border-t border-slate-800/80">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -664,7 +664,7 @@ export default function LeftSidebar({
                 handleMoveAsset(img.id, target);
               }
             }}
-            className="text-[10px] bg-slate-950 border border-slate-800 text-slate-200 rounded px-1.5 py-1 min-h-[24px] max-w-[80px] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="text-[10px] bg-slate-950 border border-slate-800 text-slate-200 rounded px-1.5 py-1 min-h-[24px] w-full max-w-none cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <option value="">Main library</option>
             {flattenedFolders.map((f) => (
@@ -946,13 +946,18 @@ export default function LeftSidebar({
   ];
 
   const gridCellLabel = roomSettings.gridType === 'hexagon' ? '1 hex =' : '1 square =';
+  const sidebarTopClass = showHeader && showTabsBar
+    ? 'top-32 sm:top-36'
+    : showHeader || showTabsBar
+    ? 'top-20 sm:top-24'
+    : 'top-4 sm:top-6';
 
   return (
     <aside
       inert={!showLeftSidebar}
       aria-hidden={!showLeftSidebar}
       aria-label="Library"
-      className={`group fixed left-3 right-3 sm:left-6 sm:right-auto sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
+      className={`group fixed left-3 right-3 sm:left-6 sm:right-auto sm:w-80 ${sidebarTopClass} bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showLeftSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
           : 'opacity-0 -translate-x-10 scale-95 pointer-events-none invisible'

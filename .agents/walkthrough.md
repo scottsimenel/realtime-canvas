@@ -959,3 +959,28 @@ Following the Pass 4 three-way parallel audits (AI Copy: 5, UX Friction: 6, UX U
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 9.85s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## ✨ WS45–WS48 — Pass 5 Remediation (Focus Integrity, Panel Clearance & WCAG Dead-Zone Elimination)
+
+Following the Pass 5 three-way parallel audits (AI Copy: 1, UX Friction: 3, UX Usability: 9), we resolved all 13 verified findings:
+
+### Summary of Pass 5 Changes
+- **Copy, Dice Focus & Collaborative Lock Integrity (`WS45`)**:
+  - Updated premature upload-limit copy in [uploadStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/uploadStore.js) (`"Only the first 50 files were selected."`).
+  - Split initial close-button focus into a dedicated `[showDiceRoller, setShowUsersPopover]` effect in [DiceRollerWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/DiceRollerWidget.jsx) so modifier keystrokes and die stepper clicks never steal focus.
+  - Added synchronous `isInspectorFocusedRef` in [useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js) so fast clicks / tap-to-click / color picker interactions retain collaborative locks, and gated inline layer renaming in [RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx) on `!el.properties?.locked && !isLockedByOther`.
+- **Responsive Clearance & Overflow Elimination (`WS46`)**:
+  - Offset fixed sidebars ([LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx), [RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx)) below `CanvasTabsBar`, shifted [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx) zoom/tabletop bar clear of open `RightSidebar` on `640px–1279px` (`hidden xl:inline` Tabletop label), and kept [ToastContainer.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ToastContainer.jsx) above `CanvasDock` below `1440px`.
+  - Wrapped bar swatches + `"Show on board"` in [TooltipInspector.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/TooltipInspector.jsx), wrapped touch folder `<select>` onto a full-width row in [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx), and anchored [Header.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/header/Header.jsx) online users popover cleanly beneath wrapped narrow headers.
+- **WCAG Contrast, Modal Focus Traps & Lobby Keyboard A11y (`WS47`)**:
+  - Updated `getContrastingTextColor` to return `'#020617'` above `0.182` luminance in [dom.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/dom.js) & [dom.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/__tests/dom.test.js) so Violet (`#8b5cf6`) and all hex shades maintain `>= 4.5:1` contrast.
+  - Added out-of-modal `Tab` containment in [ConfirmDialog.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ConfirmDialog.jsx), [ShortcutsModal.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ShortcutsModal.jsx), and [SavesModal.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/saves/SavesModal.jsx), and converted [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx) room cards to accessible sibling selection `<button>` + `Join` `<button>` controls.
+
+### Verification Suite (Pass 5)
+- **ESLint (`npm --prefix client run lint`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 127/127 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.28s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

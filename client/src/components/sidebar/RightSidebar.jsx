@@ -4,6 +4,7 @@ import Icon from '../common/Icon.jsx';
 import { EVENTS } from '../../../../shared/protocol.js';
 import { getFullUrl } from '../../lib/url.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
+import { useUiStore } from '../../state/uiStore.js';
 
 const TYPE_LABEL_MAP = {
   path: 'Drawing',
@@ -54,6 +55,7 @@ export default function RightSidebar({
   activeTabId,
 }) {
   const { notify } = useNotificationStore();
+  const { showHeader, showTabsBar } = useUiStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'selected', 'images', 'shapes'
   const [editingLayerId, setEditingLayerId] = useState(null);
@@ -70,6 +72,14 @@ export default function RightSidebar({
   const commitLayerRename = (el) => {
     if (isSubmittingLayerNameRef.current || editingLayerId !== el.id) return;
     isSubmittingLayerNameRef.current = true;
+    const isRemotelyLocked = Boolean(locks[el.id] && locks[el.id] !== currentUser?.id);
+    if (el.properties?.locked || isRemotelyLocked) {
+      setEditingLayerId(null);
+      setTimeout(() => {
+        isSubmittingLayerNameRef.current = false;
+      }, 0);
+      return;
+    }
     const trimmed = editingLayerTitle.trim();
     const prevTitle = el.properties?.tooltip?.title || '';
     setEditingLayerId(null);
@@ -264,6 +274,7 @@ export default function RightSidebar({
               const isLocked = !!lockHolderId;
               const lockHolder = isLocked ? users.find((u) => u.id === lockHolderId) : null;
               const isLockedByOther = isLocked && lockHolderId !== currentUser?.id;
+              const canRename = !el.properties?.locked && !isLockedByOther;
               const isSelected = selectedElementIds.includes(el.id);
               const typeLabel = TYPE_LABEL_MAP[el.type] || (el.type.charAt(0).toUpperCase() + el.type.slice(1));
 
@@ -382,12 +393,14 @@ export default function RightSidebar({
                           }
                         }}
                         onDoubleClick={(e) => {
+                          if (!canRename) return;
                           e.stopPropagation();
                           setEditingLayerId(el.id);
                           setEditingLayerTitle(el.properties?.tooltip?.title || '');
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'F2') {
+                            if (!canRename) return;
                             e.preventDefault();
                             e.stopPropagation();
                             setEditingLayerId(el.id);
@@ -401,7 +414,10 @@ export default function RightSidebar({
                           <Icon name="grip-vertical" className="w-3.5 h-3.5" />
                         </span>
                         {renderPreview()}
-                        <span className="text-xs font-semibold text-slate-200 truncate" title={`${displayName} (double-click or press F2 to rename)`}>
+                        <span
+                          className="text-xs font-semibold text-slate-200 truncate"
+                          title={canRename ? `${displayName} (double-click or press F2 to rename)` : displayName}
+                        >
                           {displayName}
                         </span>
                       </button>
@@ -410,14 +426,22 @@ export default function RightSidebar({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        disabled={!canRename}
                         onClick={(e) => {
+                          if (!canRename) return;
                           e.stopPropagation();
                           setEditingLayerId(el.id);
                           setEditingLayerTitle(el.properties?.tooltip?.title || '');
                         }}
                         aria-label={`Rename ${displayName}`}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer"
-                        title="Rename layer"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={
+                          isLockedByOther
+                            ? `${lockHolder?.name || 'Someone'} is editing`
+                            : el.properties?.locked
+                            ? 'Unlock layer to rename'
+                            : 'Rename layer'
+                        }
                         draggable="false"
                       >
                         <Icon name="pencil" className="w-3.5 h-3.5" />
@@ -603,12 +627,18 @@ export default function RightSidebar({
     );
   };
 
+  const sidebarTopClass = showHeader && showTabsBar
+    ? 'top-32 sm:top-36'
+    : showHeader || showTabsBar
+    ? 'top-20 sm:top-24'
+    : 'top-4 sm:top-6';
+
   return (
     <aside
       inert={!showRightSidebar}
       aria-hidden={!showRightSidebar}
       aria-label="Inspector and Layers"
-      className={`group fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
+      className={`group fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-80 ${sidebarTopClass} bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showRightSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
           : 'opacity-0 translate-x-10 scale-95 pointer-events-none invisible'

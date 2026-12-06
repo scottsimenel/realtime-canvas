@@ -202,10 +202,10 @@ export function degToRad(degrees) {
 }
 
 /**
- * Returns '#0f172a' (dark slate) or '#ffffff' depending on WCAG relative luminance
+ * Returns '#020617' (dark slate) or '#ffffff' depending on WCAG relative luminance
  * of the given hex background color so text overlays maintain legible contrast.
  * @param {string} hexColor
- * @returns {'#0f172a'|'#ffffff'}
+ * @returns {'#020617'|'#ffffff'}
  */
 export function getContrastingTextColor(hexColor) {
   if (typeof hexColor !== 'string') return '#ffffff';
@@ -221,5 +221,5 @@ export function getContrastingTextColor(hexColor) {
 
   const linearize = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const luminance = 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-  return luminance > 0.198 ? '#0f172a' : '#ffffff';
+  return luminance > 0.182 ? '#020617' : '#ffffff';
 }

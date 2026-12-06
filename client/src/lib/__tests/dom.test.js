@@ -54,10 +54,11 @@ describe('dom helpers', () => {
   });
 
   test('getContrastingTextColor selects readable ink for light and dark hex colors', () => {
-    expect(getContrastingTextColor('#ffffff')).toBe('#0f172a');
-    expect(getContrastingTextColor('#f59e0b')).toBe('#0f172a');
-    expect(getContrastingTextColor('#3b82f6')).toBe('#0f172a');
-    expect(getContrastingTextColor('#ef4444')).toBe('#0f172a');
+    expect(getContrastingTextColor('#ffffff')).toBe('#020617');
+    expect(getContrastingTextColor('#f59e0b')).toBe('#020617');
+    expect(getContrastingTextColor('#3b82f6')).toBe('#020617');
+    expect(getContrastingTextColor('#8b5cf6')).toBe('#020617');
+    expect(getContrastingTextColor('#ef4444')).toBe('#020617');
     expect(getContrastingTextColor('#4f46e5')).toBe('#ffffff');
     expect(getContrastingTextColor('#1e293b')).toBe('#ffffff');
     expect(getContrastingTextColor('invalid')).toBe('#ffffff');

@@ -307,4 +307,21 @@
 
 ## 📦 WS44 — Pass 4 Verification, Git Push & Pass 5 Re-Audit
 - `[x]` 44.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 127/127 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 44.2 Sync artifacts, commit & push Pass 4, and run Pass 5 3-way re-audits.
+- `[x]` 44.2 Sync artifacts, commit & push Pass 4, and run Pass 5 3-way re-audits.
+
+## 📦 WS45 — Pass 5: Upload Copy, Dice Focus Isolation & Inspector/Layer Lock Integrity
+- `[x]` 45.1 Fix `uploadStore.js` upload-limit warning copy (`"Only the first 50 files were selected."`).
+- `[x]` 45.2 Isolate `DiceRollerWidget.jsx` initial close-button focus & popover close into a dedicated `[showDiceRoller, setShowUsersPopover]` effect so modifier typing and die steppers never lose focus.
+- `[x]` 45.3 Track `isInspectorFocusedRef` synchronously in `useSelectionActions.js` so fast clicks / tap-to-click / native color picker events do not abort collaborative locks mid-edit, and gate `RightSidebar.jsx` layer rename (`commitLayerRename`, double-click, `F2`, button) on `!el.properties?.locked && !isLockedByOther`.
+
+## 📦 WS46 — Pass 5: Panel Clearance, Dock/Toast Positioning & Responsive Wrapping
+- `[x]` 46.1 Offset `LeftSidebar.jsx` & `RightSidebar.jsx` dynamically below `CanvasTabsBar` (`showHeader`/`showTabsBar`), clear `Canvas.jsx` zoom/tabletop bar horizontally from `RightSidebar` at `640px–1279px` (`sm:right-[21rem]`), and keep `ToastContainer.jsx` clear of `CanvasDock` below `1440px`.
+- `[x]` 46.2 Wrap `TooltipInspector.jsx` bar swatches + `"Show on board"` row cleanly (`flex-wrap`), wrap `LeftSidebar.jsx` touch card `<select>` onto a full-width row without clipping, and anchor `Header.jsx` online users popover cleanly beneath wrapped mobile headers (`< 360px`).
+
+## 📦 WS47 — Pass 5: WCAG AA Contrast Thresholds, Modal Focus Traps & Lobby Keyboard A11y
+- `[x]` 47.1 Switch `getContrastingTextColor` dark ink to `'#020617'` at luminance threshold `0.182` (`dom.js`, `dom.test.js`) so `#8b5cf6` Violet and all mid-tone presets pass WCAG AA `4.5:1`.
+- `[x]` 47.2 Harden `Tab` focus traps in `ConfirmDialog.jsx`, `ShortcutsModal.jsx`, and `SavesModal.jsx` to pull focus back inside the modal if focus left to `document.body`, and convert `Lobby.jsx` clickable room cards into accessible `<button>` + `Join` sibling pairs.
+
+## 📦 WS48 — Pass 5 Verification, Git Push & Pass 6 Re-Audit
+- `[x]` 48.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 127/127 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 48.2 Sync artifacts, commit & push Pass 5, and run Pass 6 3-way re-audits.

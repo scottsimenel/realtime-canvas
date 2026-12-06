@@ -57,6 +57,11 @@ export default function DiceRollerWidget({
     const focusTimer = setTimeout(() => {
       closeButtonRef.current?.focus();
     }, 0);
+    return () => clearTimeout(focusTimer);
+  }, [showDiceRoller, setShowUsersPopover]);
+
+  useEffect(() => {
+    if (!showDiceRoller) return undefined;
 
     const closeRoller = () => {
       setShowDiceRoller(false);
@@ -137,7 +142,6 @@ export default function DiceRollerWidget({
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
-      clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
@@ -151,7 +155,6 @@ export default function DiceRollerWidget({
     setModifier,
     handleRollDice,
     setShowDiceRoller,
-    setShowUsersPopover,
     setHoveredRoll,
   ]);
 

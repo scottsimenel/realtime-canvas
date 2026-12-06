@@ -169,7 +169,7 @@ function TrackerRow({
         </button>
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[10px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 gap-y-1.5 text-[10px]">
         <div className="flex items-center gap-1.5">
           {colors.map((c) => {
             const label = formatTrackerColorLabel(c);
@@ -189,7 +189,7 @@ function TrackerRow({
           })}
         </div>
 
-        <label className="min-h-[24px] py-0.5 flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white select-none">
+        <label className="min-h-[24px] py-0.5 flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white select-none shrink-0">
           <input
             type="checkbox"
             checked={!!tracker.showOnCanvas}

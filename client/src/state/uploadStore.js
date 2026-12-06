@@ -105,7 +105,7 @@ export function UploadProvider({ children }) {
 
     let warningText = '';
     if (filesArray.length > 50) {
-      warningText = 'You can upload up to 50 images at a time. Only the first 50 were uploaded. ';
+      warningText = 'You can upload up to 50 images at a time. Only the first 50 files were selected. ';
     }
     if (invalidFiles.length > 0) {
       warningText += `${invalidFiles.length === 1 ? '1 file was' : `${invalidFiles.length} files were`} skipped (must be images under 20 MB).`;

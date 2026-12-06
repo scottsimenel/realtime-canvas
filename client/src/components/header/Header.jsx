@@ -110,7 +110,7 @@ export default function Header({
     <header
       inert={!showHeader}
       aria-hidden={!showHeader}
-      className={`transition-all duration-300 ease-in-out flex items-center justify-between gap-1.5 sm:gap-2 z-50 ${
+      className={`relative transition-all duration-300 ease-in-out flex items-center justify-between gap-1.5 sm:gap-2 z-50 ${
         showHeader
           ? 'min-h-16 py-1.5 sm:h-16 sm:py-0 px-2 sm:px-6 flex-wrap gap-y-1.5 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
           : 'h-0 py-0 px-6 border-b-0 opacity-0 pointer-events-none overflow-hidden invisible'
@@ -239,7 +239,7 @@ export default function Header({
         </div>
 
         {/* User count badge */}
-        <div ref={usersPopoverRef} className="relative">
+        <div ref={usersPopoverRef} className="sm:relative">
           <button
             ref={usersTriggerRef}
             type="button"
@@ -264,7 +264,7 @@ export default function Header({
             <div
               role="dialog"
               aria-label="In this room"
-              className="fixed top-16 right-2 sm:absolute sm:top-full sm:right-0 sm:pt-2 z-50 animate-in fade-in duration-150"
+              className="absolute top-full right-2 sm:right-0 pt-2 z-50 animate-in fade-in duration-150"
             >
               <div className="w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-slate-950/95 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 text-left">
                 <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">

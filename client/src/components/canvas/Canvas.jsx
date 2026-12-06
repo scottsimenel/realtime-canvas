@@ -108,7 +108,15 @@ export default function Canvas({
   onToggleTabletopMode,
   roomId = 'canvas-default',
 }) {
-  const { viewportActionTrigger, setViewportActionTrigger } = useUiStore();
+  const {
+    viewportActionTrigger,
+    setViewportActionTrigger,
+    showRightSidebar,
+    rightPanelCollapsed,
+  } = useUiStore();
+  const zoomBarRightClass = showRightSidebar
+    ? (rightPanelCollapsed ? 'right-3 sm:right-10 xl:right-4' : 'right-3 sm:right-[21rem] xl:right-4')
+    : 'right-3 xl:right-4';
   const { notify } = useNotificationStore();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -2512,7 +2520,7 @@ export default function Canvas({
       {/* Floating Zoom & Tabletop Controls */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-3 right-3 xl:top-auto xl:bottom-4 xl:right-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl p-1 sm:p-1.5 shadow-lg select-none"
+        className={`absolute top-3 ${zoomBarRightClass} xl:top-auto xl:bottom-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl p-1 sm:p-1.5 shadow-lg select-none`}
       >
         {onToggleTabletopMode && (
           <>
@@ -2533,7 +2541,7 @@ export default function Canvas({
               }
             >
               <Icon name="touchscreen" className="w-4 h-4" />
-              <span className="hidden sm:inline">{isTabletopMode ? 'Tabletop: On' : 'Tabletop'}</span>
+              <span className="hidden xl:inline">{isTabletopMode ? 'Tabletop: On' : 'Tabletop'}</span>
             </button>
             <div className="w-px h-5 bg-slate-800 shrink-0" />
           </>

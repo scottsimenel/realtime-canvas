@@ -38,6 +38,7 @@ export function useSelectionActions(currentUser) {
   const selectedElementIdsRef = useRef(selectedElementIds);
   const activeTabIdRef = useRef(activeTabId);
   const currentUserRef = useRef(currentUser);
+  const isInspectorFocusedRef = useRef(isInspectorFocused);
   const isLockPendingRef = useRef(false);
   const isSliderDragRef = useRef(false);
   const inspectorLockedIdsRef = useRef([]);
@@ -63,6 +64,10 @@ export function useSelectionActions(currentUser) {
     currentUserRef.current = currentUser;
   }, [currentUser]);
 
+  useEffect(() => {
+    isInspectorFocusedRef.current = isInspectorFocused;
+  }, [isInspectorFocused]);
+
   const handleStartInspectorTransform = useCallback((opts = null) => {
     const isSlider = Boolean(opts && typeof opts === 'object' && opts.isSlider === true && !opts.nativeEvent);
     if (isSlider) {
@@ -84,6 +89,7 @@ export function useSelectionActions(currentUser) {
     if (unlockedIds.length === 0) return;
 
     if (!isSlider) {
+      isInspectorFocusedRef.current = true;
       setIsInspectorFocused(true);
     }
     isLockPendingRef.current = true;
@@ -115,12 +121,14 @@ export function useSelectionActions(currentUser) {
       } else {
         isSliderDragRef.current = false;
         inspectorLockedIdsRef.current = [];
+        isInspectorFocusedRef.current = false;
         setIsInspectorFocused(false);
       }
     });
   }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
 
   const handleEndInspectorTransform = useCallback(() => {
+    isInspectorFocusedRef.current = false;
     setIsInspectorFocused(false);
     isSliderDragRef.current = false;
     const hadPendingLock = isLockPendingRef.current;
@@ -479,13 +487,13 @@ export function useSelectionActions(currentUser) {
   // Global pointerup to release slider drags if mouse leaves slider
   useEffect(() => {
     const handleGlobalPointerUp = () => {
-      if ((inspectorLockRef.current || isLockPendingRef.current) && (isSliderDragRef.current || !isInspectorFocused)) {
+      if ((inspectorLockRef.current || isLockPendingRef.current) && (isSliderDragRef.current || !isInspectorFocusedRef.current)) {
         handleEndInspectorTransform();
       }
     };
     window.addEventListener('pointerup', handleGlobalPointerUp);
     return () => window.removeEventListener('pointerup', handleGlobalPointerUp);
-  }, [handleEndInspectorTransform, inspectorLockRef, isInspectorFocused]);
+  }, [handleEndInspectorTransform, inspectorLockRef]);
 
   return {
     handleStartInspectorTransform,
