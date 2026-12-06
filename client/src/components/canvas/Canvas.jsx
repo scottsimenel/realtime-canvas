@@ -911,9 +911,28 @@ export default function Canvas({
         if (hitElement) {
           if (Object.keys(multiTouchDragsRef.current).length === 0) {
             setSelectedElementIds([hitElement.id]);
+            const lockHolderId = locks[hitElement.id];
+            if (lockHolderId && lockHolderId !== currentUser?.id) {
+              const lockHolder = users.find((u) => u.id === lockHolderId);
+              notify({
+                type: 'info',
+                message: `${lockHolder?.name || 'Someone'} is editing this item.`,
+                duration: 2400,
+              });
+            }
           }
-        } else if (Object.keys(multiTouchDragsRef.current).length === 0 && !e.shiftKey) {
-          setSelectedElementIds([]);
+        } else {
+          const lockedEl = getLockedElementAtCoords(coords.x, coords.y, elements);
+          if (lockedEl && Object.keys(multiTouchDragsRef.current).length === 0) {
+            setSelectedElementIds([lockedEl.id]);
+            notify({
+              type: 'info',
+              message: 'Item is locked — unlock it in Layers to edit.',
+              duration: 2800,
+            });
+          } else if (Object.keys(multiTouchDragsRef.current).length === 0 && !e.shiftKey) {
+            setSelectedElementIds([]);
+          }
         }
         triggerRedraw();
         return;
@@ -1476,6 +1495,17 @@ export default function Canvas({
     triggerRedraw();
   };
 
+  const notifyLockedErase = (elementsToErase) => {
+    const hasBoardLocked = elementsToErase.some((el) => el.properties?.locked);
+    notify({
+      type: hasBoardLocked ? 'warning' : 'info',
+      message: hasBoardLocked
+        ? 'This drawing is locked — unlock it in Layers first.'
+        : 'Someone else is editing this drawing.',
+      duration: 2400,
+    });
+  };
+
   const handleMouseDown = (e) => {
     setHoveredElementId(null);
     const coords = getCanvasCoords(e);
@@ -1650,6 +1680,9 @@ export default function Canvas({
             deletedIds.push(...toDeleteIds);
             createdElements.push(...toCreateElements);
           }
+        } else if (dragStateRef.current && !dragStateRef.current.lockWarned) {
+          dragStateRef.current.lockWarned = true;
+          notifyLockedErase(elementsToErase);
         }
       }
       triggerRedraw();
@@ -1955,6 +1988,9 @@ export default function Canvas({
                 dragStateRef.current.createdElements.push(...toCreateElements);
               }
             }
+          } else if (!drag.lockWarned) {
+            drag.lockWarned = true;
+            notifyLockedErase(elementsToErase);
           }
         }
         return;
@@ -2369,6 +2405,9 @@ export default function Canvas({
                   drag.createdElements.push(...toCreateElements);
                 }
               }
+            } else if (!drag.lockWarned) {
+              drag.lockWarned = true;
+              notifyLockedErase(elementsToErase);
             }
           }
         }

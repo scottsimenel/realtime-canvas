@@ -117,6 +117,19 @@ export function useSelectionActions(currentUser) {
         const acquiredIds = res.lockedIds && res.lockedIds.length > 0 ? res.lockedIds : unlockedIds;
         inspectorLockRef.current = true;
         inspectorLockedIdsRef.current = acquiredIds;
+        if (acquiredIds.length < unlockedIds.length) {
+          originalInspectorElementsRef.current = originalInspectorElementsRef.current.filter((el) =>
+            acquiredIds.includes(el.id)
+          );
+          const skippedCount = unlockedIds.length - acquiredIds.length;
+          notify({
+            type: 'info',
+            message: skippedCount === 1
+              ? '1 item is being edited by someone else.'
+              : `${skippedCount} items are being edited by someone else.`,
+            duration: 2400,
+          });
+        }
         setLocks((prev) => {
           const next = { ...prev };
           acquiredIds.forEach((id) => {
@@ -131,7 +144,7 @@ export function useSelectionActions(currentUser) {
         setIsInspectorFocused(false);
       }
     });
-  }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
+  }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, notify]);
 
   const handleEndInspectorTransform = useCallback(() => {
     isInspectorFocusedRef.current = false;
@@ -303,6 +316,36 @@ export function useSelectionActions(currentUser) {
             prev.map((t) => (t.id === activeTabId ? { ...t, elements: elementsSnapshot } : t))
           );
           notify({ type: 'error', message: res.error || "Couldn't update item." });
+        } else if (res && Array.isArray(res.elements) && res.elements.length < batch.length) {
+          const updatedIdSet = new Set(res.elements.map((el) => el.id));
+          const rejectedIdSet = new Set(batch.map((b) => b.elementId).filter((id) => !updatedIdSet.has(id)));
+          if (rejectedIdSet.size > 0) {
+            const snapshotById = new Map(elementsSnapshot.map((el) => [el.id, el]));
+            const reconciledElements = (elementsRef.current || []).map((el) =>
+              rejectedIdSet.has(el.id) ? (snapshotById.get(el.id) || el) : el
+            );
+            elementsRef.current = reconciledElements;
+            setTabs((prev) =>
+              prev.map((t) => (t.id === activeTabId ? { ...t, elements: reconciledElements } : t))
+            );
+            notify({
+              type: 'info',
+              message: rejectedIdSet.size === 1
+                ? '1 item could not be updated because someone else is editing it.'
+                : `${rejectedIdSet.size} items could not be updated because someone else is editing them.`,
+            });
+          }
+          if (ungroupedHistoryAction) {
+            const filteredBefore = ungroupedHistoryAction.elementsBefore.filter((el) => updatedIdSet.has(el.id));
+            const filteredAfter = ungroupedHistoryAction.elementsAfter.filter((el) => updatedIdSet.has(el.id));
+            if (filteredBefore.length > 0 && filteredAfter.length > 0) {
+              pushHistoryAction({
+                ...ungroupedHistoryAction,
+                elementsBefore: filteredBefore,
+                elementsAfter: filteredAfter,
+              });
+            }
+          }
         } else if (ungroupedHistoryAction) {
           pushHistoryAction(ungroupedHistoryAction);
         }

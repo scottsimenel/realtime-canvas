@@ -35,11 +35,20 @@ const mockPushHistoryAction = vi.fn();
 
 let mockSelectedElementIds = [];
 
+const mockNotify = vi.fn();
+
 vi.mock('../../../state/canvasStore.js', () => ({
   useCanvasStore: () => ({
     elements: mockElements,
     setElements: mockSetElements,
     activeTabId: 'tab-1',
+    locks: {},
+  }),
+}));
+
+vi.mock('../../../state/notificationStore.js', () => ({
+  useNotificationStore: () => ({
+    notify: mockNotify,
   }),
 }));
 
@@ -156,5 +165,23 @@ describe('useElementActions layer adjustment tests', () => {
     adjustElementsToFront(['non-existent']);
     expect(mockSocket.emit).not.toHaveBeenCalled();
     expect(mockPushHistoryAction).not.toHaveBeenCalled();
+  });
+
+  test('adjustElementsToFront and adjustElementLayer refuse locked elements', () => {
+    mockElements = [
+      { id: 'el-locked', type: 'image', x: 0, y: 0, properties: { locked: true } },
+      { id: 'el-top', type: 'rectangle', x: 100, y: 100, properties: {} },
+    ];
+    const { adjustElementsToFront, adjustElementLayer } = useElementActions();
+
+    adjustElementsToFront(['el-locked']);
+    expect(mockElements.map((el) => el.id)).toEqual(['el-locked', 'el-top']);
+    expect(mockSocket.emit).not.toHaveBeenCalled();
+    expect(mockPushHistoryAction).not.toHaveBeenCalled();
+
+    adjustElementLayer('el-locked', 'front');
+    expect(mockElements.map((el) => el.id)).toEqual(['el-locked', 'el-top']);
+    expect(mockSocket.emit).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }));
   });
 });

@@ -404,4 +404,16 @@
 
 ## 📦 WS69 — Pass 11 Verification, Git Push & Pass 12 Re-Audit
 - `[x]` 69.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 129/129 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 69.2 Sync artifacts, commit & push Pass 11, and run Pass 12 3-way re-audits.
+- `[x]` 69.2 Sync artifacts, commit & push Pass 11 (`b87620a`), and run Pass 12 3-way re-audits (AI Copy returned `0 FINDINGS`).
+
+## 📦 WS70 — Pass 12 Layer Lock Enforcement, Folder Drafts & Focus Rings
+- `[x]` 70.1 Enforce board and collaborator lock checks across `adjustElementsToFront`, `adjustElementLayer`, `adjustSelectedElementsLayer`, and `handleDrop` (`useElementActions.js`, `useElementActions.test.js`).
+- `[x]` 70.2 Stop `Locate on board` from reordering layers, disable drag/Order buttons on locked layers in `RightSidebar.jsx`, replace `focus:outline-none` with `focus-visible:ring-2 focus-visible:ring-sky-400` on Board/Layer inline rename inputs (`CanvasTabsBar.jsx`, `RightSidebar.jsx`), and preserve typed folder drafts when offline or validation blocks creation (`uploadStore.js`, `LeftSidebar.jsx`).
+
+## 📦 WS71 — Pass 12 Partial Batch Reconciliation, Tabletop Locked Taps & Feedback
+- `[x]` 71.1 Reconcile partial-lock rejections and partial-lock acquisitions in `useSelectionActions.js` (rollback rejected IDs, filter Undo history to accepted IDs, and notify cleanly).
+- `[x]` 71.2 Select and notify when tapping board-locked or collaborator-held items in online Tabletop Mode (`Canvas.jsx`), add throttled lock warnings on Eraser strokes over locked drawings (`Canvas.jsx`), and notify on `JOIN_ROOM` disconnect/timeout (`App.jsx`).
+
+## 📦 WS72–73 — Pass 12 Verification, Git Push & Pass 13 Re-Audit
+- `[x]` 72.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 130/130 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 73.2 Sync artifacts, commit & push Pass 12, and run Pass 13 3-way re-audits.

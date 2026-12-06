@@ -276,6 +276,7 @@ export default function RightSidebar({
               const lockHolder = isLocked ? users.find((u) => u.id === lockHolderId) : null;
               const isLockedByOther = isLocked && lockHolderId !== currentUser?.id;
               const canRename = !el.properties?.locked && !isLockedByOther;
+              const canReorder = canRename;
               const isSelected = selectedElementIds.includes(el.id);
               const typeLabel = TYPE_LABEL_MAP[el.type] || (el.type.charAt(0).toUpperCase() + el.type.slice(1));
 
@@ -326,13 +327,18 @@ export default function RightSidebar({
               return (
                 <div
                   key={el.id}
-                  draggable="true"
-                  onDragStart={(e) => handleDragStart(e, el.id)}
+                  draggable={canReorder}
+                  onDragStart={(e) => {
+                    if (!canReorder) return;
+                    handleDragStart(e, el.id);
+                  }}
                   onDragOver={(e) => handleDragOver(e, el.id)}
                   onDragLeave={handleDragLeave}
                   onDragEnd={handleDragEnd}
                   onDrop={(e) => handleDrop(e, el.id)}
-                  className={`p-2.5 rounded-xl flex flex-col gap-2 transition cursor-grab active:cursor-grabbing select-none ${
+                  className={`p-2.5 rounded-xl flex flex-col gap-2 transition select-none ${
+                    canReorder ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                  } ${
                     isSelected
                       ? 'bg-sky-500/10 border border-sky-500/80 shadow-md shadow-sky-500/5'
                       : 'bg-slate-900/40 border border-slate-800/50 hover:border-slate-700'
@@ -372,7 +378,7 @@ export default function RightSidebar({
                             }
                           }}
                           placeholder={typeLabel}
-                          className="w-full px-1.5 py-0.5 rounded bg-slate-950 border border-sky-500 text-xs text-slate-100 focus:outline-none"
+                          className="w-full px-1.5 py-0.5 rounded bg-slate-950 border border-sky-500 text-xs text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400"
                         />
                       </div>
                     ) : (
@@ -452,7 +458,6 @@ export default function RightSidebar({
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedElementIds([el.id]);
-                          adjustElementLayer(el.id, 'front');
                           if (setLocateElementTrigger) {
                             setLocateElementTrigger(el.id);
                           }
@@ -516,72 +521,88 @@ export default function RightSidebar({
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          disabled={isFirst}
+                          disabled={!canReorder || isFirst}
                           onClick={(e) => {
                             e.stopPropagation();
                             adjustElementLayer(el.id, 'front');
                           }}
                           aria-label={`Bring ${displayName} to front`}
                           className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
-                            isFirst
+                            !canReorder || isFirst
                               ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
                               : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
                           }`}
-                          title="Bring to front"
+                          title={
+                            !canReorder
+                              ? (el.properties?.locked ? 'Unlock in Layers to reorder' : `${lockHolder?.name || 'Someone'} is editing`)
+                              : 'Bring to front'
+                          }
                           draggable="false"
                         >
                           <Icon name="chevrons-up" className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          disabled={isFirst}
+                          disabled={!canReorder || isFirst}
                           onClick={(e) => {
                             e.stopPropagation();
                             adjustElementLayer(el.id, 'forward');
                           }}
                           aria-label={`Bring ${displayName} forward`}
                           className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
-                            isFirst
+                            !canReorder || isFirst
                               ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
                               : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
                           }`}
-                          title="Bring forward"
+                          title={
+                            !canReorder
+                              ? (el.properties?.locked ? 'Unlock in Layers to reorder' : `${lockHolder?.name || 'Someone'} is editing`)
+                              : 'Bring forward'
+                          }
                           draggable="false"
                         >
                           <Icon name="chevron-up" className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          disabled={isLast}
+                          disabled={!canReorder || isLast}
                           onClick={(e) => {
                             e.stopPropagation();
                             adjustElementLayer(el.id, 'backward');
                           }}
                           aria-label={`Send ${displayName} backward`}
                           className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
-                            isLast
+                            !canReorder || isLast
                               ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
                               : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
                           }`}
-                          title="Send backward"
+                          title={
+                            !canReorder
+                              ? (el.properties?.locked ? 'Unlock in Layers to reorder' : `${lockHolder?.name || 'Someone'} is editing`)
+                              : 'Send backward'
+                          }
                           draggable="false"
                         >
                           <Icon name="chevron-down" className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          disabled={isLast}
+                          disabled={!canReorder || isLast}
                           onClick={(e) => {
                             e.stopPropagation();
                             adjustElementLayer(el.id, 'back');
                           }}
                           aria-label={`Send ${displayName} to back`}
                           className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
-                            isLast
+                            !canReorder || isLast
                               ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
                               : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
                           }`}
-                          title="Send to back"
+                          title={
+                            !canReorder
+                              ? (el.properties?.locked ? 'Unlock in Layers to reorder' : `${lockHolder?.name || 'Someone'} is editing`)
+                              : 'Send to back'
+                          }
                           draggable="false"
                         >
                           <Icon name="chevrons-down" className="w-3.5 h-3.5" />

@@ -78,8 +78,18 @@ export default function App() {
           socket.off(EVENTS.DISCONNECT, onDisconnect);
           resolve(ok);
         };
-        const onDisconnect = () => finish(false);
-        timeoutId = setTimeout(() => finish(false), 6000);
+        const onDisconnect = () => {
+          if (!settled) {
+            notify({ type: 'warning', message: 'Connection lost while joining room. Please try again.' });
+          }
+          finish(false);
+        };
+        timeoutId = setTimeout(() => {
+          if (!settled) {
+            notify({ type: 'error', message: 'Joining room timed out. Please try again.' });
+          }
+          finish(false);
+        }, 6000);
         socket.once(EVENTS.DISCONNECT, onDisconnect);
 
         socket.emit(

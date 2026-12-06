@@ -357,7 +357,7 @@ export default function LeftSidebar({
       return;
     }
     setRootFolderError('');
-    handleCreateFolder(trimmed, null);
+    if (handleCreateFolder(trimmed, null) === false) return;
     setNewFolderName('');
     setShowNewFolderForm(false);
     restoreNewFolderFocus();
@@ -377,7 +377,7 @@ export default function LeftSidebar({
       return;
     }
     setSubfolderError('');
-    handleCreateFolder(trimmed, folder.id);
+    if (handleCreateFolder(trimmed, folder.id) === false) return;
     setSubfolderName('');
     setCreatingSubfolderParentId(null);
     restoreAddSubfolderFocus(folder.id);

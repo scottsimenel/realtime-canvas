@@ -15,7 +15,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
  * @returns {object} The action handlers.
  */
 export function useElementActions() {
-  const { elements, setElements, activeTabId } = useCanvasStore();
+  const { elements, setElements, activeTabId, locks = {} } = useCanvasStore();
   const { pushHistoryAction } = useHistoryStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
   const { activeVirtualDimensions, activeTool, setActiveTool } = useUiStore();
@@ -176,6 +176,13 @@ export function useElementActions() {
     [setElements, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
   );
 
+  const isElementOrderLocked = useCallback((el, socket) => {
+    if (!el) return true;
+    if (el.properties?.locked) return true;
+    const holder = locks[el.id];
+    return Boolean(holder && holder !== socket?.id);
+  }, [locks]);
+
   /**
    * Moves specified elements to the front (top) of the layer stack.
    * Preserves relative ordering among the selected elements.
@@ -192,9 +199,10 @@ export function useElementActions() {
       if (!socket || !socket.connected) return;
 
       const prev = elements || [];
-      const selected = prev.filter((el) => targetIds.includes(el.id));
+      const selected = prev.filter((el) => targetIds.includes(el.id) && !isElementOrderLocked(el, socket));
       if (selected.length === 0) return;
-      const unselected = prev.filter((el) => !targetIds.includes(el.id));
+      const movableIdSet = new Set(selected.map((el) => el.id));
+      const unselected = prev.filter((el) => !movableIdSet.has(el.id));
       const next = [...unselected, ...selected];
 
       const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
@@ -210,7 +218,7 @@ export function useElementActions() {
         tabId: activeTabId,
       });
     },
-    [elements, setElements, pushHistoryAction, activeTabId]
+    [elements, setElements, pushHistoryAction, activeTabId, isElementOrderLocked]
   );
 
   const adjustElementLayer = useCallback((elementId, direction) => {
@@ -220,15 +228,26 @@ export function useElementActions() {
       return;
     }
 
+    const prev = elements || [];
+    const index = prev.findIndex((el) => el.id === elementId);
+    if (index === -1) return;
+    const targetEl = prev[index];
+    if (isElementOrderLocked(targetEl, socket)) {
+      notify({
+        type: targetEl.properties?.locked ? 'warning' : 'info',
+        message: targetEl.properties?.locked
+          ? 'This item is locked — unlock it in Layers first.'
+          : 'Someone else is editing this item.',
+      });
+      return;
+    }
+
     if (direction === 'front') {
       adjustElementsToFront([elementId]);
       return;
     }
 
-    const prev = elements || [];
     const next = [...prev];
-    const index = next.findIndex((el) => el.id === elementId);
-    if (index === -1) return;
 
     if (direction === 'back') {
       const temp = next[index];
@@ -258,7 +277,7 @@ export function useElementActions() {
       orderedIdsAfter: next.map((el) => el.id),
       tabId: activeTabId,
     });
-  }, [elements, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify]);
+  }, [elements, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify, isElementOrderLocked]);
 
   const adjustSelectedElementsLayer = useCallback((direction) => {
     if (selectedElementIds.length === 0) return;
@@ -269,27 +288,49 @@ export function useElementActions() {
       return;
     }
 
-    if (direction === 'front') {
-      adjustElementsToFront(selectedElementIds);
+    const prev = elements || [];
+    const movableIds = selectedElementIds.filter((id) => {
+      const el = prev.find((item) => item.id === id);
+      return !isElementOrderLocked(el, socket);
+    });
+
+    if (movableIds.length === 0) {
+      const hasBoardLocked = selectedElementIds.some(
+        (id) => prev.find((item) => item.id === id)?.properties?.locked
+      );
+      notify({
+        type: hasBoardLocked ? 'warning' : 'info',
+        message: hasBoardLocked
+          ? (selectedElementIds.length === 1
+              ? 'This item is locked — unlock it in Layers first.'
+              : 'Selected items are locked — unlock them in Layers first.')
+          : (selectedElementIds.length === 1
+              ? 'Someone else is editing this item.'
+              : 'Someone else is editing those items.'),
+      });
       return;
     }
 
-    const prev = elements || [];
+    if (direction === 'front') {
+      adjustElementsToFront(movableIds);
+      return;
+    }
+
     const next = [...prev];
-    const selectedIndices = selectedElementIds
+    const selectedIndices = movableIds
       .map((id) => next.findIndex((el) => el.id === id))
       .filter((idx) => idx !== -1)
       .sort((a, b) => a - b);
 
     if (direction === 'back') {
-      const unselected = next.filter((el) => !selectedElementIds.includes(el.id));
-      const selected = next.filter((el) => selectedElementIds.includes(el.id));
+      const unselected = next.filter((el) => !movableIds.includes(el.id));
+      const selected = next.filter((el) => movableIds.includes(el.id));
       next.length = 0;
       next.push(...selected, ...unselected);
     } else if (direction === 'forward') {
       for (let i = selectedIndices.length - 1; i >= 0; i--) {
         const idx = selectedIndices[i];
-        if (idx < next.length - 1 && !selectedElementIds.includes(next[idx + 1].id)) {
+        if (idx < next.length - 1 && !movableIds.includes(next[idx + 1].id)) {
           const temp = next[idx];
           next[idx] = next[idx + 1];
           next[idx + 1] = temp;
@@ -298,7 +339,7 @@ export function useElementActions() {
     } else if (direction === 'backward') {
       for (let i = 0; i < selectedIndices.length; i++) {
         const idx = selectedIndices[i];
-        if (idx > 0 && !selectedElementIds.includes(next[idx - 1].id)) {
+        if (idx > 0 && !movableIds.includes(next[idx - 1].id)) {
           const temp = next[idx];
           next[idx] = next[idx - 1];
           next[idx - 1] = temp;
@@ -320,7 +361,7 @@ export function useElementActions() {
       orderedIdsAfter: next.map((el) => el.id),
       tabId: activeTabId,
     });
-  }, [elements, selectedElementIds, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify]);
+  }, [elements, selectedElementIds, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify, isElementOrderLocked]);
 
   const handleDragStart = useCallback((e, id) => {
     e.dataTransfer.setData('text/plain', id);
@@ -364,6 +405,17 @@ export function useElementActions() {
 
     if (sourceIndex === -1 || targetIndex === -1) return;
 
+    const sourceEl = next[sourceIndex];
+    if (isElementOrderLocked(sourceEl, socket)) {
+      notify({
+        type: sourceEl?.properties?.locked ? 'warning' : 'info',
+        message: sourceEl?.properties?.locked
+          ? 'This item is locked — unlock it in Layers first.'
+          : 'Someone else is editing this item.',
+      });
+      return;
+    }
+
     const [removed] = next.splice(sourceIndex, 1);
     next.splice(targetIndex, 0, removed);
 
@@ -376,7 +428,7 @@ export function useElementActions() {
       orderedIdsAfter: next.map((el) => el.id),
       tabId: activeTabId,
     });
-  }, [elements, draggedElementId, setElements, pushHistoryAction, activeTabId, setDraggedElementId, setDragOverElementId, notify]);
+  }, [elements, draggedElementId, setElements, pushHistoryAction, activeTabId, setDraggedElementId, setDragOverElementId, notify, isElementOrderLocked]);
 
   return {
     handleSpawnShape,

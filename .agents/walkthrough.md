@@ -1119,3 +1119,24 @@ Pass 11 AI Copy and UX Usability audits both returned **`0 FINDINGS`**; UX Frict
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.24s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 12 UX Usability & UX Friction Remediation (WS70–WS73)
+
+Pass 12 AI Copy Audit returned **`0 FINDINGS`**; UX Friction (3 findings) and UX Usability (4 findings) identified 7 verified items, all remediated:
+
+1. **Layer Lock Enforcement, Folder Draft Preservation & Rename Focus Rings (`WS70`)**
+   - Guarded `adjustElementsToFront`, `adjustElementLayer`, `adjustSelectedElementsLayer`, and `handleDrop` in `useElementActions.js` against board-locked and collaborator-locked items (with test coverage in `useElementActions.test.js`).
+   - Removed automatic layer promotion from `Locate on board` and disabled layer drag/Order buttons for locked items in `RightSidebar.jsx`, restored `focus-visible:ring-2 focus-visible:ring-sky-400` on Board/Layer inline rename inputs (`CanvasTabsBar.jsx`, `RightSidebar.jsx`), and preserved typed folder names/open forms when `handleCreateFolder` returns `false` offline (`uploadStore.js`, `LeftSidebar.jsx`).
+
+2. **Partial Batch Reconciliation, Tabletop Locked Taps, Eraser & Join Feedback (`WS71`)**
+   - Reconciled partial `ELEMENT_UPDATE` and partial `ELEMENT_LOCK` responses in `useSelectionActions.js` so rejected items roll back cleanly, undo history records only server-accepted IDs, and users receive clear collaborator-lock notices.
+   - Selected and notified on board-locked and collaborator-held item taps in online Tabletop Mode (`Canvas.jsx`), added once-per-stroke lock feedback when attempting to erase locked/collaborator-held paths (`Canvas.jsx`), and added explicit disconnect/timeout notifications during `JOIN_ROOM` (`App.jsx`).
+
+### Verification Suite (Pass 12)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 130/130 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 5.39s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

@@ -165,7 +165,7 @@ export default function CanvasTabsBar({
                 cancelRename();
               }
             }}
-            className="bg-slate-950/90 border border-sky-500 rounded-lg px-2 py-1 text-xs text-sky-300 focus:outline-none w-28 sm:w-36 font-semibold"
+            className="bg-slate-950/90 border border-sky-500 rounded-lg px-2 py-1 text-xs text-sky-300 focus-visible:ring-2 focus-visible:ring-sky-400 w-28 sm:w-36 font-semibold"
           />
         ) : (
           activeTab && (

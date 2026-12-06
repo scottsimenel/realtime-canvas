@@ -228,11 +228,11 @@ export function UploadProvider({ children }) {
 
   const handleCreateFolder = useCallback((name, parentId = null) => {
     const trimmed = name ? name.trim() : '';
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const socket = getSocket();
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-      return;
+      return false;
     }
     const safeParentId = parentId || null;
 
@@ -242,7 +242,7 @@ export function UploadProvider({ children }) {
         const msg = `Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep.`;
         setUploadError(msg);
         notify({ type: 'warning', message: msg });
-        return;
+        return false;
       }
     }
 
@@ -250,7 +250,7 @@ export function UploadProvider({ children }) {
       const msg = 'A folder with that name already exists here.';
       setUploadError(msg);
       notify({ type: 'warning', message: msg });
-      return;
+      return false;
     }
     setUploadError('');
 
@@ -271,6 +271,7 @@ export function UploadProvider({ children }) {
         notify({ type: 'error', message: msg });
       }
     });
+    return true;
   }, [folders, notify]);
 
   const handleRenameFolder = useCallback((folderId, name) => {
