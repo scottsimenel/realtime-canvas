@@ -798,8 +798,28 @@ export default function Canvas({
       }
 
       if (activeTool === 'select') {
-        if (!isConnected) return;
         const coords = getCanvasCoords(e);
+        if (!isConnected) {
+          const hitElement =
+            getElementAtCoords(coords.x, coords.y, elements) ||
+            getLockedElementAtCoords(coords.x, coords.y, elements);
+          if (hitElement) {
+            if (e.shiftKey) {
+              const isSelected = selectedElementIds.includes(hitElement.id);
+              setSelectedElementIds(
+                isSelected
+                  ? selectedElementIds.filter((id) => id !== hitElement.id)
+                  : [...selectedElementIds, hitElement.id]
+              );
+            } else {
+              setSelectedElementIds([hitElement.id]);
+            }
+          } else if (!e.shiftKey) {
+            setSelectedElementIds([]);
+          }
+          triggerRedraw();
+          return;
+        }
         const { scale } = getViewportTransform();
 
         // Allow single-element resize/rotate handles when no conflicting drag is active
@@ -1422,8 +1442,12 @@ export default function Canvas({
     }
 
     setHoveredElementId(null);
+    const hadEraserHover = Boolean(eraserHoverRef.current);
     eraserHoverRef.current = null;
     handleMouseUp();
+    if (hadEraserHover) {
+      triggerRedraw();
+    }
   };
 
   const handleWheel = (e) => {
@@ -1488,8 +1512,61 @@ export default function Canvas({
     }
 
     const socket = socketRef.current;
-    if (!socket || !socket.connected) return;
+    const isConnected = Boolean(socket && socket.connected);
     const { scale } = getViewportTransform();
+
+    if (!isConnected) {
+      if (activeTool === 'pen' || activeTool === 'eraser') {
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        return;
+      }
+
+      if (selectedElementIds.length > 1) {
+        const bbox = getGroupBoundingBox(selectedElementIds, elements);
+        if (bbox && getGroupHandleAtCoords(coords.x, coords.y, bbox, scale)) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+          return;
+        }
+      } else if (selectedElementIds.length === 1) {
+        const activeElement = elements.find((el) => el.id === selectedElementIds[0]);
+        if (activeElement && !activeElement.properties?.locked && getHandleAtCoords(coords.x, coords.y, activeElement, scale)) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+          return;
+        }
+      }
+
+      const hitElement =
+        getElementAtCoords(coords.x, coords.y, elements) ||
+        getLockedElementAtCoords(coords.x, coords.y, elements);
+      if (hitElement) {
+        if (e.shiftKey) {
+          const isSelected = selectedElementIds.includes(hitElement.id);
+          setSelectedElementIds(
+            isSelected
+              ? selectedElementIds.filter((id) => id !== hitElement.id)
+              : [...selectedElementIds, hitElement.id]
+          );
+        } else {
+          setSelectedElementIds([hitElement.id]);
+        }
+        triggerRedraw();
+        return;
+      }
+
+      if (!e.shiftKey) {
+        setSelectedElementIds([]);
+      }
+      setDragState({
+        mode: 'select',
+        startX: coords.x,
+        startY: coords.y,
+        currentX: coords.x,
+        currentY: coords.y,
+        isAddingSelection: e.shiftKey,
+        initialSelection: [...selectedElementIds],
+      });
+      return;
+    }
 
     if (activeTool === 'pen') {
       tempDrawingPathRef.current = {
@@ -1707,7 +1784,15 @@ export default function Canvas({
           return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
         });
         if (targetIds.length === 0) {
-          notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+          const hasBoardLocked = selectedElementIds.some(
+            (id) => elements.find((el) => el.id === id)?.properties?.locked
+          );
+          notify({
+            type: hasBoardLocked ? 'warning' : 'info',
+            message: hasBoardLocked
+              ? 'Selected items are locked — unlock them in Layers first.'
+              : 'Someone else is editing those items.',
+          });
           return;
         }
         adjustElementsToFront?.(selectedElementIds);
@@ -2336,12 +2421,12 @@ export default function Canvas({
               });
               return next;
             });
-            if (intersectingIds.length > 0) {
+            if (intersectingIds.length > 0 && socketRef.current?.connected) {
               adjustElementsToFront?.(intersectingIds);
             }
           } else {
             setSelectedElementIds(intersectingIds);
-            if (intersectingIds.length > 0) {
+            if (intersectingIds.length > 0 && socketRef.current?.connected) {
               adjustElementsToFront?.(intersectingIds);
             }
           }

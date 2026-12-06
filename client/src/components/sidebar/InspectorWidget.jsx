@@ -47,6 +47,15 @@ function InspectorWidgetContent({
   const shapesSelected = selectedElements.filter(
     (el) => ['rectangle', 'circle', 'triangle', 'star', 'hexagon'].includes(el.type)
   );
+  const shapeTargetIds = shapesSelected.map((el) => el.id);
+  const editableShapesCount = shapesSelected.filter((el) => {
+    if (el.properties?.locked) return false;
+    const holder = locks[el.id];
+    return !holder || holder === currentUser?.id;
+  }).length;
+  const allShapesUnavailable = shapesSelected.length > 0 && editableShapesCount === 0;
+  const handleShapeStyleChange = (updates) =>
+    handleInspectorChange(updates, { targetIds: shapeTargetIds });
 
   const editableElements = selectedElements.filter((el) => {
     if (el.properties?.locked) return false;
@@ -432,9 +441,14 @@ function InspectorWidgetContent({
 
         {/* Dynamic Style Controls */}
         {shapesSelected.length > 0 && (
-          <div className="border-t border-slate-800/85 pt-4 space-y-4">
+          <fieldset
+            disabled={allShapesUnavailable}
+            className="border-t border-slate-800/85 pt-4 space-y-4 disabled:opacity-60"
+          >
             <h3 className="text-[10px] font-bold text-slate-300 uppercase tracking-widest select-none">
-              Style
+              {shapesSelected.length < selectedElements.length
+                ? `Style (${shapesSelected.length} ${shapesSelected.length === 1 ? 'shape' : 'shapes'})`
+                : 'Style'}
             </h3>
 
             {/* Shape Type Selector */}
@@ -447,7 +461,7 @@ function InspectorWidgetContent({
                 value={shapesSelected.every((el) => el.type === shapesSelected[0].type) ? shapesSelected[0].type : ''}
                 onChange={(e) => {
                   const newType = e.target.value;
-                  handleInspectorChange({ type: newType });
+                  handleShapeStyleChange({ type: newType });
                 }}
                 className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition cursor-pointer"
               >
@@ -483,7 +497,7 @@ function InspectorWidgetContent({
                     type="button"
                     aria-label={`Select fill color ${c}`}
                     aria-pressed={commonFill === c}
-                    onClick={() => handleInspectorChange({ properties: { fill: c } })}
+                    onClick={() => handleShapeStyleChange({ properties: { fill: c } })}
                     className={`w-6 h-6 rounded-full border hover:scale-110 active:scale-95 transition cursor-pointer ${
                       commonFill === c ? 'ring-2 ring-sky-400 border-white scale-105' : 'border-slate-700'
                     }`}
@@ -498,9 +512,9 @@ function InspectorWidgetContent({
                     type="color"
                     aria-label="Custom fill color"
                     value={shapesSelected[0].properties?.fill || '#3b82f6'}
-                    onFocus={handleStartInspectorTransform}
+                    onFocus={() => handleStartInspectorTransform({ targetIds: shapeTargetIds })}
                     onBlur={handleEndInspectorTransform}
-                    onChange={(e) => handleInspectorChange({ properties: { fill: e.target.value } })}
+                    onChange={(e) => handleShapeStyleChange({ properties: { fill: e.target.value } })}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
                   <Icon name="pipette" className="w-3 h-3 text-slate-300 pointer-events-none select-none" />
@@ -519,10 +533,10 @@ function InspectorWidgetContent({
                   const allSameOpacity = shapesSelected.every((el) => el.properties?.fillOpacity === firstFillOpacity);
                   return allSameOpacity ? (firstFillOpacity !== undefined ? firstFillOpacity : 1) : 1;
                 })()}
-                onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
+                onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
                 onMouseUp={handleEndInspectorTransform}
                 onTouchEnd={handleEndInspectorTransform}
-                onChange={(e) => handleInspectorChange({ properties: { fillOpacity: parseFloat(e.target.value) } })}
+                onChange={(e) => handleShapeStyleChange({ properties: { fillOpacity: parseFloat(e.target.value) } })}
                 className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
               />
             </div>
@@ -540,7 +554,7 @@ function InspectorWidgetContent({
                   aria-label="Toggle outline"
                   onClick={() => {
                     const nextEnabled = !allStrokeEnabled;
-                    handleInspectorChange({ properties: { strokeEnabled: nextEnabled } });
+                    handleShapeStyleChange({ properties: { strokeEnabled: nextEnabled } });
                   }}
                   className={`w-10 h-6 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
                     allStrokeEnabled
@@ -564,7 +578,7 @@ function InspectorWidgetContent({
                         type="button"
                         aria-label={`Select outline color ${c}`}
                         aria-pressed={commonStroke === c}
-                        onClick={() => handleInspectorChange({ properties: { stroke: c } })}
+                        onClick={() => handleShapeStyleChange({ properties: { stroke: c } })}
                         className={`w-6 h-6 rounded-full border hover:scale-110 active:scale-95 transition cursor-pointer ${
                           commonStroke === c ? 'ring-2 ring-sky-400 border-white scale-105' : 'border-slate-700'
                         }`}
@@ -579,9 +593,9 @@ function InspectorWidgetContent({
                         type="color"
                         aria-label="Custom outline color"
                         value={shapesSelected[0].properties?.stroke || '#2563eb'}
-                        onFocus={handleStartInspectorTransform}
+                        onFocus={() => handleStartInspectorTransform({ targetIds: shapeTargetIds })}
                         onBlur={handleEndInspectorTransform}
-                        onChange={(e) => handleInspectorChange({ properties: { stroke: e.target.value } })}
+                        onChange={(e) => handleShapeStyleChange({ properties: { stroke: e.target.value } })}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />
                       <Icon name="pipette" className="w-3 h-3 text-slate-300 pointer-events-none select-none" />
@@ -611,10 +625,10 @@ function InspectorWidgetContent({
                         const allSameWidth = shapesSelected.every((el) => el.properties?.strokeWidth === firstStrokeWidth);
                         return allSameWidth ? (firstStrokeWidth !== undefined ? firstStrokeWidth : 2) : 2;
                       })()}
-                      onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
+                      onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
-                      onChange={(e) => handleInspectorChange({ properties: { strokeWidth: parseInt(e.target.value, 10) } })}
+                      onChange={(e) => handleShapeStyleChange({ properties: { strokeWidth: parseInt(e.target.value, 10) } })}
                       className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
@@ -642,17 +656,17 @@ function InspectorWidgetContent({
                         const allSameOpacity = shapesSelected.every((el) => el.properties?.strokeOpacity === firstStrokeOpacity);
                         return allSameOpacity ? (firstStrokeOpacity !== undefined ? firstStrokeOpacity : 1) : 1;
                       })()}
-                      onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
+                      onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
-                      onChange={(e) => handleInspectorChange({ properties: { strokeOpacity: parseFloat(e.target.value) } })}
+                      onChange={(e) => handleShapeStyleChange({ properties: { strokeOpacity: parseFloat(e.target.value) } })}
                       className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
                   </div>
                 </div>
               )}
             </div>
-          </div>
+          </fieldset>
         )}
 
         {/* Delete Button */}

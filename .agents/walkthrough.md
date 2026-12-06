@@ -1098,3 +1098,24 @@ Pass 10 AI Copy and UX Usability audits both returned **`0 FINDINGS`**; UX Frict
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 3.92s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 11 UX Friction Remediation (WS67–WS69)
+
+Pass 11 AI Copy and UX Usability audits both returned **`0 FINDINGS`**; UX Friction identified 3 remaining edge cases, all remediated:
+
+1. **Mixed Selection Style Scoping (`WS67`)**
+   - Added optional `opts.targetIds` filtering to `handleStartInspectorTransform` and `handleInspectorChange` in `useSelectionActions.js`.
+   - Scoped the Shape type `<select>`, Fill controls, and Outline controls in `InspectorWidget.jsx` strictly to `shapesSelected` IDs inside a shape-scoped `<fieldset>` with clear `Style (N shape(s))` labeling on mixed selections, preventing non-shape images or drawings from being overwritten.
+
+2. **Offline Canvas Interactions, Lock Copy & Eraser Redraw (`WS68`)**
+   - Allowed read-only clicking, Shift-selection, Tabletop single-tap selection, and marquee selection while offline in `Canvas.jsx` while showing `"Offline — waiting to reconnect."` when attempting Pen, Eraser, or transform handle drags offline.
+   - Aligned group-move lock denial copy with remote collaborator vs board lock checks (`Canvas.jsx`), and triggered `triggerRedraw()` in `handlePointerLeave` when clearing an active eraser hover ring.
+
+### Verification Suite (Pass 11)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 129/129 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.24s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

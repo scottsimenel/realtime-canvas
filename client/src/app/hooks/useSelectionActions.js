@@ -81,7 +81,9 @@ export function useSelectionActions(currentUser) {
 
     const currentEls = elementsRef.current || [];
     const targetTabId = activeTabIdRef.current;
+    const allowedIds = Array.isArray(opts?.targetIds) ? new Set(opts.targetIds) : null;
     const unlockedIds = selectedElementIdsRef.current.filter((id) => {
+      if (allowedIds && !allowedIds.has(id)) return false;
       const el = currentEls.find((item) => item.id === id);
       if (!el || el.properties?.locked) return false;
       const lockHolderId = locksRef.current[id];
@@ -208,7 +210,7 @@ export function useSelectionActions(currentUser) {
   }, [handleEndInspectorTransform]);
 
   const handleInspectorChange = useCallback(
-    (updatesMap) => {
+    (updatesMap, opts = null) => {
       const socket = getSocket();
       if (!socket || !socket.connected) {
         notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
@@ -216,23 +218,26 @@ export function useSelectionActions(currentUser) {
       }
 
       const currentEls = elementsRef.current || [];
-      const activeIds = selectedElementIds.filter((id) => {
+      const candidateIds = Array.isArray(opts?.targetIds)
+        ? selectedElementIds.filter((id) => opts.targetIds.includes(id))
+        : selectedElementIds;
+      const activeIds = candidateIds.filter((id) => {
         const el = currentEls.find((item) => item.id === id);
         if (!el || el.properties?.locked) return false;
         return locks[id] === currentUser?.id || !locks[id];
       });
 
       if (activeIds.length === 0) {
-        const hasBoardLocked = selectedElementIds.some(
+        const hasBoardLocked = candidateIds.some(
           (id) => currentEls.find((item) => item.id === id)?.properties?.locked
         );
         notify({
           type: hasBoardLocked ? 'warning' : 'info',
           message: hasBoardLocked
-            ? (selectedElementIds.length === 1
+            ? (candidateIds.length === 1
                 ? 'This item is locked — unlock it in Layers first.'
                 : 'Selected items are locked — unlock them in Layers first.')
-            : (selectedElementIds.length === 1
+            : (candidateIds.length === 1
                 ? 'Someone else is editing this item.'
                 : 'Someone else is editing those items.'),
         });

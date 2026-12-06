@@ -393,4 +393,15 @@
 
 ## 📦 WS66 — Pass 10 Verification, Git Push & Pass 11 Re-Audit
 - `[x]` 66.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 129/129 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 66.2 Sync artifacts, commit & push Pass 10, and run Pass 11 3-way re-audits.
+- `[x]` 66.2 Sync artifacts, commit & push Pass 10 (`a98d558`), and run Pass 11 3-way re-audits (AI Copy and UX Usability both returned `0 FINDINGS`).
+
+## 📦 WS67 — Pass 11 Mixed Selection Style Scoping
+- `[x]` 67.1 Add optional `targetIds` scoping to `handleStartInspectorTransform` and `handleInspectorChange` (`useSelectionActions.js`).
+- `[x]` 67.2 Restrict Inspector Shape & Style controls to selected shape IDs with shape-level lock disabling and mixed-selection heading (`InspectorWidget.jsx`).
+
+## 📦 WS68 — Pass 11 Offline Canvas Selection, Lock Copy & Eraser Redraw
+- `[x]` 68.1 Support read-only single/marquee/Tabletop selection offline with clear offline warning on drawing/erasing/handle drags, sync group-move remote-lock copy, and redraw when hovering pointer exits with eraser (`Canvas.jsx`).
+
+## 📦 WS69 — Pass 11 Verification, Git Push & Pass 12 Re-Audit
+- `[x]` 69.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 129/129 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 69.2 Sync artifacts, commit & push Pass 11, and run Pass 12 3-way re-audits.
