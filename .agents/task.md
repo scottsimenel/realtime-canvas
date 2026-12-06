@@ -517,4 +517,9 @@
 
 ## 📦 WS120 — Pass 21 Verification, Git Push & Pass 22 Re-Audit
 - `[x]` 120.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 151/151 tests), Server tests (2/2 suites, 16/16 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 120.2 Sync artifacts, commit & push Pass 21, and run Pass 22 3-way re-audits.
+- `[x]` 120.2 Sync artifacts, commit & push Pass 21, and run Pass 22 3-way re-audits (AI Copy = `0 FINDINGS`, UX Friction = `0 FINDINGS`, UX Usability = 1 finding).
+
+## 🔧 WS121–122 — Pass 22 Remediation, Verification & Pass 23 Re-Audit
+- `[x]` 121.1 Cap & truncate multi-dice formula badges in [ActiveRollsIndicator.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/dice/ActiveRollsIndicator.jsx) (`min-w-0`, `max-w-[65%]`, `truncate`, `shrink-0` on Dismiss) so long formulas never push the Dismiss button off-card on mobile/narrow viewports.
+- `[x]` 122.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 151/151 tests), Server tests (2/2 suites, 16/16 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 122.2 Sync artifacts, commit & push Pass 22, and run Pass 23 3-way re-audits.

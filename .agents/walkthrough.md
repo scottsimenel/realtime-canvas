@@ -1332,3 +1332,19 @@ Pass 21 three-way re-audits on commit `c6d24ec` returned **16 verified findings*
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 6.64s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 22 Remediation (`WS121–WS122`)
+
+Pass 22 three-way re-audits on commit `f45c201` returned `0 FINDINGS` for **AI Copy**, `0 FINDINGS` for **UX Friction**, and 1 verified finding for **UX Usability**:
+
+1. **Multi-dice formula badge overflow in `ActiveRollsIndicator` ([ActiveRollsIndicator.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/dice/ActiveRollsIndicator.jsx))**:
+   - Bounded the toast header's formula+dismiss group (`min-w-0 max-w-[65%]`), applied `truncate min-w-0` + `title={formulaText}` on the formula badge, and added `shrink-0` to the Dismiss button so long multi-dice formulas never push the Dismiss button outside narrow/mobile roll cards.
+
+### Verification Suite (Pass 22)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 151/151 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.12s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

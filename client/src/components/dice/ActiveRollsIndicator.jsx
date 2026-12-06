@@ -72,16 +72,19 @@ export default function ActiveRollsIndicator() {
                 }}
               >
                 {/* Card Header: User, formula, and dismiss */}
-                <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span
                       className="w-3 h-3 rounded-full border border-white/10 shrink-0"
                       style={{ backgroundColor: roll.userColor }}
                     />
                     <span className="text-sm font-black text-slate-100 truncate">{roll.userName}</span>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-xs bg-indigo-500/10 text-indigo-300 font-extrabold px-2.5 py-1 rounded-lg border border-indigo-500/25">
+                  <div className="flex items-center gap-1.5 min-w-0 max-w-[65%]">
+                    <span
+                      title={formulaText}
+                      className="text-xs bg-indigo-500/10 text-indigo-300 font-extrabold px-2.5 py-1 rounded-lg border border-indigo-500/25 truncate min-w-0"
+                    >
                       {formulaText}
                     </span>
                     <button
@@ -91,7 +94,7 @@ export default function ActiveRollsIndicator() {
                       }
                       aria-label="Dismiss roll notification"
                       title="Dismiss"
-                      className="w-6 h-6 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition cursor-pointer"
+                      className="w-6 h-6 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition cursor-pointer"
                     >
                       <Icon name="x" className="w-3.5 h-3.5" />
                     </button>
