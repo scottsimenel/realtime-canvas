@@ -9,6 +9,7 @@ export default function Header({
   showHeader,
   roomIdInput,
   connected,
+  reconnectFailed = false,
   users,
   currentUser,
   tabs,
@@ -257,7 +258,7 @@ export default function Header({
         {/* Connection status badge */}
         <div
           className="hidden sm:flex items-center gap-2 px-2.5 xl:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs"
-          title={connected ? 'Connected' : 'Reconnecting…'}
+          title={connected ? 'Connected' : (reconnectFailed ? 'Disconnected' : 'Reconnecting…')}
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
@@ -265,7 +266,7 @@ export default function Header({
             }`}
           />
           <span className="hidden xl:inline font-semibold text-slate-200">
-            {connected ? 'Connected' : 'Reconnecting…'}
+            {connected ? 'Connected' : (reconnectFailed ? 'Disconnected' : 'Reconnecting…')}
           </span>
         </div>
 

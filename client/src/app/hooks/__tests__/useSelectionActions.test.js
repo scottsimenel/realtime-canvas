@@ -82,6 +82,14 @@ const mockInspectorLockRef = { current: false };
 const mockOriginalInspectorElementsRef = { current: [] };
 const mockCanvasActiveLockIdsRef = { current: { tabId: null, ids: new Set() } };
 
+const mockTabsRef = {
+  get current() {
+    return mockTabs;
+  },
+  set current(val) {
+    mockTabs = val;
+  },
+};
 const mockSetTabs = vi.fn((updater) => {
   mockTabs = typeof updater === 'function' ? updater(mockTabs) : updater;
 });
@@ -102,6 +110,7 @@ const mockConfirm = vi.fn();
 vi.mock('../../../state/canvasStore.js', () => ({
   useCanvasStore: () => ({
     setTabs: mockSetTabs,
+    tabsRef: mockTabsRef,
     activeTabId: mockActiveTabId,
     elements: mockTabs.find((t) => t.id === mockActiveTabId)?.elements || [],
     locks: mockLocks,
@@ -462,5 +471,71 @@ describe('useSelectionActions', () => {
     expect(updatedEl.properties.tooltip.title).toBe('Boss Token');
     expect(updatedEl.properties.tooltip.trackers[0].value).toBe(9);
     expect(updatedEl.properties.locked).toBe(true);
+  });
+
+  test('cross-section rename-to-inspector focus reads updated tabsRef instead of stale elementsRef', async () => {
+    mockTabs = [
+      {
+        id: 'tab-1',
+        name: 'Main',
+        elements: [
+          {
+            id: 'el-1',
+            type: 'rectangle',
+            width: 100,
+            height: 100,
+            properties: {
+              tooltip: { enabled: true, title: 'Old Name', trackers: [], stats: [] },
+            },
+          },
+        ],
+        locks: {},
+      },
+    ];
+    mockTabsRef.current = mockTabs;
+    mockActiveTabId = 'tab-1';
+    mockSelectedElementIds = ['el-1'];
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      if (event === EVENTS.ELEMENT_LOCK) {
+        ack?.({ success: true, lockedIds: ['el-1'] });
+      } else {
+        ack?.({ success: true });
+      }
+    });
+
+    beginHookRender();
+    const actions = useSelectionActions({ id: 'user-1' });
+    flushHookEffects();
+
+    // Simulate RightSidebar inline layer rename onBlur running right before Inspector Title onFocus
+    mockSetTabs((prev) =>
+      prev.map((tab) =>
+        tab.id === 'tab-1'
+          ? {
+              ...tab,
+              elements: tab.elements.map((item) =>
+                item.id === 'el-1'
+                  ? {
+                      ...item,
+                      properties: {
+                        ...item.properties,
+                        tooltip: { ...item.properties.tooltip, title: 'Goblin' },
+                      },
+                    }
+                  : item
+              ),
+            }
+          : tab
+      )
+    );
+
+    mockPushHistoryAction.mockClear();
+    actions.handleStartInspectorTransform();
+    expect(mockOriginalInspectorElementsRef.current[0].properties.tooltip.title).toBe('Goblin');
+
+    // No-op blur immediately after focus must NOT push a duplicate Undo entry for the rename
+    actions.handleEndInspectorTransform({ source: 'focus' });
+    await Promise.resolve();
+    expect(mockPushHistoryAction).not.toHaveBeenCalled();
   });
 });

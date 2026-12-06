@@ -28,13 +28,23 @@ const createDefaultTab = () => ({
  * Manages the tabs registry, active tab selection, elements, locks, and room settings.
  */
 export function CanvasProvider({ children }) {
-  const [tabs, setTabs] = useState([createDefaultTab]);
+  const [tabs, setTabsState] = useState([createDefaultTab]);
   const [activeTabId, setActiveTabId] = useState('tab-default');
 
+  const tabsRef = useRef(tabs);
   const activeTabIdRef = useRef('tab-default');
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
   useEffect(() => {
     activeTabIdRef.current = activeTabId;
   }, [activeTabId]);
+
+  const setTabs = useCallback((updater) => {
+    const nextTabs = typeof updater === 'function' ? updater(tabsRef.current) : updater;
+    tabsRef.current = nextTabs;
+    setTabsState(nextTabs);
+  }, []);
 
   const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) || tabs[0], [tabs, activeTabId]);
   const elements = useMemo(() => activeTab ? activeTab.elements : [], [activeTab]);
@@ -53,7 +63,7 @@ export function CanvasProvider({ children }) {
           : t
       )
     );
-  }, []);
+  }, [setTabs]);
 
   const setLocks = useCallback((updater) => {
     setTabs((prev) =>
@@ -66,16 +76,17 @@ export function CanvasProvider({ children }) {
           : t
       )
     );
-  }, []);
+  }, [setTabs]);
 
   const resetCanvasState = useCallback(() => {
     activeTabIdRef.current = 'tab-default';
     setActiveTabId('tab-default');
     setTabs([createDefaultTab()]);
-  }, []);
+  }, [setTabs]);
 
   const value = useMemo(() => ({
     tabs,
+    tabsRef,
     setTabs,
     activeTabId,
     setActiveTabId,
@@ -86,7 +97,7 @@ export function CanvasProvider({ children }) {
     setElements,
     setLocks,
     resetCanvasState
-  }), [tabs, activeTabId, activeTab, elements, locks, roomSettings, setElements, setLocks, resetCanvasState]);
+  }), [tabs, setTabs, activeTabId, activeTab, elements, locks, roomSettings, setElements, setLocks, resetCanvasState]);
 
   // eslint-disable-next-line react-hooks/refs
   return createElement(CanvasContext.Provider, { value }, children);

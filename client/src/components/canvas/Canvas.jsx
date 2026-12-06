@@ -3175,7 +3175,10 @@ export default function Canvas({
 
   const { scale, offsetX, offsetY } = getViewportTransform();
 
-  const activeTooltipElId = hoveredElementId || (selectedElementIds.length === 1 && !isDragging ? selectedElementIds[0] : null);
+  const canShowTooltipForTool = activeTool === 'select' || activeTool === 'pan';
+  const activeTooltipElId = canShowTooltipForTool
+    ? (hoveredElementId || (selectedElementIds.length === 1 && !isDragging ? selectedElementIds[0] : null))
+    : null;
   const activeTooltipElement = activeTooltipElId ? elements.find((el) => el.id === activeTooltipElId) : null;
   const showTooltip = Boolean(activeTooltipElement && activeTooltipElement.properties?.tooltip?.enabled);
 

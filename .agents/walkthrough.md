@@ -1465,3 +1465,19 @@ Pass 29 three-way audits on `b921357` returned **UX Usability = `0 FINDINGS`**, 
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.94s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 30 Remediation: Header Reconnect Copy, Draw-Mode Tooltip Suppression & Synchronous `tabsRef`
+
+Pass 30 three-way audits on `3ef9c17` returned **UX Usability = `0 FINDINGS`**, **AI Copy = 1 finding**, and **UX Friction = 2 findings**:
+1. **Header Disconnected Status Label ([AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx), [Header.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/header/Header.jsx))**: Passed `reconnectFailed` into `Header` so both its badge title and text switch cleanly from `'Reconnecting…'` to `'Disconnected'` when reconnection fails.
+2. **Info Card Tool Gating ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Restricted `activeTooltipElId` (including selected-element fallback) to `'select'` and `'pan'` tools so the floating Info card never obscures the board while drawing, erasing, or measuring.
+3. **Synchronous `tabsRef` for Rename-to-Inspector Focus ([canvasStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/canvasStore.js), [useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js))**: Added synchronous `tabsRef` tracking inside `CanvasProvider.setTabs` and read `getCurrentElements` in `useSelectionActions`, eliminating stale `elementsRef.current` Undo snapshots across immediate Layer-rename blur to Inspector/Info-card focus transitions.
+
+### Verification Suite (Pass 30)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 160/160 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.99s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

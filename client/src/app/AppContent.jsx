@@ -526,6 +526,7 @@ export default function AppContent({
         showHeader={showHeader}
         roomIdInput={roomIdInput}
         connected={connected}
+        reconnectFailed={reconnectFailed}
         users={users}
         currentUser={currentUser}
         tabs={tabs}

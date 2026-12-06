@@ -16,6 +16,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
 export function useSelectionActions(currentUser) {
   const {
     setTabs,
+    tabsRef,
     activeTabId,
     elements,
     locks,
@@ -53,6 +54,16 @@ export function useSelectionActions(currentUser) {
   useEffect(() => {
     elementsRef.current = elements;
   }, [elements]);
+
+  const getCurrentElements = useCallback((targetTabId = activeTabIdRef.current) => {
+    if (tabsRef?.current) {
+      const tab = tabsRef.current.find((t) => t.id === targetTabId) || tabsRef.current[0];
+      if (tab && Array.isArray(tab.elements)) {
+        return tab.elements;
+      }
+    }
+    return elementsRef.current || [];
+  }, [tabsRef]);
 
   useEffect(() => {
     locksRef.current = locks;
@@ -95,8 +106,8 @@ export function useSelectionActions(currentUser) {
       return;
     }
 
-    const currentEls = elementsRef.current || [];
     const targetTabId = activeTabIdRef.current;
+    const currentEls = getCurrentElements(targetTabId);
     const allowedIds = Array.isArray(opts?.targetIds) ? new Set(opts.targetIds) : null;
     const unlockedIds = selectedElementIdsRef.current.filter((id) => {
       if (allowedIds && !allowedIds.has(id)) return false;
@@ -182,7 +193,7 @@ export function useSelectionActions(currentUser) {
         setIsInspectorFocused(false);
       }
     });
-  }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, notify]);
+  }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, notify, getCurrentElements]);
 
   const handleEndInspectorTransform = useCallback((opts = null) => {
     const isFocusEnd = Boolean(
@@ -211,7 +222,7 @@ export function useSelectionActions(currentUser) {
       : selectedElementIdsRef.current.filter((id) => locksRef.current[id] === currentUserRef.current?.id);
     const sessionTabId = inspectorLockTabIdRef.current || activeTabIdRef.current;
     const sessionOriginals = originalInspectorElementsRef.current;
-    const currentElsAtEnd = elementsRef.current || [];
+    const currentElsAtEnd = getCurrentElements(sessionTabId);
     const sessionSnapshotAfter = sessionOriginals
       .map((orig) => currentElsAtEnd.find((item) => item.id === orig.id))
       .filter(Boolean)
@@ -225,7 +236,7 @@ export function useSelectionActions(currentUser) {
     pendingGroupedUpdatesRef.current = [];
 
     const finalizeSession = (updateResults = null) => {
-      const currentEls = elementsRef.current || [];
+      const currentEls = getCurrentElements(sessionTabId);
       const isSameTab = activeTabIdRef.current === sessionTabId;
       const latestSocket = getSocket();
       const hasNewerSessionOnTab =
@@ -302,7 +313,7 @@ export function useSelectionActions(currentUser) {
     } else {
       finalizeSession();
     }
-  }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, canvasActiveLockIdsRef]);
+  }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, canvasActiveLockIdsRef, getCurrentElements]);
 
   useEffect(() => {
     endTransformRef.current = handleEndInspectorTransform;
@@ -316,7 +327,7 @@ export function useSelectionActions(currentUser) {
         return false;
       }
 
-      const currentEls = elementsRef.current || [];
+      const currentEls = getCurrentElements();
       const candidateIds = Array.isArray(opts?.targetIds)
         ? selectedElementIds.filter((id) => opts.targetIds.includes(id))
         : selectedElementIds;
@@ -485,7 +496,7 @@ export function useSelectionActions(currentUser) {
       }
       return true;
     },
-    [selectedElementIds, locks, currentUser, setTabs, activeTabId, inspectorLockRef, pushHistoryAction, notify]
+    [selectedElementIds, locks, currentUser, setTabs, activeTabId, inspectorLockRef, pushHistoryAction, notify, getCurrentElements]
   );
 
   const handleToggleSelectionLock = useCallback((elementId) => {
@@ -501,7 +512,7 @@ export function useSelectionActions(currentUser) {
       return;
     }
 
-    const currentEls = elementsRef.current || [];
+    const currentEls = getCurrentElements();
     const el = currentEls.find((item) => item.id === elementId);
     if (!el) return;
 
@@ -570,7 +581,7 @@ export function useSelectionActions(currentUser) {
         }
       }
     );
-  }, [locks, currentUser, setSelectedElementIds, setTabs, activeTabId, notify]);
+  }, [locks, currentUser, setSelectedElementIds, setTabs, activeTabId, notify, getCurrentElements]);
 
   const handleDeleteSelected = useCallback(() => {
     const socket = getSocket();
