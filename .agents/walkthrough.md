@@ -1292,3 +1292,21 @@ Pass 19 three-way re-audits on commit `21be16d` returned `0 FINDINGS` for **AI C
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.92s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 20 Remediation (`WS105–WS107`)
+
+Pass 20 three-way re-audits on commit `c2ddccc` returned `0 FINDINGS` for **AI Copy**, 1 verified finding for **UX Usability**, and 1 verified finding for **UX Friction**, both fixed below:
+
+1. **Nested folder rename input flex shrink ([LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx))**:
+   - Added `w-full min-w-0` (and removed the fixed `max-w-[120px]`) on the inline folder rename `<input>` so deep nested folders (depths 2–5) and narrow mobile sidebars never overflow the input over adjacent action buttons.
+2. **Sequenced room settings updates & disconnect recovery ([AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx))**:
+   - Added monotonic per-tab request sequencing (`roomSettingsSeqRef`, `roomSettingsAckSeqRef`, `roomSettingsInFlightRef`, `roomSettingsConfirmedRef`) plus `EVENTS.DISCONNECT` and 10s-timeout recovery in `handleUpdateRoomSettings` so stale `ROOM_SETTINGS_UPDATE` acks/rollbacks from throttled slider or color drags never snap slider thumbs or grid lines backward.
+
+### Verification Suite (Pass 20)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 144/144 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.89s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

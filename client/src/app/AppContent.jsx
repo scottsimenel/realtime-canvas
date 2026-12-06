@@ -215,6 +215,11 @@ export default function AppContent({
     handleRenameTab
   } = useTabs(setUsers);
 
+  const roomSettingsSeqRef = useRef({});
+  const roomSettingsAckSeqRef = useRef({});
+  const roomSettingsInFlightRef = useRef({});
+  const roomSettingsConfirmedRef = useRef({});
+
   const handleUpdateRoomSettings = useCallback((updates) => {
     const socket = socketRef.current;
     if (!socket || !socket.connected) {
@@ -222,34 +227,72 @@ export default function AppContent({
       return false;
     }
 
+    const targetTabId = activeTabId;
     const previousSettings = roomSettings;
+    if ((roomSettingsInFlightRef.current[targetTabId] || 0) === 0) {
+      roomSettingsConfirmedRef.current[targetTabId] = previousSettings;
+    }
+    const reqSeq = (roomSettingsSeqRef.current[targetTabId] || 0) + 1;
+    roomSettingsSeqRef.current[targetTabId] = reqSeq;
+    roomSettingsInFlightRef.current[targetTabId] = (roomSettingsInFlightRef.current[targetTabId] || 0) + 1;
+
     setTabs((prev) =>
       prev.map((t) =>
-        t.id === activeTabId
+        t.id === targetTabId
           ? { ...t, roomSettings: { ...t.roomSettings, ...updates } }
           : t
       )
     );
-    socket.emit(EVENTS.ROOM_SETTINGS_UPDATE, { updates, tabId: activeTabId }, (res) => {
-      if (res && res.success && res.roomSettings) {
-        setTabs((prev) =>
-          prev.map((t) =>
-            t.id === activeTabId
-              ? { ...t, roomSettings: res.roomSettings }
-              : t
-          )
-        );
-      } else {
-        setTabs((prev) =>
-          prev.map((t) =>
-            t.id === activeTabId
-              ? { ...t, roomSettings: previousSettings }
-              : t
-          )
-        );
-        notify({ type: 'error', message: "Couldn't update board settings." });
+
+    let settled = false;
+    let timerId = null;
+
+    const finish = (res, disconnected = false) => {
+      if (settled) return;
+      settled = true;
+      if (timerId) {
+        clearTimeout(timerId);
       }
-    });
+      socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+
+      const remaining = (roomSettingsInFlightRef.current[targetTabId] || 1) - 1;
+      roomSettingsInFlightRef.current[targetTabId] = remaining > 0 ? remaining : 0;
+
+      if (res && res.success && res.roomSettings) {
+        if (reqSeq >= (roomSettingsAckSeqRef.current[targetTabId] || 0)) {
+          roomSettingsAckSeqRef.current[targetTabId] = reqSeq;
+          roomSettingsConfirmedRef.current[targetTabId] = res.roomSettings;
+        }
+        if (roomSettingsSeqRef.current[targetTabId] === reqSeq) {
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId
+                ? { ...t, roomSettings: res.roomSettings }
+                : t
+            )
+          );
+        }
+      } else if (roomSettingsSeqRef.current[targetTabId] === reqSeq) {
+        const fallbackSettings = roomSettingsConfirmedRef.current[targetTabId] || previousSettings;
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === targetTabId
+              ? { ...t, roomSettings: fallbackSettings }
+              : t
+          )
+        );
+        notify(
+          disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't update board settings." }
+        );
+      }
+    };
+
+    const onDisconnect = () => finish(null, true);
+    timerId = setTimeout(() => finish(null, false), 10000);
+    socket.once?.(EVENTS.DISCONNECT, onDisconnect);
+    socket.emit(EVENTS.ROOM_SETTINGS_UPDATE, { updates, tabId: targetTabId }, (res) => finish(res, false));
     return true;
   }, [activeTabId, roomSettings, setTabs, socketRef, notify]);
 

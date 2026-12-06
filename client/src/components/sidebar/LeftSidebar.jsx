@@ -848,7 +848,7 @@ export default function LeftSidebar({
                 }}
                 onBlur={() => saveFolderRename(folder.id)}
                 autoFocus
-                className="text-xs bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 max-w-[120px]"
+                className="w-full min-w-0 text-xs bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500"
                 onClick={(e) => e.stopPropagation()}
               />
             </div>

@@ -491,4 +491,12 @@
 
 ## 📦 WS104 — Pass 19 Verification, Git Push & Pass 20 Re-Audit
 - `[x]` 104.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 144/144 tests), Server tests (2/2 suites, 16/16 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 104.2 Sync artifacts, commit & push Pass 19, and run Pass 20 3-way re-audits.
+- `[x]` 104.2 Sync artifacts, commit & push Pass 19, and run Pass 20 3-way re-audits (AI Copy = `0 FINDINGS`, UX Usability = 1 finding, UX Friction = 1 finding).
+
+## 🔧 WS105–106 — Pass 20 Remediation (UX Usability Finding 1 & UX Friction Finding 1)
+- `[x]` 105.1 Add `w-full min-w-0` to the nested folder inline rename `<input>` in [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx) so it shrinks below `120px` cleanly without overlapping sibling action buttons.
+- `[x]` 106.1 Sequence per-tab `ROOM_SETTINGS_UPDATE` requests (`roomSettingsSeqRef`, `roomSettingsAckSeqRef`, `roomSettingsInFlightRef`, `roomSettingsConfirmedRef`) with disconnect & 10s-timeout recovery in [AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx) to prevent stale acks/rollbacks from snapping sliders backward.
+
+## 📦 WS107 — Pass 20 Verification, Git Push & Pass 21 Re-Audit
+- `[x]` 107.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 144/144 tests), Server tests (2/2 suites, 16/16 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 107.2 Sync artifacts, commit & push Pass 20, and run Pass 21 3-way re-audits.
