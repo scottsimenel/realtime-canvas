@@ -174,7 +174,11 @@ export function UploadProvider({ children }) {
           return;
         }
 
-        data.files.forEach((uploadedFile) => {
+        let addedCount = 0;
+        let disconnectedCount = 0;
+        const failedNames = [];
+
+        const createPromises = data.files.map((uploadedFile) => {
           const assetId = newAssetId();
           const originalName = uploadedFile.originalname || uploadedFile.filename;
           const assetName = originalName.substring(0, originalName.lastIndexOf('.')) || originalName;
@@ -185,19 +189,41 @@ export function UploadProvider({ children }) {
             folderId: targetFolderId || null,
           };
 
-          socket.emit(EVENTS.ASSET_CREATE, { asset: newAsset }, (res) => {
-            if (res && res.success) {
-              setAssets((prev) => [...prev.filter((a) => a.id !== res.asset.id), res.asset]);
-            } else {
-              notify({ type: 'error', message: `Couldn't add "${assetName}" to the library.` });
-            }
+          return new Promise((resolve) => {
+            emitUploadRequest(socket, EVENTS.ASSET_CREATE, { asset: newAsset }, (res) => {
+              if (res && res.success && res.asset) {
+                addedCount += 1;
+                setAssets((prev) => [...prev.filter((a) => a.id !== res.asset.id), res.asset]);
+              } else if (res?.disconnected) {
+                disconnectedCount += 1;
+              } else {
+                failedNames.push(assetName);
+              }
+              resolve();
+            });
           });
         });
-        notify({
-          type: 'success',
-          message: data.files.length === 1 ? 'Uploaded 1 image.' : `Uploaded ${data.files.length} images.`,
-          duration: 2800,
-        });
+
+        await Promise.all(createPromises);
+
+        if (disconnectedCount > 0) {
+          const msg = addedCount > 0
+            ? `Uploaded ${addedCount} of ${data.files.length} images before connection was lost.`
+            : 'Connection lost before images could be added to the library.';
+          setUploadError(msg);
+          notify({ type: 'warning', message: msg });
+        } else {
+          failedNames.forEach((assetName) => {
+            notify({ type: 'error', message: `Couldn't add "${assetName}" to the library.` });
+          });
+          if (addedCount > 0) {
+            notify({
+              type: 'success',
+              message: addedCount === 1 ? 'Uploaded 1 image.' : `Uploaded ${addedCount} images.`,
+              duration: 2800,
+            });
+          }
+        }
       } else {
         const msg = data.error || "Couldn't upload your images. Please try again.";
         setUploadError(msg);

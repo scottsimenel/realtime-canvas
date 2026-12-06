@@ -644,7 +644,7 @@ export default function LeftSidebar({
 
         {/* Quick folder selector (Desktop hover) */}
         {!img.isPreset && folders && folders.length > 0 && editingAssetId !== img.id && (
-          <div className="hidden [@media(hover:hover)]:block absolute bottom-7 right-1.5 z-20 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition">
+          <div className="hidden [@media(hover:hover)]:flex justify-end absolute bottom-7 left-1.5 right-1.5 z-20 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition">
             <select
               aria-label={`Move ${img.name} to folder`}
               value={img.folderId || ''}
@@ -656,7 +656,7 @@ export default function LeftSidebar({
                 }
               }}
               onClick={(e) => e.stopPropagation()}
-              className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-1 min-h-[24px] max-w-[96px] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-1 min-h-[24px] max-w-[min(96px,calc(100%-0.75rem))] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
               title="Move to folder"
             >
               <option value="">Main library</option>
@@ -917,7 +917,8 @@ export default function LeftSidebar({
               onClick={async (e) => {
                 e.stopPropagation();
                 const hasChildren = folder.children && folder.children.length > 0;
-                const confirmMessage = (folderAssets.length > 0 || hasChildren)
+                const hasActualAssets = assets.some((a) => a.folderId === folder.id);
+                const confirmMessage = (hasActualAssets || hasChildren)
                   ? `Delete folder "${folder.name}"? Its contents will be moved out of the folder and kept in your library.`
                   : `Delete empty folder "${folder.name}"?`;
                 const confirmed = await confirm({
@@ -1016,7 +1017,7 @@ export default function LeftSidebar({
                 </p>
               )
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className={`grid gap-2.5 ${(folder.depth || 1) >= 3 ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 {folderAssets.map((img) => renderAssetCard(img))}
               </div>
             )}

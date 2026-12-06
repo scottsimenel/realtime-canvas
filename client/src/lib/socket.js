@@ -23,12 +23,18 @@ export const getSocket = () => {
 };
 
 /**
- * Forces an immediate reconnection attempt if the socket is disconnected.
+ * Forces an immediate reconnection attempt if the socket is disconnected,
+ * clearing any active backoff timer first so connect() opens right away.
  */
 export const reconnectSocket = () => {
   const s = getSocket();
-  if (s && !s.connected && typeof s.connect === 'function') {
-    s.connect();
+  if (s && !s.connected) {
+    if (typeof s.disconnect === 'function') {
+      s.disconnect();
+    }
+    if (typeof s.connect === 'function') {
+      s.connect();
+    }
   }
   return s;
 };

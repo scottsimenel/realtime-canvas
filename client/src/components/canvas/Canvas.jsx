@@ -3,6 +3,8 @@ import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
 import { isEditableTarget, getContrastingTextColor } from '../../lib/dom.js';
 import { getFullUrl } from '../../lib/url.js';
+import { emitSocketRequest } from '../../lib/socketRequest.js';
+import { useCanvasStore } from '../../state/canvasStore.js';
 import { useUiStore } from '../../state/uiStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
 import {
@@ -122,6 +124,7 @@ export default function Canvas({
     ? (rightPanelCollapsed ? 'right-3 sm:right-10 xl:right-4' : 'right-3 sm:right-[21rem] xl:right-4')
     : 'right-3 xl:right-4';
   const { notify, confirmDialog } = useNotificationStore();
+  const { setTabs } = useCanvasStore();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -151,10 +154,15 @@ export default function Canvas({
   const panOffsetRef = useRef(panOffset);
   const tabViewportsRef = useRef(new Map());
   const prevTabIdRef = useRef(tabId);
+  const tabIdRef = useRef(tabId);
   const prevRoomIdRef = useRef(roomId);
   const finishActiveInteractionsRef = useRef(null);
   const handleDisconnectPendingRef = useRef(null);
   const abortActiveInteractionsOnLoadRef = useRef(null);
+
+  useEffect(() => {
+    tabIdRef.current = tabId;
+  }, [tabId]);
 
   useEffect(() => {
     userZoomRef.current = userZoom;
@@ -2510,25 +2518,42 @@ export default function Canvas({
             return;
           }
 
+          const targetTabId = tabId;
           if (Array.isArray(elementsRef.current)) {
             elementsRef.current = [...elementsRef.current, element];
           }
-          setElements((prev) => [...prev, element]);
-          socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId }, (res) => {
-            if (res && res.success === false) {
-              if (Array.isArray(elementsRef.current)) {
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId
+                ? { ...t, elements: [...(t.elements || []), element] }
+                : t
+            )
+          );
+          emitSocketRequest(socket, EVENTS.ELEMENT_CREATE, { element, tabId: targetTabId }, (res) => {
+            if (!res || res.success === false) {
+              if (tabIdRef.current === targetTabId && Array.isArray(elementsRef.current)) {
                 elementsRef.current = elementsRef.current.filter((el) => el.id !== element.id);
               }
-              setElements((prev) => prev.filter((el) => el.id !== element.id));
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.id === targetTabId
+                    ? { ...t, elements: (t.elements || []).filter((el) => el.id !== element.id) }
+                    : t
+                )
+              );
               triggerRedraw();
-              notify({ type: 'error', message: res.error || "Couldn't save that drawing." });
+              notify(
+                res?.disconnected
+                  ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+                  : { type: 'error', message: res?.error || "Couldn't save that drawing." }
+              );
               return;
             }
             if (pushHistoryAction) {
               pushHistoryAction({
                 type: 'create',
                 elements: [element],
-                tabId,
+                tabId: targetTabId,
               });
             }
           });

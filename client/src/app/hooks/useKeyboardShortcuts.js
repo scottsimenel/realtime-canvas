@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { EVENTS } from '../../../../shared/protocol.js';
 import { getSocket } from '../../lib/socket.js';
+import { emitSocketRequest } from '../../lib/socketRequest.js';
 import { isEditableTarget } from '../../lib/dom.js';
 import { calculateNudgedPosition } from '../../components/canvas/CanvasSelection.js';
 import { useHistoryStore } from '../../state/historyStore.js';
@@ -153,7 +154,8 @@ export function useKeyboardShortcuts() {
           })
           .filter(Boolean);
 
-        socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
+        const targetTabId = activeTabId;
+        emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
             const deletedSet = new Set(actualDeletedIds);
@@ -161,13 +163,13 @@ export function useKeyboardShortcuts() {
             if (actualDeletedIds.length > 0) {
               setTabs((prev) =>
                 prev.map((t) =>
-                  t.id === activeTabId
+                  t.id === targetTabId
                     ? { ...t, elements: t.elements.filter((el) => !deletedSet.has(el.id)) }
                     : t
                 )
               );
               setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
-              pushHistoryAction({ type: 'delete', elements: actualElementsToDelete, tabId: activeTabId });
+              pushHistoryAction({ type: 'delete', elements: actualElementsToDelete, tabId: targetTabId });
             }
             if (actualDeletedIds.length < unlockedIds.length) {
               const skippedCount = unlockedIds.length - actualDeletedIds.length;
@@ -179,12 +181,16 @@ export function useKeyboardShortcuts() {
               });
             }
           } else {
-            notify({
-              type: 'error',
-              message: unlockedIds.length === 1
-                ? "Couldn't delete the selected item."
-                : "Couldn't delete the selected items.",
-            });
+            notify(
+              res?.disconnected
+                ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+                : {
+                    type: 'error',
+                    message: unlockedIds.length === 1
+                      ? "Couldn't delete the selected item."
+                      : "Couldn't delete the selected items.",
+                  }
+            );
           }
         });
         return;
@@ -240,9 +246,10 @@ export function useKeyboardShortcuts() {
           return match ? { ...el, ...match.updates } : el;
         });
 
+        const targetTabId = activeTabId;
         setTabs((prev) =>
           prev.map((t) =>
-            t.id === activeTabId
+            t.id === targetTabId
               ? {
                   ...t,
                   elements: t.elements.map((el) => {
@@ -254,7 +261,7 @@ export function useKeyboardShortcuts() {
           )
         );
 
-        socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: activeTabId }, (res) => {
+        emitSocketRequest(socket, EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const updatedIds = Array.isArray(res.elements)
               ? new Set(res.elements.map((el) => el.id))
@@ -265,7 +272,7 @@ export function useKeyboardShortcuts() {
               );
               setTabs((prev) =>
                 prev.map((t) =>
-                  t.id === activeTabId
+                  t.id === targetTabId
                     ? {
                         ...t,
                         elements: t.elements.map((el) => rejectedById.get(el.id) || el),
@@ -280,7 +287,7 @@ export function useKeyboardShortcuts() {
                   type: 'transform',
                   elementsBefore: movedBefore,
                   elementsAfter: movedAfter,
-                  tabId: activeTabId,
+                  tabId: targetTabId,
                 });
               }
               notify({
@@ -294,14 +301,14 @@ export function useKeyboardShortcuts() {
                 type: 'transform',
                 elementsBefore,
                 elementsAfter,
-                tabId: activeTabId,
+                tabId: targetTabId,
               });
             }
           } else {
             const beforeById = new Map(elementsBefore.map((el) => [el.id, el]));
             setTabs((prev) =>
               prev.map((t) =>
-                t.id === activeTabId
+                t.id === targetTabId
                   ? {
                       ...t,
                       elements: t.elements.map((el) => beforeById.get(el.id) || el),
@@ -309,12 +316,16 @@ export function useKeyboardShortcuts() {
                   : t
               )
             );
-            notify({
-              type: 'error',
-              message: res?.error || (movableIds.length === 1
-                ? "Couldn't move the selected item."
-                : "Couldn't move the selected items."),
-            });
+            notify(
+              res?.disconnected
+                ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+                : {
+                    type: 'error',
+                    message: res?.error || (movableIds.length === 1
+                      ? "Couldn't move the selected item."
+                      : "Couldn't move the selected items."),
+                  }
+            );
           }
         });
         return;

@@ -259,7 +259,9 @@ export default function RightSidebar({
       } else if (activeFilter === 'images') {
         if (el.type !== 'image') return false;
       } else if (activeFilter === 'shapes') {
-        if (el.type === 'image') return false;
+        if (el.type === 'image' || el.type === 'path') return false;
+      } else if (activeFilter === 'drawings') {
+        if (el.type !== 'path') return false;
       }
 
       if (searchQuery.trim()) {
@@ -326,6 +328,7 @@ export default function RightSidebar({
             { id: 'selected', label: 'Selected' },
             { id: 'images', label: 'Images' },
             { id: 'shapes', label: 'Shapes' },
+            { id: 'drawings', label: 'Drawings' },
           ].map((f) => {
             const isActive = activeFilter === f.id;
             return (
@@ -462,7 +465,7 @@ export default function RightSidebar({
                             }
                           }}
                           placeholder={typeLabel}
-                          className="w-full px-1.5 py-0.5 rounded bg-slate-950 border border-sky-500 text-xs text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400"
+                          className="w-full min-w-0 px-1.5 py-0.5 rounded bg-slate-950 border border-sky-500 text-xs text-slate-100 focus-visible:ring-2 focus-visible:ring-sky-400"
                         />
                       </div>
                     ) : (
@@ -515,28 +518,30 @@ export default function RightSidebar({
                     )}
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={!canRename}
-                        onClick={(e) => {
-                          if (!canRename) return;
-                          e.stopPropagation();
-                          setEditingLayerId(el.id);
-                          setEditingLayerTitle(el.properties?.tooltip?.title || '');
-                        }}
-                        aria-label={`Rename ${displayName}`}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                        title={
-                          isLockedByOther
-                            ? `${lockHolder?.name || 'Someone'} is editing`
-                            : el.properties?.locked
-                            ? 'Unlock layer to rename'
-                            : 'Rename layer'
-                        }
-                        draggable="false"
-                      >
-                        <Icon name="pencil" className="w-3.5 h-3.5" />
-                      </button>
+                      {editingLayerId !== el.id && (
+                        <button
+                          type="button"
+                          disabled={!canRename}
+                          onClick={(e) => {
+                            if (!canRename) return;
+                            e.stopPropagation();
+                            setEditingLayerId(el.id);
+                            setEditingLayerTitle(el.properties?.tooltip?.title || '');
+                          }}
+                          aria-label={`Rename ${displayName}`}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={
+                            isLockedByOther
+                              ? `${lockHolder?.name || 'Someone'} is editing`
+                              : el.properties?.locked
+                              ? 'Unlock layer to rename'
+                              : 'Rename layer'
+                          }
+                          draggable="false"
+                        >
+                          <Icon name="pencil" className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {

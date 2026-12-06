@@ -6,7 +6,8 @@ import {
   qRotateVector,
   qLerp,
   qFromAxisAngle,
-  getRotationToAlignNormal
+  getRotationToAlignNormal,
+  getDieTargetFaceIndex
 } from './DiceMath.js';
 import {
   getGeometryData,
@@ -107,9 +108,7 @@ export default function DiceEffects({ activeRolls, onCriticalRoll, diceSizeMulti
         return [cx / face.length, cy / face.length, cz / face.length];
       });
       
-      const targetFaceIdx = diceDef.type === 100
-        ? Math.floor(diceDef.target / 10)
-        : (diceDef.target - 1) % geomData.faces.length;
+      const targetFaceIdx = getDieTargetFaceIndex(diceDef.type, diceDef.target, geomData.faces.length);
       
       const targetLocalNormal = faceNormals[targetFaceIdx] || [0,0,1];
       
@@ -599,9 +598,7 @@ export default function DiceEffects({ activeRolls, onCriticalRoll, diceSizeMulti
               const worldNormal = qRotateVector(rotation, ln);
               const dot = worldNormal[0]*toCamNormal[0] + worldNormal[1]*toCamNormal[1] + worldNormal[2]*toCamNormal[2];
 
-              const isTargetFace = d.type === 100
-                ? (fIdx === Math.floor(d.target / 10))
-                : (fIdx === ((d.target - 1) % geomData.faces.length));
+              const isTargetFace = fIdx === getDieTargetFaceIndex(d.type, d.target, geomData.faces.length);
 
               if (state === 'settled' && isTargetFace) {
                 child.material.opacity = 1.0;

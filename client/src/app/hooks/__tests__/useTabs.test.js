@@ -184,4 +184,34 @@ describe('useTabs', () => {
     pendingAck?.({ success: true });
     expect(mockActiveTabId).toBe('tab-1');
   });
+
+  test('handleSwitchTab is a no-op when clicking already-active tab (even offline)', () => {
+    mockSocket.connected = false;
+    const { handleSwitchTab } = useTabs(mockSetUsers);
+    handleSwitchTab('tab-1');
+
+    expect(mockSocket.emit).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  test('handleCreateTab ignores duplicate clicks while a TAB_CREATE request is in flight', () => {
+    let createAck = null;
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      if (event === EVENTS.TAB_CREATE) {
+        createAck = ack;
+      } else {
+        ack?.({ success: true });
+      }
+    });
+
+    const { handleCreateTab } = useTabs(mockSetUsers);
+    handleCreateTab();
+    handleCreateTab();
+
+    expect(mockSocket.emit).toHaveBeenCalledTimes(1);
+    createAck?.({ success: true, tab: { id: 'tab-new', name: 'Board 3', elements: [], locks: [] } });
+
+    handleCreateTab();
+    expect(mockSocket.emit).toHaveBeenCalledWith(EVENTS.TAB_CREATE, expect.any(Object), expect.any(Function));
+  });
 });

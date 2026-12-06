@@ -1,6 +1,7 @@
 import { EVENTS } from '../../../../shared/protocol.js';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { getSocket } from '../../lib/socket.js';
+import { emitSocketRequest } from '../../lib/socketRequest.js';
 import { newElementId } from '../../lib/ids.js';
 import { getFullUrl } from '../../lib/url.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
@@ -15,7 +16,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
  * @returns {object} The action handlers.
  */
 export function useElementActions() {
-  const { elements, setElements, activeTabId, locks = {} } = useCanvasStore();
+  const { elements, setElements, setTabs, activeTabId, locks = {} } = useCanvasStore();
   const { pushHistoryAction } = useHistoryStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
   const { activeVirtualDimensions, activeTool, setActiveTool } = useUiStore();
@@ -25,6 +26,10 @@ export function useElementActions() {
     setDraggedElementId,
     setDragOverElementId
   } = useUploadStore();
+  const activeTabIdRef = useRef(activeTabId);
+  useEffect(() => {
+    activeTabIdRef.current = activeTabId;
+  }, [activeTabId]);
 
   const handleSpawnShape = useCallback(
     (type, fill, stroke, additionalProps = {}, customX, customY) => {
@@ -60,29 +65,47 @@ export function useElementActions() {
         },
       };
 
-      setElements((prev) => [...prev, element]);
+      const targetTabId = activeTabId;
+      const updateTabElements = (updater) => {
+        if (typeof setTabs === 'function') {
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId ? { ...t, elements: updater(t.elements || []) } : t
+            )
+          );
+        } else if (activeTabIdRef.current === targetTabId) {
+          setElements(updater);
+        }
+      };
+
+      updateTabElements((prev) => [...prev, element]);
       setSelectedElementIds([id]);
       if (activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'measure') {
         setActiveTool('select');
       }
 
-      socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId: activeTabId }, (response) => {
+      emitSocketRequest(socket, EVENTS.ELEMENT_CREATE, { element, tabId: targetTabId }, (response) => {
         if (!response || !response.success) {
-          // Rollback
-          setElements((prev) => prev.filter((el) => el.id !== id));
+          updateTabElements((prev) => prev.filter((el) => el.id !== id));
           setSelectedElementIds((prev) => prev.filter((selId) => selId !== id));
-          console.error('Failed to create shape element:', response?.error);
-          notify({ type: 'error', message: "Couldn't add shape to the board." });
+          if (response?.error) {
+            console.error('Failed to create shape element:', response.error);
+          }
+          notify(
+            response?.disconnected
+              ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+              : { type: 'error', message: "Couldn't add shape to the board." }
+          );
         } else {
           pushHistoryAction({
             type: 'create',
             elements: [element],
-            tabId: activeTabId,
+            tabId: targetTabId,
           });
         }
       });
     },
-    [setElements, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
+    [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
   );
 
   const handleSpawnImage = useCallback(
@@ -92,6 +115,19 @@ export function useElementActions() {
         notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
         return;
       }
+
+      const targetTabId = activeTabId;
+      const updateTabElements = (updater) => {
+        if (typeof setTabs === 'function') {
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId ? { ...t, elements: updater(t.elements || []) } : t
+            )
+          );
+        } else if (activeTabIdRef.current === targetTabId) {
+          setElements(updater);
+        }
+      };
 
       const img = new Image();
       img.src = getFullUrl(url);
@@ -127,24 +163,31 @@ export function useElementActions() {
           },
         };
 
-        setElements((prev) => [...prev, element]);
-        setSelectedElementIds([id]);
-        if (activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'measure') {
-          setActiveTool('select');
+        updateTabElements((prev) => [...prev, element]);
+        if (activeTabIdRef.current === targetTabId) {
+          setSelectedElementIds([id]);
+          if (activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'measure') {
+            setActiveTool('select');
+          }
         }
 
-        socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId: activeTabId }, (response) => {
+        emitSocketRequest(currentSocket, EVENTS.ELEMENT_CREATE, { element, tabId: targetTabId }, (response) => {
           if (!response || !response.success) {
-            // Rollback
-            setElements((prev) => prev.filter((el) => el.id !== id));
+            updateTabElements((prev) => prev.filter((el) => el.id !== id));
             setSelectedElementIds((prev) => prev.filter((selId) => selId !== id));
-            console.error('Failed to create image element:', response?.error);
-            notify({ type: 'error', message: "Couldn't add image to the board." });
+            if (response?.error) {
+              console.error('Failed to create image element:', response.error);
+            }
+            notify(
+              response?.disconnected
+                ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+                : { type: 'error', message: "Couldn't add image to the board." }
+            );
           } else {
             pushHistoryAction({
               type: 'create',
               elements: [element],
-              tabId: activeTabId,
+              tabId: targetTabId,
             });
           }
         });
@@ -173,7 +216,7 @@ export function useElementActions() {
         spawnWithDimensions(Math.round(160 * (150 / 110)), 150);
       };
     },
-    [setElements, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
+    [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
   );
 
   const isElementOrderLocked = useCallback((el, socket) => {
@@ -185,24 +228,39 @@ export function useElementActions() {
 
   const commitLayerOrder = useCallback(
     (prev, next, socket) => {
+      const targetTabId = activeTabId;
       const orderedIdsBefore = prev.map((el) => el.id);
       const orderedIdsAfter = next.map((el) => el.id);
-      setElements(next);
-      socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: orderedIdsAfter, tabId: activeTabId }, (res) => {
-        if (res && res.success === false) {
-          setElements(prev);
-          notify({ type: 'error', message: res.error || "Couldn't update layer order." });
+      const writeTabElements = (value) => {
+        if (typeof setTabs === 'function') {
+          setTabs((tabsPrev) =>
+            tabsPrev.map((t) => (t.id === targetTabId ? { ...t, elements: value } : t))
+          );
+        } else if (activeTabIdRef.current === targetTabId) {
+          setElements(value);
+        }
+      };
+
+      writeTabElements(next);
+      emitSocketRequest(socket, EVENTS.ELEMENTS_REORDER, { orderedIds: orderedIdsAfter, tabId: targetTabId }, (res) => {
+        if (!res || res.success === false) {
+          writeTabElements(prev);
+          notify(
+            res?.disconnected
+              ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+              : { type: 'error', message: res?.error || "Couldn't update layer order." }
+          );
           return;
         }
         pushHistoryAction({
           type: 'reorder',
           orderedIdsBefore,
           orderedIdsAfter,
-          tabId: activeTabId,
+          tabId: targetTabId,
         });
       });
     },
-    [setElements, activeTabId, pushHistoryAction, notify]
+    [setElements, setTabs, activeTabId, pushHistoryAction, notify]
   );
 
   /**
@@ -373,8 +431,10 @@ export function useElementActions() {
     }
   }, [draggedElementId, setDragOverElementId]);
 
-  const handleDragLeave = useCallback(() => {
-    setDragOverElementId(null);
+  const handleDragLeave = useCallback((e) => {
+    if (!e?.currentTarget || !e.currentTarget.contains(e.relatedTarget)) {
+      setDragOverElementId(null);
+    }
   }, [setDragOverElementId]);
 
   const handleDragEnd = useCallback(() => {

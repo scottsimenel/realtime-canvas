@@ -98,3 +98,14 @@ export const normalize = (v) => {
   const len = Math.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
   return len > 0 ? [v[0]/len, v[1]/len, v[2]/len] : [0,0,0];
 };
+
+/**
+ * Returns the 0-based geometry face index corresponding to a die target value.
+ * For d100, rolls 1..100 map to faces 0..9 labeled '00'..'90' so 100 resolves to face 0 ('00').
+ */
+export const getDieTargetFaceIndex = (type, target, faceCount) => {
+  if (type === 100) {
+    return Math.floor(target / 10) % 10;
+  }
+  return (target - 1) % faceCount;
+};

@@ -46,12 +46,27 @@ function flushHookEffects() {
 import { useSelectionActions } from '../useSelectionActions.js';
 import { EVENTS } from '../../../../../shared/protocol.js';
 
+const mockSocketListeners = new Map();
 const mockSocket = {
   connected: true,
   id: 'user-1',
-  once: vi.fn(),
-  off: vi.fn(),
+  on: vi.fn((event, handler) => {
+    if (!mockSocketListeners.has(event)) mockSocketListeners.set(event, new Set());
+    mockSocketListeners.get(event).add(handler);
+  }),
+  once: vi.fn((event, handler) => {
+    if (!mockSocketListeners.has(event)) mockSocketListeners.set(event, new Set());
+    mockSocketListeners.get(event).add(handler);
+  }),
+  off: vi.fn((event, handler) => {
+    mockSocketListeners.get(event)?.delete(handler);
+  }),
   emit: vi.fn(),
+  trigger(event, ...args) {
+    for (const handler of [...(mockSocketListeners.get(event) || [])]) {
+      handler(...args);
+    }
+  },
 };
 
 vi.mock('../../../lib/socket.js', () => ({
@@ -300,5 +315,52 @@ describe('useSelectionActions', () => {
     expect(tab1.elements[0].width).toBe(100);
     expect(tab2.elements).toHaveLength(1);
     expect(tab2.elements[0].id).toBe('el-2');
+  });
+
+  test('DISCONNECT and ROOM_STATE_LOADED reset orphaned isSliderDragRef and hasPendingLockRef', async () => {
+    mockSocketListeners.clear();
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      if (event === EVENTS.ELEMENT_LOCK) {
+        ack?.({ success: true, lockedIds: ['el-1'] });
+      } else if (event === EVENTS.ELEMENT_UPDATE) {
+        ack?.({ success: true });
+      }
+    });
+
+    beginHookRender();
+    const first = useSelectionActions({ id: 'user-1' });
+    flushHookEffects();
+
+    // Start slider drag and receive ROOM_STATE_LOADED mid-drag
+    first.handleStartInspectorTransform({ isSlider: true });
+    expect(mockLocks['el-1']).toBe('user-1');
+
+    mockSocket.trigger(EVENTS.ROOM_STATE_LOADED, {});
+    expect(mockIsInspectorFocused).toBe(false);
+
+    // Subsequent focus edit + blur should NOT be swallowed by stale isSliderDragRef
+    first.handleStartInspectorTransform();
+    first.handleInspectorChange({ width: 140 });
+    first.handleEndInspectorTransform({ source: 'focus' });
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockSocket.emit).toHaveBeenCalledWith(EVENTS.ELEMENT_UNLOCK, {
+      elementIds: ['el-1'],
+      tabId: 'tab-1',
+    });
+
+    // Pending lock before DISCONNECT should reset hasPendingLockRef so later ungrouped changes push Undo
+    mockSocket.emit.mockImplementationOnce(() => {}); // withhold lock ack
+    first.handleStartInspectorTransform();
+    mockSocket.trigger(EVENTS.DISCONNECT);
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      ack?.({ success: true });
+    });
+
+    const historyCallsBefore = mockPushHistoryAction.mock.calls.length;
+    first.handleInspectorChange({ width: 175 });
+    expect(mockPushHistoryAction.mock.calls.length).toBe(historyCallsBefore + 1);
   });
 });

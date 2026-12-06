@@ -204,10 +204,18 @@ describe('State stores behavioral unit tests (Node mode)', () => {
     // Test handlePaste
     value.handlePaste();
     
-    expect(mockSetElements).toHaveBeenCalled();
+    expect(mockSetTabs).toHaveBeenCalled();
     expect(mockSetSelectedElementIds).toHaveBeenCalled();
     expect(mockPushHistoryAction).toHaveBeenCalled();
     expect(mockSocket.emit).toHaveBeenCalled();
+
+    // Test handleCut preserves existing clipboard when delete ack fails
+    mockSocket.emit.mockImplementationOnce((_event, _payload, callback) => {
+      callback?.({ success: false });
+    });
+    mockSetSelectedElementIds.mockClear();
+    value.handleCut();
+    expect(mockSetSelectedElementIds).not.toHaveBeenCalled();
   });
 
   test('UiProvider handleCanvasInteraction closes sidebars on mobile (<1024px)', () => {

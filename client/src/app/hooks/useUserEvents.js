@@ -19,12 +19,10 @@ export function useUserEvents({ setUsers, setCurrentUser }) {
     };
 
     const onUserRenamed = ({ userId, name }) => {
+      if (userId === s.id) return;
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, name } : u))
       );
-      if (userId === s.id) {
-        setCurrentUser((prev) => (prev ? { ...prev, name } : null));
-      }
       setRollHistory((prev) =>
         prev.map((r) => (r.userId === userId ? { ...r, userName: name } : r))
       );
@@ -34,11 +32,10 @@ export function useUserEvents({ setUsers, setCurrentUser }) {
     };
 
     const onUserRecolored = ({ userId, color }) => {
-      if (userId !== s.id) {
-        setUsers((prev) =>
-          prev.map((u) => (u.id === userId ? { ...u, color } : u))
-        );
-      }
+      if (userId === s.id) return;
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, color } : u))
+      );
       setRollHistory((prev) =>
         prev.map((r) => (r.userId === userId ? { ...r, userColor: color } : r))
       );

@@ -1,5 +1,5 @@
 import { EVENTS } from '../../../../shared/protocol.js';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { getSocket } from '../../lib/socket.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
@@ -47,8 +47,10 @@ export function useTabs(setUsers) {
   } = useCanvasStore();
   const { notify, confirm } = useNotificationStore();
   const { pruneTabHistory } = useHistoryStore();
+  const isCreatingTabRef = useRef(false);
 
   const handleSwitchTab = useCallback((tabId) => {
+    if (tabId === activeTabId) return;
     const socket = getSocket();
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
@@ -77,6 +79,7 @@ export function useTabs(setUsers) {
   }, [activeTabId, setActiveTabId, setUsers, notify]);
 
   const handleCreateTab = useCallback(() => {
+    if (isCreatingTabRef.current) return;
     const socket = getSocket();
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
@@ -90,7 +93,9 @@ export function useTabs(setUsers) {
     }
     const newName = `Board ${counter}`;
 
+    isCreatingTabRef.current = true;
     emitTabRequest(socket, EVENTS.TAB_CREATE, { tabId: createdTabId, name: newName }, (res) => {
+      isCreatingTabRef.current = false;
       if (res && res.success && res.tab) {
         const formattedTab = {
           ...res.tab,

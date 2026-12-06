@@ -370,7 +370,7 @@ function InspectorWidgetContent({
               Snap to grid
             </span>
             <span className="text-[10px] text-slate-400">
-              Snap to the center of the nearest grid cell
+              Snap to grid cells when board grid snapping is on
             </span>
           </div>
           <button

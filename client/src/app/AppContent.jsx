@@ -298,6 +298,14 @@ export default function AppContent({
 
   const nameRef = useRef('');
   const colorRef = useRef('');
+  const confirmedNameRef = useRef('');
+  const confirmedColorRef = useRef('');
+  const nameSeqRef = useRef(0);
+  const nameAckSeqRef = useRef(0);
+  const nameInFlightRef = useRef(0);
+  const colorSeqRef = useRef(0);
+  const colorAckSeqRef = useRef(0);
+  const colorInFlightRef = useRef(0);
   const roomIdRef = useRef('');
   const joinedRef = useRef(false);
 
@@ -305,6 +313,12 @@ export default function AppContent({
   useEffect(() => {
     nameRef.current = currentUser?.name || '';
     colorRef.current = currentUser?.color || '';
+    if (nameInFlightRef.current === 0) {
+      confirmedNameRef.current = currentUser?.name || '';
+    }
+    if (colorInFlightRef.current === 0) {
+      confirmedColorRef.current = currentUser?.color || '';
+    }
     roomIdRef.current = roomIdInput;
     joinedRef.current = joined;
   }, [currentUser, roomIdInput, joined]);
@@ -318,8 +332,14 @@ export default function AppContent({
     const trimmed = newName.trim();
     if (!trimmed) return;
 
-    const previousName = nameRef.current || currentUser?.name || '';
-    if (trimmed === previousName) return;
+    const currentName = nameRef.current || currentUser?.name || '';
+    if (trimmed === currentName) return;
+
+    if (nameInFlightRef.current === 0) {
+      confirmedNameRef.current = currentName;
+    }
+    const reqSeq = ++nameSeqRef.current;
+    nameInFlightRef.current += 1;
 
     // Optimistically update local user/roll state immediately
     setCurrentUser((prev) => (prev ? { ...prev, name: trimmed } : null));
@@ -337,27 +357,6 @@ export default function AppContent({
     let settled = false;
     let timerId = null;
 
-    const rollbackRename = (disconnected) => {
-      if (nameRef.current === trimmed) {
-        setCurrentUser((prev) => (prev ? { ...prev, name: previousName } : null));
-        setUsers((prev) =>
-          prev.map((u) => (u.id === socket.id ? { ...u, name: previousName } : u))
-        );
-        setRollHistory((prev) =>
-          prev.map((r) => (r.userId === socket.id ? { ...r, userName: previousName } : r))
-        );
-        setActiveRolls((prev) =>
-          prev.map((r) => (r.userId === socket.id ? { ...r, userName: previousName } : r))
-        );
-        nameRef.current = previousName;
-      }
-      notify(
-        disconnected
-          ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
-          : { type: 'error', message: "Couldn't update your name. Please try again." }
-      );
-    };
-
     const finish = (res, disconnected = false) => {
       if (settled) return;
       settled = true;
@@ -365,10 +364,34 @@ export default function AppContent({
         clearTimeout(timerId);
       }
       socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+      nameInFlightRef.current = Math.max(0, nameInFlightRef.current - 1);
+
       if (res && res.success) {
-        saveProfile(trimmed, colorRef.current);
-      } else {
-        rollbackRename(disconnected);
+        if (reqSeq >= nameAckSeqRef.current) {
+          nameAckSeqRef.current = reqSeq;
+          confirmedNameRef.current = trimmed;
+        }
+        if (nameSeqRef.current === reqSeq) {
+          saveProfile(trimmed, colorRef.current);
+        }
+      } else if (nameSeqRef.current === reqSeq) {
+        const fallbackName = confirmedNameRef.current || '';
+        setCurrentUser((prev) => (prev ? { ...prev, name: fallbackName } : null));
+        setUsers((prev) =>
+          prev.map((u) => (u.id === socket.id ? { ...u, name: fallbackName } : u))
+        );
+        setRollHistory((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userName: fallbackName } : r))
+        );
+        setActiveRolls((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userName: fallbackName } : r))
+        );
+        nameRef.current = fallbackName;
+        notify(
+          disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't update your name. Please try again." }
+        );
       }
     };
 
@@ -386,8 +409,14 @@ export default function AppContent({
     }
     if (!newColor) return;
 
-    const previousColor = colorRef.current || currentUser?.color;
-    if (newColor === previousColor) return;
+    const currentColor = colorRef.current || currentUser?.color;
+    if (newColor === currentColor) return;
+
+    if (colorInFlightRef.current === 0) {
+      confirmedColorRef.current = currentColor;
+    }
+    const reqSeq = ++colorSeqRef.current;
+    colorInFlightRef.current += 1;
 
     // Optimistically update local states immediately
     setCurrentUser((prev) => (prev ? { ...prev, color: newColor } : null));
@@ -405,27 +434,6 @@ export default function AppContent({
     let settled = false;
     let timerId = null;
 
-    const rollbackRecolor = (disconnected) => {
-      if (colorRef.current === newColor) {
-        setCurrentUser((prev) => (prev ? { ...prev, color: previousColor } : null));
-        setUsers((prev) =>
-          prev.map((u) => (u.id === socket.id ? { ...u, color: previousColor } : u))
-        );
-        setRollHistory((prev) =>
-          prev.map((r) => (r.userId === socket.id ? { ...r, userColor: previousColor } : r))
-        );
-        setActiveRolls((prev) =>
-          prev.map((r) => (r.userId === socket.id ? { ...r, userColor: previousColor } : r))
-        );
-        colorRef.current = previousColor;
-      }
-      notify(
-        disconnected
-          ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
-          : { type: 'error', message: "Couldn't update your color." }
-      );
-    };
-
     const finish = (res, disconnected = false) => {
       if (settled) return;
       settled = true;
@@ -433,10 +441,34 @@ export default function AppContent({
         clearTimeout(timerId);
       }
       socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+      colorInFlightRef.current = Math.max(0, colorInFlightRef.current - 1);
+
       if (res && res.success) {
-        saveProfile(nameRef.current, newColor);
-      } else {
-        rollbackRecolor(disconnected);
+        if (reqSeq >= colorAckSeqRef.current) {
+          colorAckSeqRef.current = reqSeq;
+          confirmedColorRef.current = newColor;
+        }
+        if (colorSeqRef.current === reqSeq) {
+          saveProfile(nameRef.current, newColor);
+        }
+      } else if (colorSeqRef.current === reqSeq) {
+        const fallbackColor = confirmedColorRef.current || currentColor;
+        setCurrentUser((prev) => (prev ? { ...prev, color: fallbackColor } : null));
+        setUsers((prev) =>
+          prev.map((u) => (u.id === socket.id ? { ...u, color: fallbackColor } : u))
+        );
+        setRollHistory((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userColor: fallbackColor } : r))
+        );
+        setActiveRolls((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userColor: fallbackColor } : r))
+        );
+        colorRef.current = fallbackColor;
+        notify(
+          disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: "Couldn't update your color." }
+        );
       }
     };
 

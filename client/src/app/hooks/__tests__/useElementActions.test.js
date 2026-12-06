@@ -15,14 +15,31 @@ import { useElementActions } from '../useElementActions.js';
 import { EVENTS } from '../../../../../shared/protocol.js';
 
 // Mock Socket
+const mockSocketListeners = new Map();
 const mockSocket = {
   connected: true,
   id: 'socket-test-123',
+  on: vi.fn((event, handler) => {
+    if (!mockSocketListeners.has(event)) mockSocketListeners.set(event, new Set());
+    mockSocketListeners.get(event).add(handler);
+  }),
+  once: vi.fn((event, handler) => {
+    if (!mockSocketListeners.has(event)) mockSocketListeners.set(event, new Set());
+    mockSocketListeners.get(event).add(handler);
+  }),
+  off: vi.fn((event, handler) => {
+    mockSocketListeners.get(event)?.delete(handler);
+  }),
   emit: vi.fn((event, payload, callback) => {
     if (typeof callback === 'function') {
       callback({ success: true });
     }
   }),
+  trigger(event, ...args) {
+    for (const handler of [...(mockSocketListeners.get(event) || [])]) {
+      handler(...args);
+    }
+  },
 };
 
 vi.mock('../../../lib/socket.js', () => ({
@@ -30,9 +47,16 @@ vi.mock('../../../lib/socket.js', () => ({
 }));
 
 // Mock Stores
+let mockTabs = [];
+let mockActiveTabId = 'tab-1';
 let mockElements = [];
+const mockSetTabs = vi.fn((updater) => {
+  mockTabs = typeof updater === 'function' ? updater(mockTabs) : updater;
+  mockElements = mockTabs.find((t) => t.id === mockActiveTabId)?.elements || [];
+});
 const mockSetElements = vi.fn((updater) => {
   mockElements = typeof updater === 'function' ? updater(mockElements) : updater;
+  mockTabs = mockTabs.map((t) => (t.id === mockActiveTabId ? { ...t, elements: mockElements } : t));
 });
 
 const mockPushHistoryAction = vi.fn();
@@ -40,12 +64,14 @@ const mockPushHistoryAction = vi.fn();
 let mockSelectedElementIds = [];
 
 const mockNotify = vi.fn();
+const mockSetDragOverElementId = vi.fn();
 
 vi.mock('../../../state/canvasStore.js', () => ({
   useCanvasStore: () => ({
     elements: mockElements,
     setElements: mockSetElements,
-    activeTabId: 'tab-1',
+    setTabs: mockSetTabs,
+    activeTabId: mockActiveTabId,
     locks: {},
   }),
 }));
@@ -73,7 +99,7 @@ vi.mock('../../../state/uploadStore.js', () => ({
   useUploadStore: () => ({
     draggedElementId: null,
     setDraggedElementId: vi.fn(),
-    setDragOverElementId: vi.fn(),
+    setDragOverElementId: mockSetDragOverElementId,
   }),
 }));
 
@@ -88,10 +114,17 @@ vi.mock('../../../state/uiStore.js', () => ({
 describe('useElementActions layer adjustment tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSocketListeners.clear();
+    mockSocket.connected = true;
+    mockActiveTabId = 'tab-1';
     mockElements = [
       { id: 'el-bottom', type: 'image', x: 0, y: 0 },
       { id: 'el-middle', type: 'circle', x: 50, y: 50 },
       { id: 'el-top', type: 'rectangle', x: 100, y: 100 },
+    ];
+    mockTabs = [
+      { id: 'tab-1', elements: mockElements },
+      { id: 'tab-2', elements: [{ id: 'tab2-el', type: 'rectangle', x: 0, y: 0 }] },
     ];
     mockSelectedElementIds = [];
   });
@@ -101,7 +134,7 @@ describe('useElementActions layer adjustment tests', () => {
 
     adjustElementsToFront(['el-bottom']);
 
-    expect(mockSetElements).toHaveBeenCalled();
+    expect(mockSetTabs).toHaveBeenCalled();
     expect(mockElements.map((el) => el.id)).toEqual(['el-middle', 'el-top', 'el-bottom']);
 
     expect(mockSocket.emit).toHaveBeenCalledWith(EVENTS.ELEMENTS_REORDER, {
@@ -202,5 +235,43 @@ describe('useElementActions layer adjustment tests', () => {
     expect(mockElements.map((el) => el.id)).toEqual(['el-bottom', 'el-middle', 'el-top']);
     expect(mockPushHistoryAction).not.toHaveBeenCalled();
     expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'Order failed' }));
+  });
+
+  test('cross-tab layer order rollback restores originating tab without overwriting active tab', () => {
+    let pendingAck = null;
+    mockSocket.emit.mockImplementationOnce((_event, _payload, callback) => {
+      pendingAck = callback;
+    });
+
+    const { adjustElementsToFront } = useElementActions();
+    adjustElementsToFront(['el-bottom']);
+
+    expect(mockTabs.find((t) => t.id === 'tab-1').elements.map((e) => e.id)).toEqual([
+      'el-middle',
+      'el-top',
+      'el-bottom',
+    ]);
+
+    mockActiveTabId = 'tab-2';
+    pendingAck?.({ success: false, error: 'Denied' });
+
+    expect(mockTabs.find((t) => t.id === 'tab-1').elements.map((e) => e.id)).toEqual([
+      'el-bottom',
+      'el-middle',
+      'el-top',
+    ]);
+    expect(mockTabs.find((t) => t.id === 'tab-2').elements.map((e) => e.id)).toEqual(['tab2-el']);
+  });
+
+  test('handleDragLeave ignores transitions into child elements of a layer row', () => {
+    const { handleDragLeave } = useElementActions();
+    const childTarget = { id: 'child-btn' };
+    const rowEl = { contains: (node) => node === childTarget };
+
+    handleDragLeave({ currentTarget: rowEl, relatedTarget: childTarget });
+    expect(mockSetDragOverElementId).not.toHaveBeenCalled();
+
+    handleDragLeave({ currentTarget: rowEl, relatedTarget: { id: 'outside' } });
+    expect(mockSetDragOverElementId).toHaveBeenCalledWith(null);
   });
 });

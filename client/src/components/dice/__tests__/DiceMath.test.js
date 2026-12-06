@@ -6,7 +6,8 @@ import {
   qLerp,
   qFromAxisAngle,
   getRotationToAlignNormal,
-  normalize
+  normalize,
+  getDieTargetFaceIndex
 } from '../DiceMath.js';
 
 describe('DiceMath utilities', () => {
@@ -76,6 +77,16 @@ describe('DiceMath utilities', () => {
     // Opposing vector with different local axis
     const qOpp2 = getRotationToAlignNormal([1, 0, 0], [-1, 0, 0]);
     expect(qOpp2[3]).toBe(0);
+  });
+
+  test('getDieTargetFaceIndex maps d100 roll 100 to face 0 ("00") and other dice to 0-based index', () => {
+    expect(getDieTargetFaceIndex(100, 100, 10)).toBe(0);
+    expect(getDieTargetFaceIndex(100, 90, 10)).toBe(9);
+    expect(getDieTargetFaceIndex(100, 10, 10)).toBe(1);
+    expect(getDieTargetFaceIndex(100, 5, 10)).toBe(0);
+    expect(getDieTargetFaceIndex(20, 20, 20)).toBe(19);
+    expect(getDieTargetFaceIndex(10, 10, 10)).toBe(9);
+    expect(getDieTargetFaceIndex(6, 1, 6)).toBe(0);
   });
 
   test('normalize normalizes a 3D vector', () => {

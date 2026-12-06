@@ -1,6 +1,7 @@
 import { EVENTS } from '../../../../shared/protocol.js';
 import { useCallback, useEffect, useRef } from 'react';
 import { getSocket } from '../../lib/socket.js';
+import { emitSocketRequest } from '../../lib/socketRequest.js';
 import { mergeElement } from '../../lib/mergeElement.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useSelectionStore } from '../../state/selectionStore.js';
@@ -114,6 +115,7 @@ export function useSelectionActions(currentUser) {
     if (isSlider) {
       isSliderDragRef.current = true;
     } else {
+      isSliderDragRef.current = false;
       isInspectorFocusedRef.current = true;
       setIsInspectorFocused(true);
     }
@@ -519,27 +521,33 @@ export function useSelectionActions(currentUser) {
         locked: nextLocked,
       },
     };
-    socket.emit(EVENTS.ELEMENT_UPDATE, {
-      batch: [{ elementId, updates }],
-      tabId: activeTabId,
-    }, (res) => {
-      if (!res || res.success === false) {
-        setTabs((prev) =>
-          prev.map((t) => {
-            if (t.id !== activeTabId) return t;
-            return {
-              ...t,
-              elements: t.elements.map((item) =>
-                item.id === elementId
-                  ? mergeElement(item, { properties: { locked: currentlyLocked } })
-                  : item
-              )
-            };
-          })
-        );
-        notify({ type: 'error', message: res?.error || "Couldn't update item lock." });
+    emitSocketRequest(
+      socket,
+      EVENTS.ELEMENT_UPDATE,
+      { batch: [{ elementId, updates }], tabId: activeTabId },
+      (res) => {
+        if (!res || res.success === false) {
+          setTabs((prev) =>
+            prev.map((t) => {
+              if (t.id !== activeTabId) return t;
+              return {
+                ...t,
+                elements: t.elements.map((item) =>
+                  item.id === elementId
+                    ? mergeElement(item, { properties: { locked: currentlyLocked } })
+                    : item
+                ),
+              };
+            })
+          );
+          notify(
+            res?.disconnected
+              ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+              : { type: 'error', message: res?.error || "Couldn't update item lock." }
+          );
+        }
       }
-    });
+    );
   }, [elements, locks, currentUser, setSelectedElementIds, setTabs, activeTabId, notify]);
 
   const handleDeleteSelected = useCallback(() => {
@@ -587,7 +595,7 @@ export function useSelectionActions(currentUser) {
       })
       .filter(Boolean);
 
-    socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
+    emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
       if (res && res.success) {
         const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
         const deletedSet = new Set(actualDeletedIds);
@@ -620,12 +628,16 @@ export function useSelectionActions(currentUser) {
           });
         }
       } else {
-        notify({
-          type: 'error',
-          message: unlockedIds.length === 1
-            ? "Couldn't delete the selected item."
-            : "Couldn't delete the selected items.",
-        });
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : {
+                type: 'error',
+                message: unlockedIds.length === 1
+                  ? "Couldn't delete the selected item."
+                  : "Couldn't delete the selected items.",
+              }
+        );
       }
     });
   }, [selectedElementIds, elements, locks, currentUser, pushHistoryAction, setSelectedElementIds, setTabs, activeTabId, notify]);
@@ -664,7 +676,7 @@ export function useSelectionActions(currentUser) {
         };
       });
 
-      socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockableDrawingIds, tabId: activeTabId }, (res) => {
+      emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockableDrawingIds, tabId: activeTabId }, (res) => {
         if (res && res.success) {
           const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockableDrawingIds;
           const deletedSet = new Set(actualDeletedIds);
@@ -701,7 +713,11 @@ export function useSelectionActions(currentUser) {
             });
           }
         } else {
-          notify({ type: 'error', message: "Couldn't clear drawings." });
+          notify(
+            res?.disconnected
+              ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+              : { type: 'error', message: "Couldn't clear drawings." }
+          );
         }
       });
     } else {
@@ -709,9 +725,34 @@ export function useSelectionActions(currentUser) {
     }
   }, [elements, locks, currentUser, setSelectedElementIds, pushHistoryAction, setTabs, activeTabId, confirm, notify]);
 
+  const resetInspectorSession = useCallback(() => {
+    isInspectorFocusedRef.current = false;
+    setIsInspectorFocused(false);
+    isSliderDragRef.current = false;
+    hasPendingLockRef.current = false;
+    lockRequestIdRef.current += 1;
+    inspectorLockRef.current = false;
+    inspectorWantedIdsRef.current = [];
+    inspectorLockedIdsRef.current = [];
+    inspectorLockTabIdRef.current = null;
+    originalInspectorElementsRef.current = [];
+    pendingGroupedUpdatesRef.current = [];
+  }, [setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
+
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+    socket.on?.(EVENTS.DISCONNECT, resetInspectorSession);
+    socket.on?.(EVENTS.ROOM_STATE_LOADED, resetInspectorSession);
+    return () => {
+      socket.off?.(EVENTS.DISCONNECT, resetInspectorSession);
+      socket.off?.(EVENTS.ROOM_STATE_LOADED, resetInspectorSession);
+    };
+  }, [resetInspectorSession]);
+
   // End orphaned inspector focus/locks when selected items disappear remotely
   useEffect(() => {
-    if (!isInspectorFocusedRef.current && !inspectorLockRef.current && !hasPendingLockRef.current) {
+    if (!isInspectorFocusedRef.current && !inspectorLockRef.current && !hasPendingLockRef.current && !isSliderDragRef.current) {
       return;
     }
     const elementIdSet = new Set(elements.map((el) => el.id));
@@ -727,7 +768,7 @@ export function useSelectionActions(currentUser) {
   // Cleanup inspector locks on true unmount only
   useEffect(() => {
     return () => {
-      if (inspectorLockRef.current || hasPendingLockRef.current) {
+      if (inspectorLockRef.current || hasPendingLockRef.current || isSliderDragRef.current) {
         endTransformRef.current?.();
       }
     };
@@ -736,7 +777,7 @@ export function useSelectionActions(currentUser) {
   // Global pointerup to release slider drags if mouse leaves slider
   useEffect(() => {
     const handleGlobalPointerUp = () => {
-      if ((inspectorLockRef.current || hasPendingLockRef.current) && (isSliderDragRef.current || !isInspectorFocusedRef.current)) {
+      if ((inspectorLockRef.current || hasPendingLockRef.current || isSliderDragRef.current) && (isSliderDragRef.current || !isInspectorFocusedRef.current)) {
         handleEndInspectorTransform();
       }
     };

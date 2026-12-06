@@ -430,6 +430,60 @@ describe('uploadStore behavioral unit tests', () => {
     });
   });
 
+  test('handleImageUpload waits for ASSET_CREATE acks before showing success toast', async () => {
+    const origFetch = globalThis.fetch;
+    const listenersMap = new Map();
+    let assetCreateAck = null;
+    mockSocket.connected = true;
+    mockSocket.once = vi.fn((event, handler) => {
+      if (!listenersMap.has(event)) listenersMap.set(event, new Set());
+      listenersMap.get(event).add(handler);
+    });
+    mockSocket.off = vi.fn((event, handler) => {
+      listenersMap.get(event)?.delete(handler);
+    });
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      if (event === 'asset-create') {
+        assetCreateAck = ack;
+      }
+    });
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      json: async () => ({
+        success: true,
+        files: [{ originalname: 'dragon.png', filename: 'dragon.png', url: '/uploads/dragon.png' }],
+      }),
+    });
+
+    try {
+      UploadProvider({ children: null });
+      const store = reactMockValueCapture.captured;
+      const uploadPromise = store.handleImageUpload([
+        { name: 'dragon.png', type: 'image/png', size: 1024 },
+      ]);
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // Premature success toast must NOT have fired before ASSET_CREATE settles
+      expect(mockNotify).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+
+      // Simulate disconnect while ASSET_CREATE is pending
+      for (const handler of [...(listenersMap.get('disconnect') || [])]) {
+        handler();
+      }
+      await uploadPromise;
+
+      expect(mockNotify).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+      expect(mockNotify).toHaveBeenCalledWith({
+        type: 'warning',
+        message: 'Connection lost before images could be added to the library.',
+      });
+      expect(assetCreateAck).toEqual(expect.any(Function));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
   test('useUploadStore throws error outside provider', () => {
     reactMockValueCapture.captured = null;
     expect(() => useUploadStore()).toThrowError('useUploadStore must be used within an UploadProvider');

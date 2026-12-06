@@ -1,6 +1,7 @@
 import { EVENTS } from '../../../shared/protocol.js';
 import { createContext, useContext, useRef, useCallback, createElement, useMemo } from 'react';
 import { getSocket } from '../lib/socket.js';
+import { emitSocketRequest } from '../lib/socketRequest.js';
 import { newElementId } from '../lib/ids.js';
 import { useHistoryStore } from './historyStore.js';
 import { useSelectionStore } from './selectionStore.js';
@@ -18,7 +19,7 @@ export function ClipboardProvider({
 }) {
   const { pushHistoryAction } = useHistoryStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
-  const { elements, setElements, activeTabId, locks } = useCanvasStore();
+  const { elements, setTabs, activeTabId, locks } = useCanvasStore();
   const { notify } = useNotificationStore();
   const clipboardRef = useRef([]);
   const pasteOffsetRef = useRef(20);
@@ -93,24 +94,33 @@ export function ClipboardProvider({
       delete copy._layerIndex;
       return copy;
     });
-    clipboardRef.current = clipboardCandidates;
-    pasteOffsetRef.current = 20;
+    const targetTabId = activeTabId;
 
-    socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
+    emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: targetTabId }, (res) => {
       if (res && res.success) {
         const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
         const deletedSet = new Set(actualDeletedIds);
         const actualCutHistory = elementsToCut.filter((el) => deletedSet.has(el.id));
         const actualClipboard = clipboardCandidates.filter((el) => deletedSet.has(el.id));
-        clipboardRef.current = actualClipboard;
+
+        if (actualClipboard.length > 0) {
+          clipboardRef.current = actualClipboard;
+          pasteOffsetRef.current = 20;
+        }
 
         if (actualDeletedIds.length > 0) {
-          setElements((prev) => prev.filter((el) => !deletedSet.has(el.id)));
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId
+                ? { ...t, elements: (t.elements || []).filter((el) => !deletedSet.has(el.id)) }
+                : t
+            )
+          );
           setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
           pushHistoryAction({
             type: 'delete',
             elements: actualCutHistory,
-            tabId: activeTabId,
+            tabId: targetTabId,
           });
           notify({
             type: 'info',
@@ -128,15 +138,19 @@ export function ClipboardProvider({
           });
         }
       } else {
-        notify({
-          type: 'error',
-          message: unlockedIds.length === 1
-            ? "Couldn't cut the selected item."
-            : "Couldn't cut the selected items.",
-        });
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : {
+                type: 'error',
+                message: unlockedIds.length === 1
+                  ? "Couldn't cut the selected item."
+                  : "Couldn't cut the selected items.",
+              }
+        );
       }
     });
-  }, [selectedElementIds, elements, locks, pushHistoryAction, setElements, setSelectedElementIds, activeTabId, notify]);
+  }, [selectedElementIds, elements, locks, pushHistoryAction, setTabs, setSelectedElementIds, activeTabId, notify]);
 
   const handlePaste = useCallback(() => {
     const socket = getSocket();
@@ -149,6 +163,7 @@ export function ClipboardProvider({
       return;
     }
 
+    const targetTabId = activeTabId;
     const offset = pasteOffsetRef.current;
     pasteOffsetRef.current += 20;
 
@@ -163,34 +178,56 @@ export function ClipboardProvider({
       return cloned;
     });
 
-    setElements((prev) => [...prev, ...newElements]);
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === targetTabId
+          ? { ...t, elements: [...(t.elements || []), ...newElements] }
+          : t
+      )
+    );
     setSelectedElementIds(newElements.map((el) => el.id));
 
     const succeededElements = [];
     let completedCount = 0;
+    let notifiedDisconnect = false;
+    let notifiedError = false;
 
     newElements.forEach((element) => {
-      socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId: activeTabId }, (res) => {
+      emitSocketRequest(socket, EVENTS.ELEMENT_CREATE, { element, tabId: targetTabId }, (res) => {
         completedCount += 1;
         if (res && res.success) {
           succeededElements.push(element);
         } else {
-          // Rollback failed optimistic paste
-          setElements((prev) => prev.filter((el) => el.id !== element.id));
+          // Rollback failed/disconnected optimistic paste on originating tab
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId
+                ? { ...t, elements: (t.elements || []).filter((el) => el.id !== element.id) }
+                : t
+            )
+          );
           setSelectedElementIds((prev) => prev.filter((id) => id !== element.id));
-          notify({ type: 'error', message: "Couldn't paste item to the board." });
+          if (res?.disconnected) {
+            if (!notifiedDisconnect) {
+              notifiedDisconnect = true;
+              notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+            }
+          } else if (!notifiedError) {
+            notifiedError = true;
+            notify({ type: 'error', message: "Couldn't paste item to the board." });
+          }
         }
 
         if (completedCount === newElements.length && succeededElements.length > 0) {
           pushHistoryAction({
             type: 'create',
             elements: succeededElements,
-            tabId: activeTabId,
+            tabId: targetTabId,
           });
         }
       });
     });
-  }, [setElements, setSelectedElementIds, pushHistoryAction, activeTabId, notify]);
+  }, [setTabs, setSelectedElementIds, pushHistoryAction, activeTabId, notify]);
 
   const value = useMemo(() => ({
     handleCopy,
