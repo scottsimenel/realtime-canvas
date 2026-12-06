@@ -8,6 +8,7 @@ export default function SavesModal({
   error = '',
   isSaving = false,
   pendingSaveId = null,
+  pendingSaveAction = null,
   onRetry,
   onClose,
   onCreateSave,
@@ -195,6 +196,9 @@ export default function SavesModal({
               saves.map((save) => {
                 const isAutosave = save.id === 'autosave';
                 const isPending = pendingSaveId === save.id;
+                const isLoadingThisSave = isPending && (!pendingSaveAction || pendingSaveAction === 'load');
+                const isOverwritingThisSave = isPending && pendingSaveAction === 'overwrite';
+                const isDeletingThisSave = isPending && pendingSaveAction === 'delete';
 
                 return (
                   <div
@@ -218,7 +222,7 @@ export default function SavesModal({
                         className="px-3 py-1.5 bg-indigo-600/15 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600 hover:text-white rounded-lg text-[11px] font-bold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Load save"
                       >
-                        {isPending ? 'Working…' : 'Load'}
+                        {isLoadingThisSave ? 'Loading…' : 'Load'}
                       </button>
 
                       {!isAutosave && onOverwriteSave && (
@@ -230,7 +234,7 @@ export default function SavesModal({
                           className="px-2.5 py-1.5 bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg text-[11px] font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Overwrite with current room"
                         >
-                          Overwrite
+                          {isOverwritingThisSave ? 'Saving…' : 'Overwrite'}
                         </button>
                       )}
 
@@ -243,7 +247,11 @@ export default function SavesModal({
                           className="w-8 h-8 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 rounded-lg text-xs transition active:scale-95 cursor-pointer flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Delete save"
                         >
-                          <Icon name="trash" className="w-3.5 h-3.5" />
+                          {isDeletingThisSave ? (
+                            <Icon name="loader" className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Icon name="trash" className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       )}
                     </div>

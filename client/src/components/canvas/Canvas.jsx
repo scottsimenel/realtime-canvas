@@ -5,6 +5,7 @@ import { isEditableTarget, getContrastingTextColor } from '../../lib/dom.js';
 import { getFullUrl } from '../../lib/url.js';
 import { emitSocketRequest } from '../../lib/socketRequest.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
+import { useSelectionStore } from '../../state/selectionStore.js';
 import { useUiStore } from '../../state/uiStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
 import {
@@ -127,6 +128,7 @@ export default function Canvas({
     : 'right-3 xl:right-4';
   const { notify, confirmDialog } = useNotificationStore();
   const { tabs, setTabs } = useCanvasStore();
+  const { canvasActiveLockIdsRef } = useSelectionStore();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -281,11 +283,36 @@ export default function Canvas({
   const [activeDragMode, setActiveDragMode] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  const syncCanvasDragLocks = useCallback(() => {
+    if (!canvasActiveLockIdsRef) return;
+    const activeIds = new Set();
+    const drag = dragStateRef.current;
+    if (drag) {
+      if (drag.elementId) activeIds.add(drag.elementId);
+      if (Array.isArray(drag.lockedIds)) {
+        drag.lockedIds.forEach((id) => activeIds.add(id));
+      }
+      if (Array.isArray(drag.originalElements)) {
+        drag.originalElements.forEach((el) => {
+          if (el?.id) activeIds.add(el.id);
+        });
+      }
+    }
+    Object.values(multiTouchDragsRef.current).forEach((session) => {
+      if (session?.elementId) activeIds.add(session.elementId);
+    });
+    canvasActiveLockIdsRef.current = {
+      tabId: tabIdRef.current,
+      ids: activeIds,
+    };
+  }, [canvasActiveLockIdsRef]);
+
   const setDragState = useCallback((state) => {
     dragStateRef.current = state;
     setActiveDragMode(state ? state.mode : null);
     setIsDragging(Boolean(state));
-  }, []);
+    syncCanvasDragLocks();
+  }, [syncCanvasDragLocks]);
 
   const elementsRef = useRef(elements);
   useEffect(() => {
@@ -306,6 +333,7 @@ export default function Canvas({
     if (!session) return false;
 
     delete multiTouchDragsRef.current[pointerId];
+    syncCanvasDragLocks();
     if (
       Object.keys(multiTouchDragsRef.current).length === 0 &&
       dragStateRef.current?.mode === 'multi-touch-move'
@@ -354,7 +382,7 @@ export default function Canvas({
     }
 
     return true;
-  }, [elements, pushHistoryAction, setDragState, setLocks, socketRef, tabId, restoreElementsSnapshot, notify]);
+  }, [elements, pushHistoryAction, setDragState, setLocks, socketRef, tabId, restoreElementsSnapshot, notify, syncCanvasDragLocks]);
 
   // Clean up any active multi-touch locks if Tabletop Mode is turned off or on unmount
   useEffect(() => {
@@ -369,6 +397,7 @@ export default function Canvas({
   useEffect(() => {
     const multiDrags = multiTouchDragsRef;
     const sockRef = socketRef;
+    const canvasLocksRef = canvasActiveLockIdsRef;
     return () => {
       const sessions = Object.values(multiDrags.current);
       if (sessions.length > 0) {
@@ -380,8 +409,11 @@ export default function Canvas({
         });
         multiDrags.current = {};
       }
+      if (canvasLocksRef) {
+        canvasLocksRef.current = { tabId: null, ids: new Set() };
+      }
     };
-  }, [socketRef, tabId]);
+  }, [socketRef, tabId, canvasActiveLockIdsRef]);
 
   // Load background image to set virtual dimensions state
   useEffect(() => {
@@ -746,6 +778,8 @@ export default function Canvas({
         if (
           isEditableTarget(e.target) ||
           isEditableTarget(activeEl) ||
+          e.target?.tagName === 'INPUT' ||
+          activeEl?.tagName === 'INPUT' ||
           activeEl?.tagName === 'BUTTON' ||
           activeEl?.tagName === 'A' ||
           ['button', 'tab', 'switch', 'checkbox', 'menuitem'].includes(activeRole)
@@ -888,7 +922,11 @@ export default function Canvas({
     }
 
     const activeEl = document.activeElement;
-    if (isEditableTarget(activeEl) && !containerRef.current?.contains(activeEl) && typeof activeEl.blur === 'function') {
+    if (
+      (isEditableTarget(activeEl) || activeEl?.tagName === 'INPUT') &&
+      !containerRef.current?.contains(activeEl) &&
+      typeof activeEl.blur === 'function'
+    ) {
       activeEl.blur();
     }
 
@@ -1034,6 +1072,7 @@ export default function Canvas({
             hasLock: false,
             originalElement: originalSnapshot,
           };
+          syncCanvasDragLocks();
 
           const activeDraggedIds = Object.values(multiTouchDragsRef.current).map((s) => s.elementId);
           setSelectedElementIds(activeDraggedIds);
@@ -1044,10 +1083,22 @@ export default function Canvas({
           }
 
           socket.emit(EVENTS.ELEMENT_LOCK, { elementId: targetId, tabId }, (response) => {
+            const matchingSession = Object.values(multiTouchDragsRef.current).find(
+              (session) => session && session.elementId === targetId
+            );
+            const activeSingleDrag = dragStateRef.current?.elementId === targetId
+              ? dragStateRef.current
+              : null;
             if (response && response.success) {
               const activeSession = multiTouchDragsRef.current[pId];
               if (activeSession && activeSession.elementId === targetId) {
                 activeSession.hasLock = true;
+                setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
+              } else if (matchingSession) {
+                matchingSession.hasLock = true;
+                setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
+              } else if (activeSingleDrag) {
+                activeSingleDrag.hasLock = true;
                 setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
               } else {
                 finishFastFlickSingleElement(targetId, [originalSnapshot]);
@@ -1055,6 +1106,7 @@ export default function Canvas({
             } else {
               if (multiTouchDragsRef.current[pId]?.elementId === targetId) {
                 delete multiTouchDragsRef.current[pId];
+                syncCanvasDragLocks();
                 if (
                   Object.keys(multiTouchDragsRef.current).length === 0 &&
                   dragStateRef.current?.mode === 'multi-touch-move'
@@ -1062,7 +1114,12 @@ export default function Canvas({
                   setDragState(null);
                 }
               }
-              restoreElementsSnapshot([originalSnapshot]);
+              const stillDraggedElsewhere = Object.values(multiTouchDragsRef.current).some(
+                (session) => session && session.elementId === targetId
+              ) || dragStateRef.current?.elementId === targetId;
+              if (!stillDraggedElsewhere) {
+                restoreElementsSnapshot([originalSnapshot]);
+              }
               triggerRedraw();
               notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
             }
@@ -2129,9 +2186,25 @@ export default function Canvas({
 
       const targetId = element.id;
       socket.emit(EVENTS.ELEMENT_LOCK, { elementId: targetId, tabId }, (response) => {
+        const matchingMultiSession = Object.values(multiTouchDragsRef.current).find(
+          (session) => session && session.elementId === targetId
+        );
+        const isInGroupDrag =
+          dragStateRef.current?.mode?.startsWith('group-') &&
+          Array.isArray(dragStateRef.current?.originalElements) &&
+          dragStateRef.current.originalElements.some((el) => el?.id === targetId);
         if (response && response.success) {
           if (dragStateRef.current && dragStateRef.current.elementId === targetId) {
             dragStateRef.current.hasLock = true;
+            setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
+          } else if (matchingMultiSession) {
+            matchingMultiSession.hasLock = true;
+            setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
+          } else if (isInGroupDrag) {
+            if (!dragStateRef.current.lockedIds) dragStateRef.current.lockedIds = [];
+            if (!dragStateRef.current.lockedIds.includes(targetId)) {
+              dragStateRef.current.lockedIds.push(targetId);
+            }
             setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
           } else {
             finishFastFlickSingleElement(targetId, originalMoveSnapshot);
@@ -2140,7 +2213,9 @@ export default function Canvas({
           if (dragStateRef.current && dragStateRef.current.elementId === targetId) {
             setDragState(null);
           }
-          restoreElementsSnapshot(originalMoveSnapshot);
+          if (!matchingMultiSession && !isInGroupDrag) {
+            restoreElementsSnapshot(originalMoveSnapshot);
+          }
           triggerRedraw();
           notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
         }
@@ -2813,6 +2888,7 @@ export default function Canvas({
         }
         didAbortActiveTransform = true;
       });
+      syncCanvasDragLocks();
       if (
         Object.keys(multiTouchDragsRef.current).length === 0 &&
         dragStateRef.current?.mode === 'multi-touch-move'
@@ -2872,6 +2948,7 @@ export default function Canvas({
       eraserHoverRef.current = null;
       touchStartRef.current = null;
       setDragState(null);
+      syncCanvasDragLocks();
       setHoverCursor(null);
       setHoveredElementId(null);
       setMeasurePoints(null);

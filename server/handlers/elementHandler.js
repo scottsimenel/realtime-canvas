@@ -37,7 +37,8 @@ function resetLockTimeout(io, room, tabId, elementId, userId, registry) {
 
 export function registerElementHandlers(io, socket, roomManager) {
   const getRoomContext = () => {
-    const room = socket.roomId || socket.room || 'canvas-default';
+    const room = socket.roomId || socket.room;
+    if (!room) return null;
     const registry = roomManager.getOrCreateRoom(room);
     return { room, registry };
   };
@@ -48,7 +49,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ELEMENT_LOCK, (data, callback) => {
     const { elementId, elementIds, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
 
     if (elementIds && Array.isArray(elementIds)) {
@@ -94,7 +100,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ELEMENT_UNLOCK, (data, callback) => {
     const { elementId, elementIds, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
 
     if (elementIds && Array.isArray(elementIds)) {
@@ -134,7 +145,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ELEMENT_UPDATE, (data, callback) => {
     const { elementId, updates, batch, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
 
     if (batch && Array.isArray(batch)) {
@@ -187,7 +203,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ELEMENT_CREATE, (data, callback) => {
     const { element, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
     if (!element || !element.id || !element.type) {
       if (typeof callback === 'function') callback({ success: false, error: 'Could not add that item.' });
@@ -217,7 +238,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ASSET_CREATE, (data, callback) => {
     const { asset } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!asset || !asset.id || !asset.url) {
       if (typeof callback === 'function') callback({ success: false, error: 'Could not add that image.' });
       return;
@@ -241,7 +267,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ASSET_DELETE, (data, callback) => {
     const { assetId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!assetId) {
       if (typeof callback === 'function') callback({ success: false, error: 'Image not specified.' });
       return;
@@ -282,7 +313,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ASSET_RENAME, (data, callback) => {
     const { assetId, name } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!assetId || !name) {
       if (typeof callback === 'function') callback({ success: false, error: 'Please enter an image name.' });
       return;
@@ -310,7 +346,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.FOLDER_CREATE, (data, callback) => {
     const { folder } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!folder || !folder.id || !folder.name) {
       if (typeof callback === 'function') callback({ success: false, error: 'Please enter a folder name.' });
       return;
@@ -333,7 +374,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.FOLDER_RENAME, (data, callback) => {
     const { folderId, name } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!folderId || !name) {
       if (typeof callback === 'function') callback({ success: false, error: 'Please enter a folder name.' });
       return;
@@ -360,7 +406,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.FOLDER_MOVE, (data, callback) => {
     const { folderId, parentId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!folderId) {
       if (typeof callback === 'function') callback({ success: false, error: 'Could not move that folder.' });
       return;
@@ -389,7 +440,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.FOLDER_DELETE, (data, callback) => {
     const { folderId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!folderId) {
       if (typeof callback === 'function') callback({ success: false, error: 'Could not delete that folder.' });
       return;
@@ -423,7 +479,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ASSET_MOVE, (data, callback) => {
     const { assetId, folderId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     if (!assetId) {
       if (typeof callback === 'function') callback({ success: false, error: 'Image not specified.' });
       return;
@@ -451,7 +512,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ELEMENT_DELETE, (data, callback) => {
     const { elementId, elementIds, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
 
     if (elementIds && Array.isArray(elementIds)) {
@@ -490,7 +556,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ELEMENTS_REORDER, (data, callback) => {
     const { orderedIds, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
     if (!orderedIds || !Array.isArray(orderedIds)) {
       if (typeof callback === 'function') callback({ success: false, error: 'Layer order list is required.' });
@@ -512,7 +583,12 @@ export function registerElementHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.ROOM_SETTINGS_UPDATE, (data, callback) => {
     const { updates, tabId } = data || {};
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const targetTabId = tabId || 'tab-default';
     const updatedSettings = registry.updateRoomSettings(targetTabId, updates || {});
 

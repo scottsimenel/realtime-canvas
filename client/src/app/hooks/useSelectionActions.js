@@ -28,7 +28,8 @@ export function useSelectionActions(currentUser) {
     isInspectorFocused,
     setIsInspectorFocused,
     inspectorLockRef,
-    originalInspectorElementsRef
+    originalInspectorElementsRef,
+    canvasActiveLockIdsRef
   } = useSelectionStore();
 
   const { pushHistoryAction } = useHistoryStore();
@@ -230,9 +231,15 @@ export function useSelectionActions(currentUser) {
       const hasNewerSessionOnTab =
         (hasPendingLockRef.current || inspectorLockRef.current || isInspectorFocusedRef.current || isSliderDragRef.current) &&
         inspectorLockTabIdRef.current === sessionTabId;
-      const protectedIds = hasNewerSessionOnTab
-        ? new Set([...inspectorWantedIdsRef.current, ...inspectorLockedIdsRef.current])
-        : new Set();
+      const canvasProtectedIds =
+        canvasActiveLockIdsRef?.current?.tabId === sessionTabId ? canvasActiveLockIdsRef.current.ids : null;
+      const hasCanvasDragOverlap = Boolean(
+        canvasProtectedIds && activeIds.some((id) => canvasProtectedIds.has(id))
+      );
+      const protectedIds = new Set([
+        ...(hasNewerSessionOnTab ? [...inspectorWantedIdsRef.current, ...inspectorLockedIdsRef.current] : []),
+        ...(canvasProtectedIds ? [...canvasProtectedIds] : []),
+      ]);
       const idsToUnlock = activeIds.filter((id) => !protectedIds.has(id));
 
       if (hadLock && isSameTab && idsToUnlock.length > 0) {
@@ -254,7 +261,7 @@ export function useSelectionActions(currentUser) {
         updateResults.every((ok) => ok === false);
 
       if (!allUpdatesFailed && isSameTab && sessionOriginals.length > 0) {
-        const currentElements = hasNewerSessionOnTab
+        const currentElements = (hasNewerSessionOnTab || hasCanvasDragOverlap)
           ? sessionSnapshotAfter.filter((el) => currentEls.some((item) => item.id === el.id))
           : sessionOriginals
               .map((orig) => currentEls.find((item) => item.id === orig.id))
@@ -295,7 +302,7 @@ export function useSelectionActions(currentUser) {
     } else {
       finalizeSession();
     }
-  }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
+  }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, canvasActiveLockIdsRef]);
 
   useEffect(() => {
     endTransformRef.current = handleEndInspectorTransform;
@@ -643,6 +650,12 @@ export function useSelectionActions(currentUser) {
   }, [selectedElementIds, elements, locks, currentUser, pushHistoryAction, setSelectedElementIds, setTabs, activeTabId, notify]);
 
   const handleClearDrawings = useCallback(async () => {
+    const initialSocket = getSocket();
+    if (!initialSocket || !initialSocket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
     const unlockableDrawingElements = elements
       .filter((el) => el.type === 'path' && !el.properties?.locked)
       .filter((el) => {

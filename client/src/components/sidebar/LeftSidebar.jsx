@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { SAMPLE_IMAGES } from '../../constants.js';
 import ActiveUsersWidget from './ActiveUsersWidget.jsx';
 import Icon from '../common/Icon.jsx';
+import { getSocket } from '../../lib/socket.js';
 import { useUploadStore } from '../../state/uploadStore.js';
 import { useUiStore } from '../../state/uiStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
@@ -384,6 +385,11 @@ export default function LeftSidebar({
   };
 
   const confirmPermanentAssetDelete = async (img) => {
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const confirmed = await confirm({
       title: 'Delete image?',
       message: `Delete "${img.name}" permanently? This removes it for everyone in this room and can't be undone.`,
@@ -935,6 +941,11 @@ export default function LeftSidebar({
               type="button"
               onClick={async (e) => {
                 e.stopPropagation();
+                const socket = getSocket();
+                if (!socket || !socket.connected) {
+                  notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+                  return;
+                }
                 const hasChildren = folder.children && folder.children.length > 0;
                 const hasActualAssets = assets.some((a) => a.folderId === folder.id);
                 const confirmMessage = (hasActualAssets || hasChildren)

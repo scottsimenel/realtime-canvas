@@ -1,12 +1,23 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest';
 
 // Mock React
+const hookEffects = [];
+let mockRefs = [];
+let mockRefIndex = 0;
 vi.mock('react', () => ({
   useCallback: (fn) => fn,
   useMemo: (fn) => fn(),
   useState: (init) => [typeof init === 'function' ? init() : init, vi.fn()],
-  useRef: (init) => ({ current: init }),
-  useEffect: () => {},
+  useRef: (init) => {
+    const idx = mockRefIndex++;
+    if (mockRefs[idx] === undefined) {
+      mockRefs[idx] = { current: init };
+    }
+    return mockRefs[idx];
+  },
+  useEffect: (fn) => {
+    hookEffects.push(fn);
+  },
   createContext: () => ({}),
   useContext: () => null,
 }));
@@ -96,11 +107,13 @@ vi.mock('../../../state/selectionStore.js', () => ({
   }),
 }));
 
+let mockCurrentRoomId = 'room-alpha';
 vi.mock('../../../state/uploadStore.js', () => ({
   useUploadStore: () => ({
     draggedElementId: null,
     setDraggedElementId: vi.fn(),
     setDragOverElementId: mockSetDragOverElementId,
+    currentRoomId: mockCurrentRoomId,
   }),
 }));
 
@@ -117,8 +130,12 @@ vi.mock('../../../state/uiStore.js', () => ({
 describe('useElementActions layer adjustment tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hookEffects.length = 0;
+    mockRefs = [];
+    mockRefIndex = 0;
     mockSocketListeners.clear();
     mockSocket.connected = true;
+    mockCurrentRoomId = 'room-alpha';
     mockViewportCenterRef.current = null;
     mockActiveTabId = 'tab-1';
     mockElements = [
@@ -317,5 +334,51 @@ describe('useElementActions layer adjustment tests', () => {
     expect(spawnedImage.x).toBeLessThanOrEqual(1400 - 75 + 30);
     expect(spawnedImage.y).toBeGreaterThanOrEqual(250 - 75 - 30);
     expect(spawnedImage.y).toBeLessThanOrEqual(250 - 75 + 30);
+  });
+
+  test('handleSpawnImage aborts silently if currentRoomId changes before image load completes', () => {
+    const cleanups = [];
+    hookEffects.length = 0;
+    mockRefIndex = 0;
+    const { handleSpawnImage } = useElementActions();
+    while (hookEffects.length > 0) {
+      const eff = hookEffects.shift();
+      const cleanup = eff();
+      if (typeof cleanup === 'function') cleanups.push(cleanup);
+    }
+
+    const originalImage = globalThis.Image;
+    let createdImage = null;
+    globalThis.Image = class FakeImage {
+      constructor() {
+        this.naturalWidth = 100;
+        this.naturalHeight = 100;
+        createdImage = this;
+      }
+      set src(_val) {}
+    };
+
+    try {
+      handleSpawnImage('/uploads/room-alpha/token.png');
+
+      // Switch room and re-render hook sharing the same refs so currentRoomIdRef updates
+      mockCurrentRoomId = 'room-beta';
+      mockRefIndex = 0;
+      useElementActions();
+      while (hookEffects.length > 0) {
+        const eff = hookEffects.shift();
+        eff();
+      }
+
+      mockSocket.emit.mockClear();
+      mockSetTabs.mockClear();
+      createdImage?.onload?.();
+
+      expect(mockSocket.emit).not.toHaveBeenCalled();
+      expect(mockSetTabs).not.toHaveBeenCalled();
+    } finally {
+      globalThis.Image = originalImage;
+      cleanups.forEach((fn) => fn());
+    }
   });
 });

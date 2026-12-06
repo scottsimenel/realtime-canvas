@@ -3,7 +3,8 @@ import { clearLockTimeout } from './elementHandler.js';
 
 export function registerTabHandlers(io, socket, roomManager) {
   const getRoomContext = () => {
-    const room = socket.roomId || socket.room || 'canvas-default';
+    const room = socket.roomId || socket.room;
+    if (!room) return null;
     const registry = roomManager.getOrCreateRoom(room);
     return { room, registry };
   };
@@ -17,7 +18,12 @@ export function registerTabHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') callback({ success: false, error: 'Board ID is required.' });
       return;
     }
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const newTab = registry.createTab(tabId, name);
     // Broadcast tab creation to other clients
     socket.to(room).emit(EVENTS.TAB_CREATED, { tab: newTab });
@@ -35,7 +41,12 @@ export function registerTabHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') callback({ success: false, error: 'Board ID is required.' });
       return;
     }
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const result = registry.deleteTab(tabId);
     if (result.success) {
       // Broadcast deletion to all other clients, including new user assignments and fallback tab
@@ -65,7 +76,12 @@ export function registerTabHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') callback({ success: false, error: 'Please enter a board name.' });
       return;
     }
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     const success = registry.renameTab(tabId, name);
     if (success) {
       socket.to(room).emit(EVENTS.TAB_RENAMED, { tabId, name });
@@ -84,7 +100,12 @@ export function registerTabHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') callback({ success: false, error: 'Board ID is required.' });
       return;
     }
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     // Release locks held by this user before switching tabs
     const releasedLocks = registry.releaseUserLocks(socket.id);
     if (releasedLocks && releasedLocks.length > 0) {

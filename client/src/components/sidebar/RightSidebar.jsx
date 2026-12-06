@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import InspectorWidget from './InspectorWidget.jsx';
 import Icon from '../common/Icon.jsx';
 import { EVENTS } from '../../../../shared/protocol.js';
@@ -90,6 +90,31 @@ export default function RightSidebar({
   const isSubmittingLayerNameRef = useRef(false);
   const layerButtonRefs = useRef(new Map());
   const closeButtonRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const layersSectionRef = useRef(null);
+  const layersScrollAnchorRef = useRef(null);
+
+  const captureLayersScrollAnchor = () => {
+    const layersEl = layersSectionRef.current;
+    if (!layersEl) return;
+    layersScrollAnchorRef.current = {
+      top: layersEl.getBoundingClientRect().top,
+    };
+  };
+
+  useLayoutEffect(() => {
+    const anchor = layersScrollAnchorRef.current;
+    if (!anchor) return;
+    layersScrollAnchorRef.current = null;
+    const container = scrollContainerRef.current;
+    const layersEl = layersSectionRef.current;
+    if (!container || !layersEl) return;
+    const nextTop = layersEl.getBoundingClientRect().top;
+    const delta = nextTop - anchor.top;
+    if (delta !== 0) {
+      container.scrollTop += delta;
+    }
+  }, [selectedElementIds, elements]);
 
   const restoreLayerFocus = (layerId) => {
     setTimeout(() => {
@@ -226,6 +251,7 @@ export default function RightSidebar({
             (!Array.isArray(response.deletedIds) || response.deletedIds.includes(el.id))
         );
         if (deletedOk) {
+          captureLayersScrollAnchor();
           setTabs((prev) =>
             prev.map((tab) =>
               tab.id === targetTabId
@@ -286,7 +312,7 @@ export default function RightSidebar({
       : `${elements.length} ${elements.length === 1 ? 'item' : 'items'}`;
 
     return (
-      <div className="space-y-4">
+      <div ref={layersSectionRef} className="space-y-4">
         {/* Title & Count */}
         <div className="flex items-center justify-between border-b border-slate-800/85 pb-2">
           <h2 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
@@ -476,6 +502,7 @@ export default function RightSidebar({
                         }}
                         type="button"
                         onClick={(e) => {
+                          captureLayersScrollAnchor();
                           if (e.shiftKey || e.ctrlKey || e.metaKey) {
                             setSelectedElementIds((prev) =>
                               prev.includes(el.id)
@@ -566,6 +593,7 @@ export default function RightSidebar({
                         disabled={isLockedByOther}
                         onClick={(e) => {
                           e.stopPropagation();
+                          captureLayersScrollAnchor();
                           handleToggleSelectionLock(el.id);
                         }}
                         aria-label={el.properties?.locked ? `Unlock ${displayName}` : `Lock ${displayName}`}
@@ -807,7 +835,7 @@ export default function RightSidebar({
       </div>
 
       {/* Content */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-5 custom-scrollbar">
+      <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-5 custom-scrollbar">
         {selectedElementIds.length > 0 ? (
           <div className="space-y-5 animate-in fade-in duration-200">
             <InspectorWidget

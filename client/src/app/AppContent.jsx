@@ -100,6 +100,7 @@ export default function AppContent({
     savesError,
     isSaving,
     pendingSaveId,
+    pendingSaveAction,
     fetchSaves,
     handleCreateSave,
     handleOverwriteSave,
@@ -708,6 +709,7 @@ export default function AppContent({
           error={savesError}
           isSaving={isSaving}
           pendingSaveId={pendingSaveId}
+          pendingSaveAction={pendingSaveAction}
           onRetry={fetchSaves}
           onClose={() => setShowSavesModal(false)}
           onCreateSave={handleCreateSave}

@@ -17,6 +17,7 @@ export function SelectionProvider({ children }) {
 
   const inspectorLockRef = useRef(false);
   const originalInspectorElementsRef = useRef([]);
+  const canvasActiveLockIdsRef = useRef({ tabId: null, ids: new Set() });
 
   const [prevSelectedElementIds, setPrevSelectedElementIds] = useState([]);
   const [prevElements, setPrevElements] = useState([]);
@@ -68,7 +69,8 @@ export function SelectionProvider({ children }) {
     isInspectorFocused,
     setIsInspectorFocused,
     inspectorLockRef,
-    originalInspectorElementsRef
+    originalInspectorElementsRef,
+    canvasActiveLockIdsRef
   };
 
   // eslint-disable-next-line react-hooks/refs

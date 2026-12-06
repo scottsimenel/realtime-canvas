@@ -495,6 +495,54 @@ describe('uploadStore behavioral unit tests', () => {
     }
   });
 
+  test('clearUploadState aborts and invalidates in-flight upload across room leave/switch', async () => {
+    const origFetch = globalThis.fetch;
+    let resolveUploadFetch = null;
+    let observedSignal = null;
+    globalThis.fetch = vi.fn((_url, init) => {
+      observedSignal = init?.signal;
+      return new Promise((resolve) => {
+        resolveUploadFetch = resolve;
+      });
+    });
+
+    try {
+      UploadProvider({ children: null });
+      let store = reactMockValueCapture.captured;
+      const uploadPromise = store.handleImageUpload(
+        [{ name: 'dungeon.png', type: 'image/png', size: 1024 }],
+        'room-alpha'
+      );
+
+      stateIndex = 0;
+      UploadProvider({ children: null });
+      store = reactMockValueCapture.captured;
+      expect(store.isUploading).toBe(true);
+      expect(observedSignal?.aborted).toBe(false);
+
+      // User leaves Room A / switches to Room B while fetch is still pending
+      store.clearUploadState();
+      expect(observedSignal?.aborted).toBe(true);
+
+      resolveUploadFetch?.({
+        json: async () => ({
+          success: true,
+          files: [{ originalname: 'dungeon.png', filename: 'dungeon.png', url: '/uploads/room-alpha/dungeon.png' }],
+        }),
+      });
+      await uploadPromise;
+
+      stateIndex = 0;
+      UploadProvider({ children: null });
+      store = reactMockValueCapture.captured;
+      expect(store.isUploading).toBe(false);
+      expect(store.assets).toEqual([]);
+      expect(mockSocket.emit).not.toHaveBeenCalledWith('asset-create', expect.anything(), expect.anything());
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
   test('useUploadStore throws error outside provider', () => {
     reactMockValueCapture.captured = null;
     expect(() => useUploadStore()).toThrowError('useUploadStore must be used within an UploadProvider');

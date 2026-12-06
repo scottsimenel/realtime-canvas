@@ -1,5 +1,5 @@
 import { EVENTS } from '../../../shared/protocol.js';
-import { createContext, useContext, useState, useCallback, useMemo, createElement } from 'react';
+import { createContext, useContext, useState, useCallback, useMemo, useRef, createElement } from 'react';
 import { SOCKET_URL, getSocket } from '../lib/socket.js';
 import { newAssetId, newFolderId } from '../lib/ids.js';
 import { SAMPLE_IMAGES } from '../constants.js';
@@ -66,8 +66,20 @@ export function UploadProvider({ children }) {
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'presets' | 'uploads'
   const [folders, setFolders] = useState([]);
   const [currentRoomId, setCurrentRoomId] = useState('canvas-default');
+  const uploadSessionRef = useRef(0);
+  const activeUploadControllersRef = useRef(new Set());
 
   const clearUploadState = useCallback(() => {
+    uploadSessionRef.current += 1;
+    activeUploadControllersRef.current.forEach((controller) => {
+      try {
+        controller.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    });
+    activeUploadControllersRef.current.clear();
+    setIsUploading(false);
     setAssets([]);
     setFolders([]);
     setSearchQuery('');
@@ -155,14 +167,22 @@ export function UploadProvider({ children }) {
     });
 
     const room = (targetRoomId || currentRoomId || 'canvas-default').trim();
+    const sessionId = uploadSessionRef.current;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) {
+      activeUploadControllersRef.current.add(controller);
+    }
 
     try {
       const response = await fetch(`${SOCKET_URL}/api/upload?roomId=${encodeURIComponent(room)}`, {
         method: 'POST',
         body: formData,
+        ...(controller ? { signal: controller.signal } : {}),
       });
+      if (uploadSessionRef.current !== sessionId) return;
 
       const data = await response.json();
+      if (uploadSessionRef.current !== sessionId) return;
       if (data.success && data.files) {
         const socket = getSocket();
         if (!socket || !socket.connected) {
@@ -191,6 +211,10 @@ export function UploadProvider({ children }) {
 
           return new Promise((resolve) => {
             emitUploadRequest(socket, EVENTS.ASSET_CREATE, { asset: newAsset }, (res) => {
+              if (uploadSessionRef.current !== sessionId) {
+                resolve();
+                return;
+              }
               if (res && res.success && res.asset) {
                 addedCount += 1;
                 setAssets((prev) => [...prev.filter((a) => a.id !== res.asset.id), res.asset]);
@@ -205,6 +229,7 @@ export function UploadProvider({ children }) {
         });
 
         await Promise.all(createPromises);
+        if (uploadSessionRef.current !== sessionId) return;
 
         if (disconnectedCount > 0) {
           const msg = addedCount > 0
@@ -230,12 +255,20 @@ export function UploadProvider({ children }) {
         notify({ type: 'error', message: msg });
       }
     } catch (err) {
+      if (err?.name === 'AbortError' || uploadSessionRef.current !== sessionId) {
+        return;
+      }
       console.error('Error uploading images:', err);
       const msg = "Couldn't reach the server. Check your connection and try again.";
       setUploadError(msg);
       notify({ type: 'error', message: msg });
     } finally {
-      setIsUploading(false);
+      if (controller) {
+        activeUploadControllersRef.current.delete(controller);
+      }
+      if (uploadSessionRef.current === sessionId) {
+        setIsUploading(false);
+      }
     }
   }, [currentRoomId, notify]);
 
@@ -703,6 +736,7 @@ export function UploadProvider({ children }) {
     clearUploadState
   ]);
 
+  // eslint-disable-next-line react-hooks/refs
   return createElement(UploadContext.Provider, { value }, children);
 }
 

@@ -5,6 +5,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { RoomManager } from '../roomManager.js';
 import { sanitizeRoomId } from '../registry.js';
+import { registerElementHandlers } from '../handlers/elementHandler.js';
+import { registerTabHandlers } from '../handlers/tabHandler.js';
+import { registerSaveHandlers } from '../handlers/saveHandler.js';
+import { EVENTS } from '../../shared/protocol.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -370,5 +374,55 @@ describe('RoomManager & Multi-Room Isolation Tests', () => {
     assert.strictEqual(preserved.x, 40);
     assert.strictEqual(preserved.properties.locked, true);
     assert.strictEqual(preserved.properties.fill, '#10b981');
+  });
+
+  it('rejects unroomed sockets across element, tab, and save handlers instead of mutating canvas-default', () => {
+    const listeners = {};
+    const mockSocket = {
+      id: 'lobby-sock-1',
+      roomId: null,
+      room: null,
+      on(evt, handler) {
+        listeners[evt] = handler;
+      },
+      to() {
+        return { emit() {} };
+      },
+    };
+    const mockIo = {
+      emit() {},
+      to() {
+        return { emit() {} };
+      },
+    };
+    let getOrCreateCount = 0;
+    const mockRoomManager = {
+      getOrCreateRoom() {
+        getOrCreateCount += 1;
+        throw new Error('Should not resolve a room registry for unroomed sockets');
+      },
+      listRooms() {
+        return [];
+      },
+    };
+
+    registerElementHandlers(mockIo, mockSocket, mockRoomManager);
+    registerTabHandlers(mockIo, mockSocket, mockRoomManager);
+    registerSaveHandlers(mockIo, mockSocket, mockRoomManager);
+
+    const results = [];
+    listeners[EVENTS.ELEMENT_CREATE](
+      { element: { id: 'el-lobby', type: 'rectangle', x: 0, y: 0 }, tabId: 'tab-default' },
+      (res) => results.push(res)
+    );
+    listeners[EVENTS.TAB_CREATE]({ tabId: 'tab-2', name: 'Leak' }, (res) => results.push(res));
+    listeners[EVENTS.SAVE_LIST]((res) => results.push(res));
+    listeners[EVENTS.SAVE_CREATE]({ name: 'Leak Save' }, (res) => results.push(res));
+
+    assert.strictEqual(getOrCreateCount, 0);
+    assert.strictEqual(results.length, 4);
+    results.forEach((res) => {
+      assert.deepStrictEqual(res, { success: false, error: 'Not in a room.' });
+    });
   });
 });

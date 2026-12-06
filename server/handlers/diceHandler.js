@@ -11,7 +11,8 @@ export function registerDiceHandlers(io, socket, roomManager) {
     const safeModifier = Number.isFinite(parsedModifier)
       ? Math.max(-99, Math.min(99, parsedModifier))
       : 0;
-    const room = socket.roomId || socket.room || 'canvas-default';
+    const room = socket.roomId || socket.room;
+    if (!room) return;
     const registry = roomManager.getRoom(room);
 
     const user = registry?.users?.get(socket.id);

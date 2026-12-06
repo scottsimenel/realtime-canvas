@@ -2,7 +2,8 @@ import { EVENTS } from '../../shared/protocol.js';
 
 export function registerSaveHandlers(io, socket, roomManager) {
   const getRoomContext = () => {
-    const room = socket.roomId || socket.room || 'canvas-default';
+    const room = socket.roomId || socket.room;
+    if (!room) return null;
     const registry = roomManager.getOrCreateRoom(room);
     return { room, registry };
   };
@@ -12,7 +13,12 @@ export function registerSaveHandlers(io, socket, roomManager) {
    */
   socket.on(EVENTS.SAVE_CREATE, (data, callback) => {
     const { name } = data || {};
-    const { registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { registry } = ctx;
     try {
       const save = registry.saveState(name);
       io.emit(EVENTS.ROOMS_UPDATED, roomManager.listRooms());
@@ -31,7 +37,12 @@ export function registerSaveHandlers(io, socket, roomManager) {
    * Handle save listing for the active room.
    */
   socket.on(EVENTS.SAVE_LIST, (callback) => {
-    const { registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { registry } = ctx;
     try {
       const saves = registry.listSaves();
       if (typeof callback === 'function') {
@@ -57,7 +68,12 @@ export function registerSaveHandlers(io, socket, roomManager) {
       return;
     }
 
-    const { room, registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { room, registry } = ctx;
     try {
       const success = registry.loadState(saveId);
       if (success) {
@@ -109,7 +125,12 @@ export function registerSaveHandlers(io, socket, roomManager) {
       return;
     }
 
-    const { registry } = getRoomContext();
+    const ctx = getRoomContext();
+    if (!ctx) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room.' });
+      return;
+    }
+    const { registry } = ctx;
     try {
       const success = registry.deleteSave(saveId);
       if (success) {

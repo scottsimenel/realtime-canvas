@@ -5,16 +5,33 @@
 const PROFILE_NAME_KEY = 'canvas_user_name';
 const PROFILE_COLOR_KEY = 'canvas_user_color';
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'range',
+  'checkbox',
+  'radio',
+  'color',
+  'file',
+  'button',
+  'submit',
+  'reset',
+  'image',
+]);
+
 /**
  * Returns true when an element is an editable text control where global shortcuts should be ignored.
+ * Non-text inputs (range sliders, checkboxes, color pickers, file inputs, etc.) allow workspace shortcuts.
  * @param {EventTarget|Element|null} target - Event target element.
  * @returns {boolean}
  */
 export function isEditableTarget(target) {
   if (!target || typeof target !== 'object') return false;
   const tagName = target.tagName;
-  if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') {
+  if (tagName === 'TEXTAREA' || tagName === 'SELECT') {
     return true;
+  }
+  if (tagName === 'INPUT') {
+    const inputType = typeof target.type === 'string' ? target.type.toLowerCase() : 'text';
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
   }
   return Boolean(target.isContentEditable);
 }

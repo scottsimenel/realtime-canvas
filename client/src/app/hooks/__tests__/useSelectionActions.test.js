@@ -80,6 +80,7 @@ let mockSelectedElementIds = [];
 let mockIsInspectorFocused = false;
 const mockInspectorLockRef = { current: false };
 const mockOriginalInspectorElementsRef = { current: [] };
+const mockCanvasActiveLockIdsRef = { current: { tabId: null, ids: new Set() } };
 
 const mockSetTabs = vi.fn((updater) => {
   mockTabs = typeof updater === 'function' ? updater(mockTabs) : updater;
@@ -116,6 +117,7 @@ vi.mock('../../../state/selectionStore.js', () => ({
     setIsInspectorFocused: mockSetIsInspectorFocused,
     inspectorLockRef: mockInspectorLockRef,
     originalInspectorElementsRef: mockOriginalInspectorElementsRef,
+    canvasActiveLockIdsRef: mockCanvasActiveLockIdsRef,
   }),
 }));
 
@@ -362,5 +364,45 @@ describe('useSelectionActions', () => {
     const historyCallsBefore = mockPushHistoryAction.mock.calls.length;
     first.handleInspectorChange({ width: 175 });
     expect(mockPushHistoryAction.mock.calls.length).toBe(historyCallsBefore + 1);
+  });
+
+  test('blur-to-canvas drag handoff preserves canvas drag lock and fails fast offline in handleClearDrawings', async () => {
+    mockCanvasActiveLockIdsRef.current = { tabId: null, ids: new Set() };
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      if (event === EVENTS.ELEMENT_LOCK) {
+        ack?.({ success: true, lockedIds: ['el-1'] });
+      } else if (event === EVENTS.ELEMENT_UPDATE) {
+        ack?.({ success: true });
+      }
+    });
+
+    beginHookRender();
+    const actions = useSelectionActions({ id: 'user-1' });
+    flushHookEffects();
+
+    actions.handleStartInspectorTransform();
+    actions.handleInspectorChange({ width: 160 });
+
+    // Simulate pointerdown on canvas grabbing el-1 right as inspector input blurs
+    mockCanvasActiveLockIdsRef.current = { tabId: 'tab-1', ids: new Set(['el-1']) };
+    actions.handleEndInspectorTransform({ source: 'focus' });
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockSocket.emit).not.toHaveBeenCalledWith(EVENTS.ELEMENT_UNLOCK, expect.anything());
+    expect(mockLocks['el-1']).toBe('user-1');
+
+    // handleClearDrawings fails fast offline without opening confirm dialog
+    mockCanvasActiveLockIdsRef.current = { tabId: null, ids: new Set() };
+    mockSocket.connected = false;
+    mockConfirm.mockClear();
+    mockNotify.mockClear();
+    await actions.handleClearDrawings();
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Offline — waiting to reconnect.',
+    });
   });
 });

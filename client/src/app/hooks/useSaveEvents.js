@@ -25,6 +25,7 @@ export function useSaveEvents({ setUsers } = {}) {
   const [savesError, setSavesError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [pendingSaveId, setPendingSaveId] = useState(null);
+  const [pendingSaveAction, setPendingSaveAction] = useState(null);
   const isMountedRef = useRef(true);
   const pendingRequestsRef = useRef(new Set());
   const isActionPendingRef = useRef(false);
@@ -138,6 +139,11 @@ export function useSaveEvents({ setUsers } = {}) {
 
   const handleOverwriteSave = useCallback(async (save) => {
     if (isActionPendingRef.current || !save?.name) return;
+    const precheckSocket = getSocket();
+    if (!precheckSocket || !precheckSocket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const confirmed = await confirm({
       title: 'Overwrite save?',
       message: `Overwrite "${save.name}" with the current room? This replaces the older save.`,
@@ -155,10 +161,12 @@ export function useSaveEvents({ setUsers } = {}) {
 
     isActionPendingRef.current = true;
     setPendingSaveId(save.id);
+    setPendingSaveAction('overwrite');
     const req = trackRequest((reason) => {
       isActionPendingRef.current = false;
       if (reason !== 'unmount' && isMountedRef.current) {
         setPendingSaveId(null);
+        setPendingSaveAction(null);
         notify({
           type: reason === 'disconnect' ? 'warning' : 'error',
           message:
@@ -175,6 +183,7 @@ export function useSaveEvents({ setUsers } = {}) {
           if (!req.finish()) return;
           isActionPendingRef.current = false;
           setPendingSaveId(null);
+          setPendingSaveAction(null);
           notify({
             type: 'warning',
             message: `Saved "${save.name}", but disconnected before removing the older copy.`,
@@ -186,6 +195,7 @@ export function useSaveEvents({ setUsers } = {}) {
           if (!req.finish()) return;
           isActionPendingRef.current = false;
           setPendingSaveId(null);
+          setPendingSaveAction(null);
           fetchSaves();
           if (deleteRes && deleteRes.success !== false) {
             notify({ type: 'success', message: `Updated save "${save.name}".`, duration: 2800 });
@@ -197,6 +207,7 @@ export function useSaveEvents({ setUsers } = {}) {
         if (!req.finish()) return;
         isActionPendingRef.current = false;
         setPendingSaveId(null);
+        setPendingSaveAction(null);
         notify({ type: 'error', message: "Couldn't overwrite that save." });
       }
     });
@@ -204,6 +215,11 @@ export function useSaveEvents({ setUsers } = {}) {
 
   const handleLoadSave = useCallback(async (saveId, onLoadSuccess) => {
     if (isActionPendingRef.current) return;
+    const precheckSocket = getSocket();
+    if (!precheckSocket || !precheckSocket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const confirmed = await confirm({
       title: 'Load save?',
       message: 'This replaces the current room for everyone here.',
@@ -221,10 +237,12 @@ export function useSaveEvents({ setUsers } = {}) {
 
     isActionPendingRef.current = true;
     setPendingSaveId(saveId);
+    setPendingSaveAction('load');
     const req = trackRequest((reason) => {
       isActionPendingRef.current = false;
       if (reason !== 'unmount' && isMountedRef.current) {
         setPendingSaveId(null);
+        setPendingSaveAction(null);
         notify({
           type: reason === 'disconnect' ? 'warning' : 'error',
           message:
@@ -238,6 +256,7 @@ export function useSaveEvents({ setUsers } = {}) {
       if (!req.finish()) return;
       isActionPendingRef.current = false;
       setPendingSaveId(null);
+      setPendingSaveAction(null);
       if (res && res.success) {
         if (onLoadSuccess) onLoadSuccess();
       } else {
@@ -249,6 +268,11 @@ export function useSaveEvents({ setUsers } = {}) {
 
   const handleDeleteSave = useCallback(async (saveId, saveName = 'this save') => {
     if (isActionPendingRef.current) return;
+    const precheckSocket = getSocket();
+    if (!precheckSocket || !precheckSocket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const confirmed = await confirm({
       title: 'Delete save?',
       message: `Delete "${saveName}"? This can't be undone.`,
@@ -266,10 +290,12 @@ export function useSaveEvents({ setUsers } = {}) {
 
     isActionPendingRef.current = true;
     setPendingSaveId(saveId);
+    setPendingSaveAction('delete');
     const req = trackRequest((reason) => {
       isActionPendingRef.current = false;
       if (reason !== 'unmount' && isMountedRef.current) {
         setPendingSaveId(null);
+        setPendingSaveAction(null);
         notify({
           type: reason === 'disconnect' ? 'warning' : 'error',
           message:
@@ -283,6 +309,7 @@ export function useSaveEvents({ setUsers } = {}) {
       if (!req.finish()) return;
       isActionPendingRef.current = false;
       setPendingSaveId(null);
+      setPendingSaveAction(null);
       if (res && res.success) {
         fetchSaves();
         notify({ type: 'info', message: `Deleted "${saveName}".`, duration: 2500 });
@@ -350,6 +377,7 @@ export function useSaveEvents({ setUsers } = {}) {
     savesError,
     isSaving,
     pendingSaveId,
+    pendingSaveAction,
     fetchSaves,
     handleCreateSave,
     handleOverwriteSave,

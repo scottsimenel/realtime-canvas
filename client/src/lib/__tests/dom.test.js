@@ -14,8 +14,17 @@ import {
 } from '../dom.js';
 
 describe('dom helpers', () => {
-  test('isEditableTarget detects inputs, textareas, selects, and contentEditable', () => {
+  test('isEditableTarget detects text inputs, textareas, selects, and contentEditable while allowing non-text controls', () => {
     expect(isEditableTarget({ tagName: 'INPUT' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'text' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'number' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'search' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'range' })).toBe(false);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'checkbox' })).toBe(false);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'radio' })).toBe(false);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'color' })).toBe(false);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'file' })).toBe(false);
+    expect(isEditableTarget({ tagName: 'INPUT', type: 'button' })).toBe(false);
     expect(isEditableTarget({ tagName: 'TEXTAREA' })).toBe(true);
     expect(isEditableTarget({ tagName: 'SELECT' })).toBe(true);
     expect(isEditableTarget({ tagName: 'DIV', isContentEditable: true })).toBe(true);

@@ -24,8 +24,20 @@ export function useElementActions() {
   const {
     draggedElementId,
     setDraggedElementId,
-    setDragOverElementId
+    setDragOverElementId,
+    currentRoomId,
   } = useUploadStore();
+  const isMountedRef = useRef(true);
+  const currentRoomIdRef = useRef(currentRoomId);
+  useEffect(() => {
+    currentRoomIdRef.current = currentRoomId;
+  }, [currentRoomId]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const activeTabIdRef = useRef(activeTabId);
   useEffect(() => {
     activeTabIdRef.current = activeTabId;
@@ -122,6 +134,7 @@ export function useElementActions() {
       }
 
       const targetTabId = activeTabId;
+      const originRoomId = currentRoomIdRef.current;
       const updateTabElements = (updater) => {
         if (typeof setTabs === 'function') {
           setTabs((prev) =>
@@ -138,6 +151,9 @@ export function useElementActions() {
       img.src = getFullUrl(url);
 
       const spawnWithDimensions = (w, h) => {
+        if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) {
+          return;
+        }
         const currentSocket = getSocket();
         if (!currentSocket || !currentSocket.connected) {
           notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
@@ -182,6 +198,9 @@ export function useElementActions() {
         }
 
         emitSocketRequest(currentSocket, EVENTS.ELEMENT_CREATE, { element, tabId: targetTabId }, (response) => {
+          if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) {
+            return;
+          }
           if (!response || !response.success) {
             updateTabElements((prev) => prev.filter((el) => el.id !== id));
             setSelectedElementIds((prev) => prev.filter((selId) => selId !== id));
@@ -204,6 +223,7 @@ export function useElementActions() {
       };
 
       img.onload = () => {
+        if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) return;
         const w = img.naturalWidth || 160;
         const h = img.naturalHeight || 110;
 
@@ -222,6 +242,7 @@ export function useElementActions() {
       };
 
       img.onerror = () => {
+        if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) return;
         console.error('Failed to load image native dimensions:', url);
         spawnWithDimensions(Math.round(160 * (150 / 110)), 150);
       };

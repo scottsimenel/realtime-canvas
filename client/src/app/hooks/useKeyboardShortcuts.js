@@ -197,6 +197,15 @@ export function useKeyboardShortcuts() {
 
       // Arrow key nudging
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && selectedElementIds.length > 0) {
+        const focusedInput = e.target?.tagName === 'INPUT'
+          ? e.target
+          : document.activeElement?.tagName === 'INPUT'
+            ? document.activeElement
+            : null;
+        const focusedType = typeof focusedInput?.type === 'string' ? focusedInput.type.toLowerCase() : '';
+        if (focusedType === 'range' || focusedType === 'radio') {
+          return;
+        }
         e.preventDefault();
         const socket = getSocket();
         if (!socket || !socket.connected) {
