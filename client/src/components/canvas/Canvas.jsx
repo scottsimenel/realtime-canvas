@@ -2,6 +2,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
 import { isEditableTarget, getContrastingTextColor } from '../../lib/dom.js';
+import { getFullUrl } from '../../lib/url.js';
 import { useUiStore } from '../../state/uiStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
 import {
@@ -356,7 +357,7 @@ export default function Canvas({
 
     if (showBackground && backgroundImageUrl) {
       const img = new Image();
-      img.src = backgroundImageUrl;
+      img.src = getFullUrl(backgroundImageUrl);
       img.onload = () => {
         const fitted = getFittedDimensions(img.width, img.height);
         const imgRatio = img.width / img.height;
@@ -398,18 +399,6 @@ export default function Canvas({
     setRedrawTrigger((prev) => prev + 1);
   }, []);
 
-  const getFullUrl = useCallback((url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-      return url;
-    }
-    const socketUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-      ? 'http://localhost:5000'
-      : window.location.origin;
-    const path = url.startsWith('/') ? url : `/${url}`;
-    return `${socketUrl}${path}`;
-  }, []);
-
   // Get image from cache or load it (dedupes in-flight loads and retries failed loads after 10s)
   const getOrLoadImage = useCallback((rawUrl) => {
     if (!rawUrl) return null;
@@ -437,7 +426,7 @@ export default function Canvas({
       triggerRedraw();
     };
     return null;
-  }, [triggerRedraw, getFullUrl]);
+  }, [triggerRedraw]);
 
   // Set up resize observer to keep canvas sized correctly
   useEffect(() => {
@@ -1330,7 +1319,8 @@ export default function Canvas({
       }
 
       const eraserRad = eraserSize / 2;
-      const elementsToErase = elements.filter(
+      const currentEls = elementsRef.current || [];
+      const elementsToErase = currentEls.filter(
         (el) => el.type === 'path' && checkEraserIntersectsPath(coords.x, coords.y, eraserRad, el)
       );
 
@@ -1352,10 +1342,12 @@ export default function Canvas({
           });
 
           if (toDeleteIds.length > 0) {
-            setElements((prev) => [
-              ...prev.filter((el) => !toDeleteIds.includes(el.id)),
+            const nextEls = [
+              ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
               ...toCreateElements,
-            ]);
+            ];
+            elementsRef.current = nextEls;
+            setElements(nextEls);
             setSelectedElementIds((prev) =>
               prev.filter((id) => !toDeleteIds.includes(id))
             );

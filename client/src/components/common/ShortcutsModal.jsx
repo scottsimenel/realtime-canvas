@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Icon from './Icon.jsx';
+import { useNotificationStore } from '../../state/notificationStore.js';
 
 const SHORTCUT_GROUPS = [
   {
@@ -46,6 +47,7 @@ const SHORTCUT_GROUPS = [
  * Displays an accessible keyboard and gesture reference dialog.
  */
 export default function ShortcutsModal({ onClose }) {
+  const { confirmDialog } = useNotificationStore();
   const modalRef = useRef(null);
   const closeBtnRef = useRef(null);
   const previousFocusRef = useRef(null);
@@ -53,10 +55,21 @@ export default function ShortcutsModal({ onClose }) {
   useEffect(() => {
     previousFocusRef.current = document.activeElement;
     const timer = setTimeout(() => closeBtnRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(timer);
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (confirmDialog) return undefined;
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
         return;
       }
@@ -79,13 +92,9 @@ export default function ShortcutsModal({ onClose }) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
-      }
     };
-  }, [onClose]);
+  }, [onClose, confirmDialog]);
 
   return (
     <div

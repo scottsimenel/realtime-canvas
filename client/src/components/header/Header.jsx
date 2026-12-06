@@ -3,6 +3,7 @@ import ActiveUsersWidget from '../sidebar/ActiveUsersWidget.jsx';
 import Icon from '../common/Icon.jsx';
 import { copyTextToClipboard } from '../../lib/dom.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
+import { useUiStore } from '../../state/uiStore.js';
 
 export default function Header({
   showHeader,
@@ -21,7 +22,8 @@ export default function Header({
   onOpenShortcuts,
   onLeaveRoom,
 }) {
-  const { notify } = useNotificationStore();
+  const { notify, confirmDialog } = useNotificationStore();
+  const { showShortcutsModal, showSavesModal } = useUiStore();
   const [showUsersPopover, setShowUsersPopover] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
@@ -48,6 +50,9 @@ export default function Header({
       }
     };
     const handleKeyDown = (e) => {
+      if (confirmDialog || showShortcutsModal || showSavesModal) {
+        return;
+      }
       if (e.key === 'Escape') {
         closeUsersPopover(true);
       }
@@ -58,7 +63,7 @@ export default function Header({
       document.removeEventListener('pointerdown', handleOutsideClick);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showUsersPopover]);
+  }, [showUsersPopover, confirmDialog, showShortcutsModal, showSavesModal]);
 
   const handleCopyInvite = async () => {
     try {
@@ -105,7 +110,11 @@ export default function Header({
       }`}
     >
       <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-500/20 shrink-0">
+        <div
+          className={`${
+            isEditingName ? 'hidden sm:flex' : 'flex'
+          } w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 items-center justify-center text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-500/20 shrink-0`}
+        >
           AG
         </div>
         <div className="min-w-0">
@@ -121,7 +130,7 @@ export default function Header({
               type="button"
               onClick={handleCopyInvite}
               aria-label="Copy invite link"
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border transition flex items-center gap-1 cursor-pointer select-none active:scale-95 shrink-0 ${
+              className={`min-h-[26px] text-[10px] font-mono px-2 py-1 rounded border transition flex items-center gap-1 cursor-pointer select-none active:scale-95 shrink-0 ${
                 copied
                   ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
                   : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:text-indigo-300 hover:border-indigo-500/50'
@@ -242,7 +251,7 @@ export default function Header({
             <div
               role="dialog"
               aria-label="In this room"
-              className="absolute top-full pt-2 right-0 z-50 animate-in fade-in duration-150"
+              className="fixed top-16 right-2 sm:absolute sm:top-full sm:right-0 sm:pt-2 z-50 animate-in fade-in duration-150"
             >
               <div className="w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-slate-950/95 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 text-left">
                 <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
@@ -314,7 +323,7 @@ export default function Header({
             <button
               ref={nameButtonRef}
               type="button"
-              className="flex items-center gap-1 group cursor-pointer max-w-[48px] sm:max-w-[140px] rounded px-1 py-0.5 hover:bg-slate-800/50 transition"
+              className="min-h-[26px] flex items-center gap-1 group cursor-pointer max-w-[54px] sm:max-w-[140px] rounded px-1.5 py-1 hover:bg-slate-800/50 transition"
               onClick={() => {
                 setTempName(currentUser?.name || '');
                 setIsEditingName(true);

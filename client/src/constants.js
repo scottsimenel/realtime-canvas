@@ -40,8 +40,8 @@ export const SAMPLE_IMAGES = [
 ];
 
 export const RANDOM_ROOM_PREFIXES = [
-  'realm',
-  'canvas',
+  'keep',
+  'citadel',
   'nexus',
   'spire',
   'vault',

@@ -471,8 +471,7 @@ function InspectorWidgetContent({
                   const allSameOpacity = shapesSelected.every((el) => el.properties?.fillOpacity === firstFillOpacity);
                   return allSameOpacity ? (firstFillOpacity !== undefined ? firstFillOpacity : 1) : 1;
                 })()}
-                onMouseDown={handleStartInspectorTransform}
-                onTouchStart={handleStartInspectorTransform}
+                onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
                 onMouseUp={handleEndInspectorTransform}
                 onTouchEnd={handleEndInspectorTransform}
                 onChange={(e) => handleInspectorChange({ properties: { fillOpacity: parseFloat(e.target.value) } })}
@@ -564,8 +563,7 @@ function InspectorWidgetContent({
                         const allSameWidth = shapesSelected.every((el) => el.properties?.strokeWidth === firstStrokeWidth);
                         return allSameWidth ? (firstStrokeWidth !== undefined ? firstStrokeWidth : 2) : 2;
                       })()}
-                      onMouseDown={handleStartInspectorTransform}
-                      onTouchStart={handleStartInspectorTransform}
+                      onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
                       onChange={(e) => handleInspectorChange({ properties: { strokeWidth: parseInt(e.target.value, 10) } })}
@@ -596,8 +594,7 @@ function InspectorWidgetContent({
                         const allSameOpacity = shapesSelected.every((el) => el.properties?.strokeOpacity === firstStrokeOpacity);
                         return allSameOpacity ? (firstStrokeOpacity !== undefined ? firstStrokeOpacity : 1) : 1;
                       })()}
-                      onMouseDown={handleStartInspectorTransform}
-                      onTouchStart={handleStartInspectorTransform}
+                      onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
                       onChange={(e) => handleInspectorChange({ properties: { strokeOpacity: parseFloat(e.target.value) } })}

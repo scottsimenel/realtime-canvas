@@ -60,7 +60,7 @@ const upload = multer({
     if (extname && mimetype) {
       return cb(null, true);
     }
-    cb(new Error('Only PNG, JPG, GIF, and WebP images are supported.'));
+    cb(Object.assign(new Error('Only PNG, JPG, GIF, and WebP images are supported.'), { isUserFacing: true }));
   }
 });
 
@@ -97,7 +97,10 @@ app.use('/api/upload', (err, req, res, next) => {
     }
     return res.status(400).json({ success: false, error: 'Could not upload images. Please try again.' });
   } else if (err) {
-    return res.status(400).json({ success: false, error: err.message || 'Could not upload images. Please try again.' });
+    return res.status(400).json({
+      success: false,
+      error: err.isUserFacing ? err.message : 'Could not upload images. Please try again.'
+    });
   }
   next();
 });

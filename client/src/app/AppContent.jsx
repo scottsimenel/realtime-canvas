@@ -175,10 +175,19 @@ export default function AppContent({
   useKeyboardShortcuts();
   useZenModeShortcut();
 
-  // Clear selection when active tab changes
+  // Clear selection when active tab changes and sync local user tab indicator
   useEffect(() => {
     setSelectedElementIds([]);
-  }, [activeTabId, setSelectedElementIds]);
+    if (currentUser?.id && activeTabId) {
+      setUsers((prev) => {
+        const needsUpdate = prev.some(
+          (u) => u.id === currentUser.id && (u.activeTabId || 'tab-default') !== activeTabId
+        );
+        if (!needsUpdate) return prev;
+        return prev.map((u) => (u.id === currentUser.id ? { ...u, activeTabId } : u));
+      });
+    }
+  }, [activeTabId, currentUser?.id, setSelectedElementIds, setUsers]);
 
   const {
     mixedDice, setMixedDice,

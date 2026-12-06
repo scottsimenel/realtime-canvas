@@ -15,7 +15,7 @@ const baseSavesDir = path.join(__dirname, 'saves');
  * @returns {string}
  */
 function formatRoomName(id) {
-  if (!id || id === 'canvas-default') return 'Main Room';
+  if (!id || id === 'canvas-default') return 'Main room';
   return id
     .split(/[-_]+/)
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))

@@ -1,5 +1,5 @@
 import { EVENTS } from '../../../shared/protocol.js';
-import { createContext, useContext, useState, useCallback, createElement } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, useEffect, createElement } from 'react';
 import { getSocket } from '../lib/socket.js';
 import { useSelectionStore } from './selectionStore.js';
 import { useCanvasStore } from './canvasStore.js';
@@ -17,6 +17,10 @@ export function HistoryProvider({ children }) {
   const { notify } = useNotificationStore();
   const [history, setHistory] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
+  const tabsRef = useRef(tabs);
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
 
   const clearHistory = useCallback(() => {
     setHistory([]);
@@ -129,16 +133,13 @@ export function HistoryProvider({ children }) {
               restoredCount++;
               if (restoredCount === sortedElements.length && sortedElements.some((e) => typeof e._layerIndex === 'number')) {
                 setTimeout(() => {
-                  setTabs((currentTabs) => {
-                    const currentTab = currentTabs.find((t) => t.id === targetTabId);
-                    if (currentTab) {
-                      socket.emit(EVENTS.ELEMENTS_REORDER, {
-                        orderedIds: currentTab.elements.map((el) => el.id),
-                        tabId: targetTabId,
-                      });
-                    }
-                    return currentTabs;
-                  });
+                  const currentTab = (tabsRef.current || []).find((t) => t.id === targetTabId);
+                  if (currentTab) {
+                    socket.emit(EVENTS.ELEMENTS_REORDER, {
+                      orderedIds: currentTab.elements.map((el) => el.id),
+                      tabId: targetTabId,
+                    });
+                  }
                 }, 50);
               }
             } else {
@@ -192,7 +193,45 @@ export function HistoryProvider({ children }) {
         break;
       }
       case 'erase': {
-        const toDeleteIds = action.elementsAfter.map((el) => el.id);
+        const toDeleteIds = (action.elementsAfter || []).map((el) => el.id);
+        const recreateBeforeElements = () => {
+          const sortedBefore = [...action.elementsBefore].sort(
+            (a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999)
+          );
+          sortedBefore.forEach((element) => {
+            const cleanElement = { ...element };
+            const targetIndex = cleanElement._layerIndex;
+            delete cleanElement._layerIndex;
+
+            socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
+              if (res && res.success) {
+                setTabs((prev) =>
+                  prev.map((t) => {
+                    if (t.id !== targetTabId) return t;
+                    const nextElements = [...t.elements.filter((el) => el.id !== cleanElement.id)];
+                    if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex <= nextElements.length) {
+                      nextElements.splice(targetIndex, 0, cleanElement);
+                    } else {
+                      nextElements.push(cleanElement);
+                    }
+                    return {
+                      ...t,
+                      elements: nextElements,
+                    };
+                  })
+                );
+              } else {
+                restoreOnError();
+              }
+            });
+          });
+        };
+
+        if (toDeleteIds.length === 0) {
+          recreateBeforeElements();
+          break;
+        }
+
         socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             setTabs((prev) =>
@@ -204,37 +243,7 @@ export function HistoryProvider({ children }) {
                 };
               })
             );
-
-            const sortedBefore = [...action.elementsBefore].sort(
-              (a, b) => (a._layerIndex ?? 999999) - (b._layerIndex ?? 999999)
-            );
-            sortedBefore.forEach((element) => {
-              const cleanElement = { ...element };
-              const targetIndex = cleanElement._layerIndex;
-              delete cleanElement._layerIndex;
-
-              socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
-                if (res && res.success) {
-                  setTabs((prev) =>
-                    prev.map((t) => {
-                      if (t.id !== targetTabId) return t;
-                      const nextElements = [...t.elements.filter((el) => el.id !== cleanElement.id)];
-                      if (typeof targetIndex === 'number' && targetIndex >= 0 && targetIndex <= nextElements.length) {
-                        nextElements.splice(targetIndex, 0, cleanElement);
-                      } else {
-                        nextElements.push(cleanElement);
-                      }
-                      return {
-                        ...t,
-                        elements: nextElements,
-                      };
-                    })
-                  );
-                } else {
-                  restoreOnError();
-                }
-              });
-            });
+            recreateBeforeElements();
           } else {
             restoreOnError();
           }
@@ -494,6 +503,7 @@ export function HistoryProvider({ children }) {
     pruneTabHistory
   };
 
+  // eslint-disable-next-line react-hooks/refs
   return createElement(HistoryContext.Provider, { value }, children);
 }
 

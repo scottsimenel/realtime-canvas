@@ -171,13 +171,18 @@ export default function LeftSidebar({
 
   const commitBoardDimension = (field, rawValue) => {
     const trimmed = rawValue.trim();
+    const currentValue = roomSettings?.[field] ?? null;
     if (!trimmed) {
-      handleUpdateRoomSettings({ [field]: null });
+      if (currentValue !== null) {
+        handleUpdateRoomSettings({ [field]: null });
+      }
       return;
     }
     const clamped = clampIntRange(trimmed, 100, 10000);
     if (clamped !== null) {
-      handleUpdateRoomSettings({ [field]: clamped });
+      if (clamped !== currentValue) {
+        handleUpdateRoomSettings({ [field]: clamped });
+      }
       if (field === 'customBackgroundWidth') setBoardWidthDraft(String(clamped));
       else setBoardHeightDraft(String(clamped));
     } else {
@@ -538,7 +543,7 @@ export default function LeftSidebar({
                 }
               }}
               onClick={(e) => e.stopPropagation()}
-              className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-0.5 max-w-[96px] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
+              className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-1 min-h-[24px] max-w-[96px] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
               title="Move to folder"
             >
               <option value="">Main library</option>
@@ -615,7 +620,7 @@ export default function LeftSidebar({
                 handleMoveAsset(img.id, target);
               }
             }}
-            className="text-[10px] bg-slate-950 border border-slate-800 text-slate-200 rounded px-1 py-0.5 max-w-[74px]"
+            className="text-[10px] bg-slate-950 border border-slate-800 text-slate-200 rounded px-1.5 py-1 min-h-[24px] max-w-[80px] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <option value="">Main library</option>
             {flattenedFolders.map((f) => (
@@ -1292,7 +1297,7 @@ export default function LeftSidebar({
                     placeholder="Search images…"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-100 placeholder-slate-400 focus:outline-none focus:border-slate-700 transition"
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-100 placeholder-slate-400 focus-visible:ring-2 focus-visible:ring-sky-400 focus:border-sky-500 transition"
                   />
                   {searchQuery && (
                     <button
@@ -1390,7 +1395,7 @@ export default function LeftSidebar({
                           setRootFolderError('');
                           setShowNewFolderForm(true);
                         }}
-                        className="text-[11px] font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer flex items-center gap-1 select-none"
+                        className="text-[11px] font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer flex items-center gap-1 select-none min-h-[26px] px-1.5 py-1 rounded"
                       >
                         <Icon name="folder-plus" className="w-3.5 h-3.5" />
                         <span>New folder</span>
@@ -1512,6 +1517,14 @@ export default function LeftSidebar({
                     const rootAssets = folders.length > 0
                       ? visibleAssets.filter((a) => !a.folderId)
                       : visibleAssets;
+                    const normalizedSearch = searchQuery.trim().toLowerCase();
+                    const hasMatchingFolders = normalizedSearch
+                      ? folders.some((f) => f.name.toLowerCase().includes(normalizedSearch))
+                      : false;
+                    const showFilteredEmpty =
+                      (normalizedSearch || activeFilter !== 'all') &&
+                      visibleAssets.length === 0 &&
+                      !hasMatchingFolders;
 
                     return (
                       <div
@@ -1523,7 +1536,7 @@ export default function LeftSidebar({
                         }`}
                       >
                         {rootAssets.length === 0 ? (
-                          searchQuery.trim() || activeFilter !== 'all' ? (
+                          showFilteredEmpty ? (
                             <div className="text-xs text-slate-300 text-center py-5 px-3 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl space-y-2">
                               <p>No matching images.</p>
                               <button
@@ -1538,9 +1551,11 @@ export default function LeftSidebar({
                               </button>
                             </div>
                           ) : folders.length > 0 ? (
-                            <p className="text-[11px] text-slate-400 text-center py-2.5 italic">
-                              No images outside folders
-                            </p>
+                            !normalizedSearch && activeFilter === 'all' ? (
+                              <p className="text-[11px] text-slate-400 text-center py-2.5 italic">
+                                No images outside folders
+                              </p>
+                            ) : null
                           ) : (
                             <p className="text-xs text-slate-300 text-center py-5 px-3 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl animate-in zoom-in-95 duration-200">
                               No images yet. Upload images below or restore hidden ones.
@@ -1580,7 +1595,7 @@ export default function LeftSidebar({
                           setShowHiddenMode(false);
                         }
                       }}
-                      className="text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer"
+                      className="text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer min-h-[26px] px-2 py-1 rounded"
                     >
                       Restore all
                     </button>
@@ -1692,7 +1707,7 @@ export default function LeftSidebar({
                         <button
                           type="button"
                           onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: null })}
-                          className="text-xs font-bold text-rose-400 hover:text-rose-300 transition cursor-pointer"
+                          className="text-xs font-bold text-rose-400 hover:text-rose-300 transition cursor-pointer min-h-[26px] px-2 py-1 rounded"
                         >
                           Clear
                         </button>
@@ -1835,7 +1850,7 @@ export default function LeftSidebar({
                           customBackgroundWidth: null,
                           customBackgroundHeight: null
                         })}
-                        className="text-xs font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer"
+                        className="text-xs font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer min-h-[26px] px-2 py-1 rounded"
                       >
                         Reset to auto-fit
                       </button>
@@ -1966,7 +1981,7 @@ export default function LeftSidebar({
                         <button
                           type="button"
                           onClick={() => handleUpdateRoomSettings({ gridColor: null })}
-                          className="text-[10px] text-sky-400 hover:text-sky-300 font-bold transition cursor-pointer"
+                          className="text-[10px] text-sky-400 hover:text-sky-300 font-bold transition cursor-pointer min-h-[26px] px-2 py-1 rounded"
                         >
                           Reset to default
                         </button>

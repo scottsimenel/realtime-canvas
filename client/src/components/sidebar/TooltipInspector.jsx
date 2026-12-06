@@ -539,7 +539,7 @@ export default function TooltipInspector({
               <button
                 type="button"
                 onClick={handleAddTracker}
-                className="text-[11px] text-sky-400 hover:text-sky-300 font-bold flex items-center gap-1 transition cursor-pointer"
+                className="min-h-[26px] px-1.5 py-1 rounded text-[11px] text-sky-400 hover:text-sky-300 font-bold flex items-center gap-1 transition cursor-pointer"
               >
                 <Icon name="plus" className="w-3 h-3" />
                 <span>Add bar</span>
@@ -580,7 +580,7 @@ export default function TooltipInspector({
               <button
                 type="button"
                 onClick={handleAddStat}
-                className="text-[11px] text-sky-400 hover:text-sky-300 font-bold flex items-center gap-1 transition cursor-pointer"
+                className="min-h-[26px] px-1.5 py-1 rounded text-[11px] text-sky-400 hover:text-sky-300 font-bold flex items-center gap-1 transition cursor-pointer"
               >
                 <Icon name="plus" className="w-3 h-3" />
                 <span>Add stat</span>

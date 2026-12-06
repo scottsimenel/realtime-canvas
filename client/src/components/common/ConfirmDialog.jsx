@@ -111,7 +111,7 @@ export default function ConfirmDialog() {
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-lg ${
               isDanger
                 ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/20'
-                : 'bg-sky-600 hover:bg-sky-500 text-white shadow-sky-600/20'
+                : 'bg-sky-400 hover:bg-sky-300 text-slate-950 shadow-sky-500/20'
             }`}
           >
             {confirmDialog.confirmLabel || 'Confirm'}

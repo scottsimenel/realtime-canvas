@@ -412,6 +412,27 @@ describe('historyStore behavioral unit tests', () => {
     }, expect.any(Function));
   });
 
+  test('undo "erase" restores full-stroke deletion when elementsAfter is empty', () => {
+    const store = getStoreInstance();
+    const erasedStroke = { id: 'path-erased', type: 'path', x: 0, y: 0, _layerIndex: 0 };
+    store.pushHistoryAction({
+      type: 'erase',
+      tabId: 'tab-default',
+      elementsBefore: [erasedStroke],
+      elementsAfter: [],
+    });
+
+    const updatedStore = getStoreInstance();
+    updatedStore.handleUndo();
+
+    expect(mockSocket.emit).not.toHaveBeenCalledWith('element-delete', expect.anything(), expect.anything());
+    expect(mockSocket.emit).toHaveBeenCalledWith(
+      'element-create',
+      { element: { id: 'path-erased', type: 'path', x: 0, y: 0 }, tabId: 'tab-default' },
+      expect.any(Function)
+    );
+  });
+
   test('useHistoryStore throws error when used outside HistoryProvider', () => {
     // Temporarily clear captured react values
     reactMockValueCapture.captured = null;

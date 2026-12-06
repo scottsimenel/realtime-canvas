@@ -76,6 +76,14 @@ export default function RightSidebar({
 
     if (trimmed !== prevTitle) {
       const socket = socketRef.current;
+      if (!socket || !socket.connected) {
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        setTimeout(() => {
+          isSubmittingLayerNameRef.current = false;
+        }, 0);
+        return;
+      }
+
       const targetTabId = activeTabId || 'tab-default';
       const beforeSnapshot = JSON.parse(JSON.stringify(el));
       const nextProperties = {
@@ -93,29 +101,27 @@ export default function RightSidebar({
         prev.map((item) => (item.id === el.id ? { ...item, properties: nextProperties } : item))
       );
 
-      if (socket && socket.connected) {
-        socket.emit(
-          EVENTS.ELEMENT_UPDATE,
-          { batch: [{ elementId: el.id, updates: { properties: nextProperties } }], tabId: targetTabId },
-          (res) => {
-            if (res && res.success) {
-              if (pushHistoryAction) {
-                pushHistoryAction({
-                  type: 'transform',
-                  elementsBefore: [beforeSnapshot],
-                  elementsAfter: [{ ...beforeSnapshot, properties: nextProperties }],
-                  tabId: targetTabId,
-                });
-              }
-            } else {
-              setElements((prev) =>
-                prev.map((item) => (item.id === el.id ? beforeSnapshot : item))
-              );
-              notify({ type: 'error', message: "Couldn't rename layer." });
+      socket.emit(
+        EVENTS.ELEMENT_UPDATE,
+        { batch: [{ elementId: el.id, updates: { properties: nextProperties } }], tabId: targetTabId },
+        (res) => {
+          if (res && res.success) {
+            if (pushHistoryAction) {
+              pushHistoryAction({
+                type: 'transform',
+                elementsBefore: [beforeSnapshot],
+                elementsAfter: [{ ...beforeSnapshot, properties: nextProperties }],
+                tabId: targetTabId,
+              });
             }
+          } else {
+            setElements((prev) =>
+              prev.map((item) => (item.id === el.id ? beforeSnapshot : item))
+            );
+            notify({ type: 'error', message: "Couldn't rename layer." });
           }
-        );
-      }
+        }
+      );
     }
 
     setTimeout(() => {
@@ -337,10 +343,7 @@ export default function RightSidebar({
                           value={editingLayerTitle}
                           onChange={(e) => setEditingLayerTitle(e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          onBlur={() => {
-                            commitLayerRename(el);
-                            restoreLayerFocus(el.id);
-                          }}
+                          onBlur={() => commitLayerRename(el)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();

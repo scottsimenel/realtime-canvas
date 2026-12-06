@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import DieIcon from '../common/DieIcon.jsx';
 import Icon from '../common/Icon.jsx';
+import { useNotificationStore } from '../../state/notificationStore.js';
+import { useUiStore } from '../../state/uiStore.js';
 import {
   clampD20Count,
   clampDiceModifier,
@@ -32,6 +34,8 @@ export default function DiceRollerWidget({
   handleRollDice,
   handleReroll,
 }) {
+  const { confirmDialog } = useNotificationStore();
+  const { showShortcutsModal, showSavesModal } = useUiStore();
   const panelRef = useRef(null);
   const [expandedRollId, setExpandedRollId] = useState(null);
   const [modifierInput, setModifierInput] = useState(String(modifier));
@@ -58,6 +62,10 @@ export default function DiceRollerWidget({
     };
 
     const onKeyDown = (e) => {
+      if (confirmDialog || showShortcutsModal || showSavesModal) {
+        return;
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault();
         closeRoller();
@@ -105,6 +113,9 @@ export default function DiceRollerWidget({
     };
   }, [
     showDiceRoller,
+    confirmDialog,
+    showShortcutsModal,
+    showSavesModal,
     isDisabled,
     modifierInput,
     setModifier,
@@ -271,7 +282,7 @@ export default function DiceRollerWidget({
                 setD20Count(0);
                 setModifier(0);
               }}
-              className="text-xs text-rose-400 hover:text-rose-300 transition font-bold cursor-pointer"
+              className="min-h-[26px] px-2 py-1 rounded-lg text-xs text-rose-400 hover:text-rose-300 transition font-bold cursor-pointer"
             >
               Reset
             </button>
@@ -412,7 +423,7 @@ export default function DiceRollerWidget({
                 setExpandedRollId(null);
               }}
               aria-label="Clear roll history"
-              className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer font-bold flex items-center gap-1"
+              className="min-h-[26px] px-2 py-1 rounded-lg text-xs text-slate-400 hover:text-slate-200 cursor-pointer font-bold flex items-center gap-1"
             >
               <Icon name="trash" className="w-3 h-3" />
               <span>Clear</span>
@@ -533,7 +544,7 @@ export default function DiceRollerWidget({
                   </div>
 
                   {/* Mobile / narrow viewport inline roll breakdown */}
-                  {isExpanded && (
+                  {isExpanded && (hasPool || modText) && (
                     <div className="min-[880px]:hidden border-t border-slate-800/80 pt-2 mt-1 flex flex-col gap-2">
                       {hasPool && (
                         <div className="flex flex-wrap gap-3">

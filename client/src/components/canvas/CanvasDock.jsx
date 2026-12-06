@@ -125,7 +125,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={activeTool === 'select'}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
             activeTool === 'select'
-              ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Select (V)"
@@ -139,7 +139,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={activeTool === 'pan'}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
             activeTool === 'pan'
-              ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Pan (H or hold Space)"
@@ -153,7 +153,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={activeTool === 'pen'}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
             activeTool === 'pen'
-              ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Pen (P)"
@@ -167,7 +167,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={activeTool === 'eraser'}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
             activeTool === 'eraser'
-              ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Eraser (E)"
@@ -181,7 +181,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={activeTool === 'measure'}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
             activeTool === 'measure'
-              ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Measure distance (R)"
@@ -243,7 +243,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={showLeftSidebar && !leftPanelCollapsed}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer border shrink-0 ${
             showLeftSidebar && !leftPanelCollapsed
-              ? 'bg-sky-500 border-sky-400 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 border-sky-300 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 border-transparent hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Library"
@@ -289,7 +289,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
           aria-pressed={showRightSidebar && !rightPanelCollapsed}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer border shrink-0 ${
             showRightSidebar && !rightPanelCollapsed
-              ? 'bg-sky-500 border-sky-400 text-white shadow-md shadow-sky-500/20'
+              ? 'bg-sky-400 border-sky-300 text-slate-950 shadow-md shadow-sky-500/20'
               : 'text-slate-300 border-transparent hover:bg-slate-800/80 hover:text-white'
           }`}
           title="Inspector"

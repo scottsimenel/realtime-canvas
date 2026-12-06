@@ -191,6 +191,33 @@ export function useSelectionActions(currentUser) {
         prev.map((t) => (t.id === activeTabId ? { ...t, elements: nextElements } : t))
       );
 
+      const ungroupedHistoryAction = !isGroupedSession && elementsBefore && elementsBefore.length > 0
+        ? (() => {
+            const elementsAfter = elementsBefore.map((before) => {
+              const match = batch.find((b) => b.elementId === before.id);
+              return match ? mergeElement(before, match.updates) : before;
+            });
+            const hasChanged = elementsBefore.some((before) => {
+              const after = elementsAfter.find((a) => a.id === before.id);
+              if (!after) return true;
+              return (
+                before.type !== after.type ||
+                before.width !== after.width ||
+                before.height !== after.height ||
+                JSON.stringify(before.properties) !== JSON.stringify(after.properties)
+              );
+            });
+            return hasChanged
+              ? {
+                  type: 'transform',
+                  elementsBefore,
+                  elementsAfter,
+                  tabId: activeTabId,
+                }
+              : null;
+          })()
+        : null;
+
       socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: activeTabId }, (res) => {
         if (res && res.success === false) {
           elementsRef.current = elementsSnapshot;
@@ -198,42 +225,20 @@ export function useSelectionActions(currentUser) {
             prev.map((t) => (t.id === activeTabId ? { ...t, elements: elementsSnapshot } : t))
           );
           notify({ type: 'error', message: res.error || "Couldn't update item." });
+        } else if (ungroupedHistoryAction) {
+          pushHistoryAction(ungroupedHistoryAction);
         }
       });
-
-      if (!isGroupedSession && elementsBefore && elementsBefore.length > 0) {
-        const elementsAfter = elementsBefore.map((before) => {
-          const match = batch.find((b) => b.elementId === before.id);
-          return match ? mergeElement(before, match.updates) : before;
-        });
-
-        const hasChanged = elementsBefore.some((before) => {
-          const after = elementsAfter.find((a) => a.id === before.id);
-          if (!after) return true;
-          return (
-            before.type !== after.type ||
-            before.width !== after.width ||
-            before.height !== after.height ||
-            JSON.stringify(before.properties) !== JSON.stringify(after.properties)
-          );
-        });
-
-        if (hasChanged) {
-          pushHistoryAction({
-            type: 'transform',
-            elementsBefore,
-            elementsAfter,
-            tabId: activeTabId,
-          });
-        }
-      }
     },
     [selectedElementIds, locks, currentUser, setTabs, activeTabId, inspectorLockRef, pushHistoryAction, notify]
   );
 
   const handleToggleSelectionLock = useCallback((elementId) => {
     const socket = getSocket();
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
 
     const el = elements.find((item) => item.id === elementId);
     if (!el) return;
@@ -269,7 +274,7 @@ export function useSelectionActions(currentUser) {
       batch: [{ elementId, updates }],
       tabId: activeTabId,
     });
-  }, [elements, setSelectedElementIds, setTabs, activeTabId]);
+  }, [elements, setSelectedElementIds, setTabs, activeTabId, notify]);
 
   const handleDeleteSelected = useCallback(() => {
     const socket = getSocket();

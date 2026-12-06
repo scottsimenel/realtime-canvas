@@ -18,6 +18,10 @@ export default function ActiveRollsIndicator() {
 
   if (activeRolls.length === 0 && !hoveredRoll) return null;
 
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
   const popoverPos =
     hoveredRoll && typeof window !== 'undefined'
       ? clampPopoverPosition(hoveredRoll.clientTop || 200, window.innerWidth, window.innerHeight, 340, 260)
@@ -87,7 +91,7 @@ export default function ActiveRollsIndicator() {
                       }
                       aria-label="Dismiss roll notification"
                       title="Dismiss"
-                      className="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition cursor-pointer"
+                      className="w-6 h-6 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition cursor-pointer"
                     >
                       <Icon name="x" className="w-3.5 h-3.5" />
                     </button>
@@ -100,7 +104,9 @@ export default function ActiveRollsIndicator() {
                     <div className="flex flex-col items-center gap-2.5 w-full">
                       <div className="flex items-center justify-center gap-2.5 flex-wrap max-h-36 overflow-hidden">
                         {allDiceToRoll.map((d, idx) => {
-                          const fakeVal = ((rollTick + idx * 7) % d.type) + 1;
+                          const fakeVal = prefersReducedMotion
+                            ? '?'
+                            : ((rollTick + idx * 7) % d.type) + 1;
                           return (
                             <DieIcon
                               key={d.key}

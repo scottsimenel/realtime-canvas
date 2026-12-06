@@ -272,3 +272,22 @@
 ## 📦 WS36 — Pass 2 Verification, Git Push & Pass 3 Re-Audit
 - `[x]` 36.1 Pass ESLint (0 errors), Vitest (19/19 files, 126/126 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
 - `[x]` 36.2 Sync artifacts, commit & push Pass 2, and run Pass 3 3-way re-audits.
+
+## 📦 WS37 — Pass 3: Server Copy, Offline Guards & History Sync
+- `[x]` 37.1 Tag user-facing upload filter errors in `server/server.js` (hide internal multer errors behind friendly fallback copy), rename `'Main Room'` -> `'Main room'` in `server/roomManager.js`, and replace `'realm'`/`'canvas'` random room prefixes in `client/src/constants.js` with `'keep'`/`'citadel'`.
+- `[x]` 37.2 Emit `ELEMENTS_REORDER` outside `setTabs` updater via `tabsRef` in `historyStore.js`, skip `ELEMENT_DELETE` when undoing full-stroke erasures (`elementsAfter: []`) + unit test in `historyStore.test.js`, sync `currentUser.activeTabId` in `AppContent.jsx`, and update `elementsRef` in `Canvas.jsx` eraser `handleMouseDown`.
+- `[x]` 37.3 Add offline socket guards, URL normalization (`getFullUrl`), ack history gating (`useSelectionActions`), `defaultPrevented` shortcut guard (`useKeyboardShortcuts`), and optimistic rollback on layer rename (`RightSidebar`, `uploadStore`, `useElementActions`).
+
+## 📦 WS38 — Pass 3: Sliders, Focus Restoration & Overlay Escape Precedence
+- `[x]` 38.1 Pass `{ isSlider: true }` consistently via `onPointerDown` on all 4 sliders in `InspectorWidget.jsx`, and keep `restoreLayerFocus` on `Enter`/`Escape` only in `RightSidebar.jsx`.
+- `[x]` 38.2 Add `e.stopImmediatePropagation()` and confirm/modal precedence across `ShortcutsModal.jsx`, `SavesModal.jsx`, `DiceRollerWidget.jsx`, and `Header.jsx`.
+- `[x]` 38.3 Fix mobile `Header.jsx` online users popover positioning, hide `< sm` `AG` badge during profile rename, guard mobile dice breakdown divider (`DiceRollerWidget.jsx`), and enlarge compact header/dice action hit targets.
+
+## 📦 WS39 — Pass 3: Contrast Thresholds, Tablist ARIA, Reduced Motion & LeftSidebar Polish
+- `[x]` 39.1 Lower `getContrastingTextColor` luminance threshold to `0.198` (`dom.js`, `dom.test.js`) and update active/primary contrast tokens across `ConfirmDialog.jsx`, `Lobby.jsx`, and `CanvasDock.jsx`.
+- `[x]` 39.2 Restructure `TabButton.jsx` & `CanvasTabsBar.jsx` so `role="tablist"` contains direct `role="tab"` buttons with sibling `role="toolbar"` actions and roving arrow `stopPropagation`.
+- `[x]` 39.3 Halt dice roll animation loop (`useDiceTick.js`) and freeze `DieIcon` rolling face under `prefers-reduced-motion`; enlarge hit targets in `Lobby`, `TooltipInspector`, `ActiveRollsIndicator`, and `LeftSidebar`; gate `LeftSidebar` `commitBoardDimension` & filtered empty state when folders match.
+
+## 📦 WS40 — Pass 3 Verification, Git Push & Pass 4 Re-Audit
+- `[x]` 40.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 127/127 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 40.2 Sync artifacts, commit & push Pass 3, and run Pass 4 3-way re-audits.

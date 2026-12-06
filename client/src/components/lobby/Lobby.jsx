@@ -352,7 +352,7 @@ export default function Lobby({
                     type="button"
                     onClick={handleGenerateRoomId}
                     aria-label="Generate random room code"
-                    className="text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded"
+                    className="min-h-[26px] text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center gap-1 cursor-pointer px-2 py-1 rounded-md"
                   >
                     <Icon name="dices" className="w-3.5 h-3.5" />
                     <span>Random</span>
@@ -461,11 +461,11 @@ export default function Lobby({
                 aria-pressed={roomFilter === 'active'}
                 className={`px-3 py-1.5 rounded-lg transition cursor-pointer font-medium flex items-center gap-1.5 ${
                   roomFilter === 'active'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-emerald-400 text-slate-950 font-bold'
                     : 'bg-slate-900 text-slate-300 hover:text-white'
                 }`}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span className={`w-1.5 h-1.5 rounded-full ${roomFilter === 'active' ? 'bg-slate-950' : 'bg-emerald-400'}`} />
                 <span>Online</span>
               </button>
               <button

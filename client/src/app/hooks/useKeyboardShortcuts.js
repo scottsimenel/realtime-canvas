@@ -32,6 +32,10 @@ export function useKeyboardShortcuts() {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (e.defaultPrevented) {
+        return;
+      }
+
       if (confirmDialog || showShortcutsModal || showSavesModal) {
         return;
       }
@@ -168,7 +172,10 @@ export function useKeyboardShortcuts() {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && selectedElementIds.length > 0) {
         e.preventDefault();
         const socket = getSocket();
-        if (!socket || !socket.connected) return;
+        if (!socket || !socket.connected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+          return;
+        }
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;

@@ -72,6 +72,14 @@ export function UploadProvider({ children }) {
   const handleImageUpload = useCallback(async (files, targetRoomId, targetFolderId = null) => {
     if (!files || files.length === 0) return;
 
+    const initialSocket = getSocket();
+    if (!initialSocket || !initialSocket.connected) {
+      const msg = 'Offline — reconnect before uploading images.';
+      setUploadError(msg);
+      notify({ type: 'warning', message: msg });
+      return;
+    }
+
     const filesArray = Array.from(files);
     const filesToUpload = filesArray.slice(0, 50);
 
@@ -123,6 +131,14 @@ export function UploadProvider({ children }) {
 
       const data = await response.json();
       if (data.success && data.files) {
+        const socket = getSocket();
+        if (!socket || !socket.connected) {
+          const msg = 'Offline — images uploaded, but connection was lost before adding to library.';
+          setUploadError(msg);
+          notify({ type: 'warning', message: msg });
+          return;
+        }
+
         data.files.forEach((uploadedFile) => {
           const assetId = newAssetId();
           const originalName = uploadedFile.originalname || uploadedFile.filename;
@@ -134,18 +150,13 @@ export function UploadProvider({ children }) {
             folderId: targetFolderId || null,
           };
 
-          const socket = getSocket();
-          if (socket && socket.connected) {
-            socket.emit(EVENTS.ASSET_CREATE, { asset: newAsset }, (res) => {
-              if (res && res.success) {
-                setAssets((prev) => [...prev.filter((a) => a.id !== res.asset.id), res.asset]);
-              } else {
-                notify({ type: 'error', message: `Couldn't add "${assetName}" to the library.` });
-              }
-            });
-          } else {
-            setAssets((prev) => [...prev, newAsset]);
-          }
+          socket.emit(EVENTS.ASSET_CREATE, { asset: newAsset }, (res) => {
+            if (res && res.success) {
+              setAssets((prev) => [...prev.filter((a) => a.id !== res.asset.id), res.asset]);
+            } else {
+              notify({ type: 'error', message: `Couldn't add "${assetName}" to the library.` });
+            }
+          });
         });
         notify({
           type: 'success',

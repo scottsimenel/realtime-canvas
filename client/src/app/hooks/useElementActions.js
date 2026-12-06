@@ -2,6 +2,7 @@ import { EVENTS } from '../../../../shared/protocol.js';
 import { useCallback } from 'react';
 import { getSocket } from '../../lib/socket.js';
 import { newElementId } from '../../lib/ids.js';
+import { getFullUrl } from '../../lib/url.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useHistoryStore } from '../../state/historyStore.js';
 import { useSelectionStore } from '../../state/selectionStore.js';
@@ -28,7 +29,10 @@ export function useElementActions() {
   const handleSpawnShape = useCallback(
     (type, fill, stroke, additionalProps = {}, customX, customY) => {
       const socket = getSocket();
-      if (!socket || !socket.connected) return;
+      if (!socket || !socket.connected) {
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        return;
+      }
 
       const w = (type === 'circle' || type === 'star' || type === 'hexagon') ? 100 : 120;
       const h = 100;
@@ -84,12 +88,20 @@ export function useElementActions() {
   const handleSpawnImage = useCallback(
     (url, customX, customY) => {
       const socket = getSocket();
-      if (!socket || !socket.connected) return;
+      if (!socket || !socket.connected) {
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        return;
+      }
 
       const img = new Image();
-      img.src = url;
+      img.src = getFullUrl(url);
 
       const spawnWithDimensions = (w, h) => {
+        const currentSocket = getSocket();
+        if (!currentSocket || !currentSocket.connected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+          return;
+        }
         const id = newElementId();
         let spawnX, spawnY;
 

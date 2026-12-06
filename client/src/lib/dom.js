@@ -221,5 +221,5 @@ export function getContrastingTextColor(hexColor) {
 
   const linearize = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const luminance = 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-  return luminance > 0.35 ? '#0f172a' : '#ffffff';
+  return luminance > 0.198 ? '#0f172a' : '#ffffff';
 }
