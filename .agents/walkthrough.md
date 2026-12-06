@@ -1181,3 +1181,24 @@ Following Pass 14 three-way audits (1 finding per audit, 3 total), all items wer
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.91s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 15 UX Usability & UX Friction Remediation (WS81–WS84)
+
+Pass 15 AI Copy Audit returned **`0 FINDINGS`**; UX Usability (4 async/rollback findings) and UX Friction (3 edge-case findings) identified 7 verified items, all remediated:
+
+1. **Eraser Fragments, Pending-Lock Drag Disconnects & UI Edge Cases (`WS81`)**
+   - Removed dropped upstream eraser split fragments cleanly inside `runEraserStep`, guarded secondary touches during active Tabletop resize/rotate/pan drags, and rolled back pending-lock single/group/multi-touch drags on mid-drag disconnect (`Canvas.jsx`).
+   - Cleared `hoveredRoll` whenever `showDiceRoller` becomes `false` (`DiceRollerWidget.jsx`), and added explicit lock notifications in `RightSidebar.jsx` when a collaborator locks an item mid-rename.
+
+2. **Grouped Inspector Undo Deferral & Undo/Redo Disconnect Recovery (`WS82`)**
+   - Added disconnect/timeout rollback guards to `useSelectionActions.js` `handleInspectorChange` and deferred grouped `handleEndInspectorTransform` unlock + `'transform'` Undo history until pending grouped updates settle against server acks.
+   - Wrapped `handleUndo` and `handleRedo` socket emits in `historyStore.js` with `emitWithRecovery` (`EVENTS.DISCONNECT` + 8s timeout restoration & error feedback, verified in `historyStore.test.js`).
+
+### Verification Suite (Pass 15)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 133/133 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.89s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

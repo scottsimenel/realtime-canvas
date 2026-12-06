@@ -6,6 +6,38 @@ import { useCanvasStore } from './canvasStore.js';
 import { useNotificationStore } from './notificationStore.js';
 
 const HistoryContext = createContext(null);
+const HISTORY_REQUEST_TIMEOUT_MS = 8000;
+
+function emitWithRecovery(socket, eventName, payload, onResult, onFail) {
+  let settled = false;
+  let timerId = null;
+  const finish = () => {
+    if (settled) return false;
+    settled = true;
+    if (timerId) clearTimeout(timerId);
+    if (typeof socket.off === 'function') {
+      socket.off(EVENTS.DISCONNECT, onDisconnect);
+    }
+    return true;
+  };
+  const onDisconnect = () => {
+    if (!finish()) return;
+    onFail?.('disconnect');
+  };
+  timerId = setTimeout(() => {
+    if (!finish()) return;
+    onFail?.('timeout');
+  }, HISTORY_REQUEST_TIMEOUT_MS);
+  if (typeof socket.once === 'function') {
+    socket.once(EVENTS.DISCONNECT, onDisconnect);
+  } else if (typeof socket.on === 'function') {
+    socket.on(EVENTS.DISCONNECT, onDisconnect);
+  }
+  socket.emit(eventName, payload, (res) => {
+    if (!finish()) return;
+    onResult(res);
+  });
+}
 
 /**
  * History State Store Provider.
@@ -98,22 +130,30 @@ export function HistoryProvider({ children }) {
     }
 
     let didFail = false;
-    const restoreOnError = () => {
+    const restoreOnError = (reason = 'error') => {
       if (didFail) return;
       didFail = true;
       setRedoStack((prev) => prev.filter((item) => item !== action));
       setHistory((prev) => [action, ...prev]);
       if (prevActiveTabId && prevActiveTabId !== targetTabId && (tabs || []).some((t) => t.id === prevActiveTabId)) {
         setActiveTabId(prevActiveTabId);
-        socket.emit(EVENTS.TAB_SWITCH, { tabId: prevActiveTabId });
+        if (reason !== 'disconnect') {
+          socket.emit(EVENTS.TAB_SWITCH, { tabId: prevActiveTabId });
+        }
       }
-      notify({ type: 'error', message: "Couldn't undo that action." });
+      if (reason === 'disconnect') {
+        notify({ type: 'warning', message: 'Connection lost — undo was cancelled.' });
+      } else if (reason === 'timeout') {
+        notify({ type: 'error', message: 'Undo timed out. Please try again.' });
+      } else {
+        notify({ type: 'error', message: "Couldn't undo that action." });
+      }
     };
 
     switch (action.type) {
       case 'create': {
         const elementIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
-        socket.emit(EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : elementIds;
             setTabs((prev) =>
@@ -139,7 +179,7 @@ export function HistoryProvider({ children }) {
           } else {
             restoreOnError();
           }
-        });
+        }, restoreOnError);
         break;
       }
       case 'delete': {
@@ -152,7 +192,7 @@ export function HistoryProvider({ children }) {
           const targetIndex = cleanElement._layerIndex;
           delete cleanElement._layerIndex;
 
-          socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
+          emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
             if (res && res.success) {
               setTabs((prev) =>
                 prev.map((t) => {
@@ -184,7 +224,7 @@ export function HistoryProvider({ children }) {
             } else {
               restoreOnError();
             }
-          });
+          }, restoreOnError);
         });
         break;
       }
@@ -207,7 +247,7 @@ export function HistoryProvider({ children }) {
             updates,
           };
         });
-        socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const updatedIds = Array.isArray(res.elements)
               ? new Set(res.elements.map((el) => el.id))
@@ -243,7 +283,7 @@ export function HistoryProvider({ children }) {
           } else {
             restoreOnError();
           }
-        });
+        }, restoreOnError);
         break;
       }
       case 'erase': {
@@ -264,7 +304,7 @@ export function HistoryProvider({ children }) {
             const targetIndex = cleanElement._layerIndex;
             delete cleanElement._layerIndex;
 
-            socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
+            emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
               if (res && res.success) {
                 const filtered = orderedSnapshot.filter((el) => el.id !== cleanElement.id);
                 orderedSnapshot.length = 0;
@@ -306,6 +346,9 @@ export function HistoryProvider({ children }) {
                 hasFailed = true;
                 restoreOnError();
               }
+            }, (reason) => {
+              hasFailed = true;
+              restoreOnError(reason);
             });
           });
         };
@@ -315,7 +358,7 @@ export function HistoryProvider({ children }) {
           break;
         }
 
-        socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : toDeleteIds;
             setTabs((prev) =>
@@ -341,11 +384,11 @@ export function HistoryProvider({ children }) {
           } else {
             restoreOnError();
           }
-        });
+        }, restoreOnError);
         break;
       }
       case 'reorder': {
-        socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: action.orderedIdsBefore, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENTS_REORDER, { orderedIds: action.orderedIdsBefore, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             setTabs((prev) =>
               prev.map((t) => {
@@ -371,7 +414,7 @@ export function HistoryProvider({ children }) {
           } else {
             restoreOnError();
           }
-        });
+        }, restoreOnError);
         break;
       }
       default:
@@ -449,16 +492,24 @@ export function HistoryProvider({ children }) {
     }
 
     let didFail = false;
-    const restoreRedoOnError = () => {
+    const restoreRedoOnError = (reason = 'error') => {
       if (didFail) return;
       didFail = true;
       setHistory((prev) => prev.filter((item) => item !== action));
       setRedoStack((prev) => [action, ...prev]);
       if (prevActiveTabId && prevActiveTabId !== targetTabId && (tabs || []).some((t) => t.id === prevActiveTabId)) {
         setActiveTabId(prevActiveTabId);
-        socket.emit(EVENTS.TAB_SWITCH, { tabId: prevActiveTabId });
+        if (reason !== 'disconnect') {
+          socket.emit(EVENTS.TAB_SWITCH, { tabId: prevActiveTabId });
+        }
       }
-      notify({ type: 'error', message: "Couldn't redo that action." });
+      if (reason === 'disconnect') {
+        notify({ type: 'warning', message: 'Connection lost — redo was cancelled.' });
+      } else if (reason === 'timeout') {
+        notify({ type: 'error', message: 'Redo timed out. Please try again.' });
+      } else {
+        notify({ type: 'error', message: "Couldn't redo that action." });
+      }
     };
 
     switch (action.type) {
@@ -466,7 +517,7 @@ export function HistoryProvider({ children }) {
         action.elements.forEach((element) => {
           const cleanElement = { ...element };
           delete cleanElement._layerIndex;
-          socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
+          emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
             if (res && res.success) {
               setTabs((prev) =>
                 prev.map((t) =>
@@ -481,13 +532,13 @@ export function HistoryProvider({ children }) {
             } else {
               restoreRedoOnError();
             }
-          });
+          }, restoreRedoOnError);
         });
         break;
       }
       case 'delete': {
         const elementIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
-        socket.emit(EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : elementIds;
             setTabs((prev) =>
@@ -513,7 +564,7 @@ export function HistoryProvider({ children }) {
           } else {
             restoreRedoOnError();
           }
-        });
+        }, restoreRedoOnError);
         break;
       }
       case 'transform': {
@@ -535,7 +586,7 @@ export function HistoryProvider({ children }) {
             updates,
           };
         });
-        socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENT_UPDATE, { batch, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const updatedIds = Array.isArray(res.elements)
               ? new Set(res.elements.map((el) => el.id))
@@ -571,7 +622,7 @@ export function HistoryProvider({ children }) {
           } else {
             restoreRedoOnError();
           }
-        });
+        }, restoreRedoOnError);
         break;
       }
       case 'erase': {
@@ -580,7 +631,7 @@ export function HistoryProvider({ children }) {
           (action.elementsAfter || []).forEach((element) => {
             const cleanElement = { ...element };
             delete cleanElement._layerIndex;
-            socket.emit(EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
+            emitWithRecovery(socket, EVENTS.ELEMENT_CREATE, { element: cleanElement, tabId: targetTabId }, (res) => {
               if (res && res.success) {
                 setTabs((prev) =>
                   prev.map((t) =>
@@ -595,7 +646,7 @@ export function HistoryProvider({ children }) {
               } else {
                 restoreRedoOnError();
               }
-            });
+            }, restoreRedoOnError);
           });
         };
 
@@ -604,7 +655,7 @@ export function HistoryProvider({ children }) {
           break;
         }
 
-        socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : toDeleteIds;
             setTabs((prev) =>
@@ -631,11 +682,11 @@ export function HistoryProvider({ children }) {
           } else {
             restoreRedoOnError();
           }
-        });
+        }, restoreRedoOnError);
         break;
       }
       case 'reorder': {
-        socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: action.orderedIdsAfter, tabId: targetTabId }, (res) => {
+        emitWithRecovery(socket, EVENTS.ELEMENTS_REORDER, { orderedIds: action.orderedIdsAfter, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             setTabs((prev) =>
               prev.map((t) => {
@@ -661,7 +712,7 @@ export function HistoryProvider({ children }) {
           } else {
             restoreRedoOnError();
           }
-        });
+        }, restoreRedoOnError);
         break;
       }
       default:

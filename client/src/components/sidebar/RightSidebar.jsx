@@ -75,7 +75,18 @@ export default function RightSidebar({
     isSubmittingLayerNameRef.current = true;
     const isRemotelyLocked = Boolean(locks[el.id] && locks[el.id] !== currentUser?.id);
     if (el.properties?.locked || isRemotelyLocked) {
+      const trimmedDraft = editingLayerTitle.trim();
+      const prevLayerTitle = el.properties?.tooltip?.title || '';
       setEditingLayerId(null);
+      if (trimmedDraft !== prevLayerTitle) {
+        const holder = isRemotelyLocked ? users.find((u) => u.id === locks[el.id]) : null;
+        notify({
+          type: isRemotelyLocked ? 'info' : 'warning',
+          message: isRemotelyLocked
+            ? `${holder?.name || 'Someone'} started editing this item — rename was not saved.`
+            : 'This item is locked — rename was not saved.',
+        });
+      }
       setTimeout(() => {
         isSubmittingLayerNameRef.current = false;
       }, 0);

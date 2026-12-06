@@ -322,6 +322,36 @@ describe('historyStore behavioral unit tests', () => {
     expect(mockSocket.emit).not.toHaveBeenCalled();
   });
 
+  test('handleUndo restores action to history if socket disconnects before ack arrives', () => {
+    let disconnectHandler = null;
+    mockSocket.on.mockImplementationOnce((event, handler) => {
+      if (event === 'disconnect') disconnectHandler = handler;
+    });
+    mockSocket.emit.mockImplementationOnce(() => {
+      // Simulate pending server ack that never resolves before disconnect
+    });
+
+    const store = getStoreInstance();
+    store.pushHistoryAction({
+      type: 'create',
+      tabId: 'tab-default',
+      elements: [{ id: 'el1', type: 'circle', x: 50, y: 50 }],
+    });
+
+    let currentStore = getStoreInstance();
+    currentStore.handleUndo();
+
+    currentStore = getStoreInstance();
+    expect(currentStore.history.length).toBe(0);
+    expect(currentStore.redoStack.length).toBe(1);
+
+    disconnectHandler();
+
+    currentStore = getStoreInstance();
+    expect(currentStore.history.length).toBe(1);
+    expect(currentStore.redoStack.length).toBe(0);
+  });
+
   test('undo and redo round-trip for "reorder" action', () => {
     const store = getStoreInstance();
     const action = {

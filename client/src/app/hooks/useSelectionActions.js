@@ -44,6 +44,7 @@ export function useSelectionActions(currentUser) {
   const isSliderDragRef = useRef(false);
   const inspectorLockedIdsRef = useRef([]);
   const inspectorLockTabIdRef = useRef(null);
+  const pendingGroupedUpdatesRef = useRef([]);
   const endTransformRef = useRef(null);
 
   useEffect(() => {
@@ -99,6 +100,7 @@ export function useSelectionActions(currentUser) {
     const reqId = ++lockRequestIdRef.current;
     hasPendingLockRef.current = true;
     inspectorLockTabIdRef.current = targetTabId;
+    pendingGroupedUpdatesRef.current = [];
 
     originalInspectorElementsRef.current = unlockedIds
       .map((id) => currentEls.find((item) => item.id === id))
@@ -152,39 +154,47 @@ export function useSelectionActions(currentUser) {
     isSliderDragRef.current = false;
     lockRequestIdRef.current += 1;
     const hadPendingLock = hasPendingLockRef.current;
+    const pendingUpdates = [...pendingGroupedUpdatesRef.current];
     hasPendingLockRef.current = false;
-    if (!inspectorLockRef.current && !hadPendingLock) return;
+    if (!inspectorLockRef.current && !hadPendingLock && pendingUpdates.length === 0) return;
 
-    const currentEls = elementsRef.current || [];
+    const hadLock = inspectorLockRef.current;
+    const activeIds = inspectorLockedIdsRef.current.length > 0
+      ? inspectorLockedIdsRef.current
+      : selectedElementIdsRef.current.filter((id) => locksRef.current[id] === currentUserRef.current?.id);
     const sessionTabId = inspectorLockTabIdRef.current || activeTabIdRef.current;
-    const isSameTab = activeTabIdRef.current === sessionTabId;
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      if (inspectorLockRef.current) {
-        const activeIds = inspectorLockedIdsRef.current.length > 0
-          ? inspectorLockedIdsRef.current
-          : selectedElementIdsRef.current.filter((id) => locksRef.current[id] === currentUserRef.current?.id);
-        if (activeIds.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: sessionTabId });
-        }
-        if (isSameTab) {
-          setLocks((prev) => {
-            const next = { ...prev };
-            activeIds.forEach((id) => {
-              delete next[id];
-            });
-            return next;
+    const sessionOriginals = originalInspectorElementsRef.current;
+
+    inspectorLockRef.current = false;
+    inspectorLockedIdsRef.current = [];
+    inspectorLockTabIdRef.current = null;
+    originalInspectorElementsRef.current = [];
+    pendingGroupedUpdatesRef.current = [];
+
+    const finalizeSession = () => {
+      const currentEls = elementsRef.current || [];
+      const isSameTab = activeTabIdRef.current === sessionTabId;
+      const latestSocket = getSocket();
+      if (hadLock && isSameTab) {
+        setLocks((prev) => {
+          const next = { ...prev };
+          activeIds.forEach((id) => {
+            delete next[id];
           });
-        }
+          return next;
+        });
+      }
+      if (latestSocket && latestSocket.connected && hadLock && activeIds.length > 0) {
+        latestSocket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: sessionTabId });
       }
 
-      if (isSameTab && originalInspectorElementsRef.current.length > 0) {
-        const currentElements = originalInspectorElementsRef.current
+      if (isSameTab && sessionOriginals.length > 0) {
+        const currentElements = sessionOriginals
           .map((orig) => currentEls.find((item) => item.id === orig.id))
           .filter(Boolean)
           .map((el) => JSON.parse(JSON.stringify(el)));
 
-        const survivingBefore = originalInspectorElementsRef.current.filter((before) =>
+        const survivingBefore = sessionOriginals.filter((before) =>
           currentElements.some((after) => after.id === before.id)
         );
 
@@ -211,11 +221,13 @@ export function useSelectionActions(currentUser) {
           });
         }
       }
+    };
+
+    if (pendingUpdates.length > 0) {
+      Promise.all(pendingUpdates).then(finalizeSession);
+    } else {
+      finalizeSession();
     }
-    inspectorLockRef.current = false;
-    inspectorLockedIdsRef.current = [];
-    inspectorLockTabIdRef.current = null;
-    originalInspectorElementsRef.current = [];
   }, [pushHistoryAction, setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef]);
 
   useEffect(() => {
@@ -309,47 +321,86 @@ export function useSelectionActions(currentUser) {
           })()
         : null;
 
-      socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: activeTabId }, (res) => {
-        if (res && res.success === false) {
-          elementsRef.current = elementsSnapshot;
-          setTabs((prev) =>
-            prev.map((t) => (t.id === activeTabId ? { ...t, elements: elementsSnapshot } : t))
+      const updatePromise = new Promise((resolve) => {
+        let settled = false;
+        let timerId = null;
+        const rollbackBatchIds = (idSet) => {
+          const snapshotById = new Map(elementsSnapshot.map((el) => [el.id, el]));
+          const reconciledElements = (elementsRef.current || []).map((el) =>
+            idSet.has(el.id) ? (snapshotById.get(el.id) || el) : el
           );
-          notify({ type: 'error', message: res.error || "Couldn't update item." });
-        } else if (res && Array.isArray(res.elements) && res.elements.length < batch.length) {
-          const updatedIdSet = new Set(res.elements.map((el) => el.id));
-          const rejectedIdSet = new Set(batch.map((b) => b.elementId).filter((id) => !updatedIdSet.has(id)));
-          if (rejectedIdSet.size > 0) {
-            const snapshotById = new Map(elementsSnapshot.map((el) => [el.id, el]));
-            const reconciledElements = (elementsRef.current || []).map((el) =>
-              rejectedIdSet.has(el.id) ? (snapshotById.get(el.id) || el) : el
-            );
-            elementsRef.current = reconciledElements;
-            setTabs((prev) =>
-              prev.map((t) => (t.id === activeTabId ? { ...t, elements: reconciledElements } : t))
-            );
-            notify({
-              type: 'info',
-              message: rejectedIdSet.size === 1
-                ? '1 item could not be updated because someone else is editing it.'
-                : `${rejectedIdSet.size} items could not be updated because someone else is editing them.`,
-            });
+          elementsRef.current = reconciledElements;
+          setTabs((prev) =>
+            prev.map((t) => (t.id === activeTabId ? { ...t, elements: reconciledElements } : t))
+          );
+        };
+        const abortUpdate = (reason) => {
+          if (settled) return;
+          settled = true;
+          if (timerId) clearTimeout(timerId);
+          socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+          rollbackBatchIds(new Set(batch.map((b) => b.elementId)));
+          notify({
+            type: reason === 'disconnect' ? 'warning' : 'error',
+            message: reason === 'disconnect' ? 'Offline — waiting to reconnect.' : 'Update timed out. Please try again.',
+          });
+          resolve(false);
+        };
+        const onDisconnect = () => abortUpdate('disconnect');
+        timerId = setTimeout(() => abortUpdate('timeout'), 8000);
+        if (typeof socket.once === 'function') {
+          socket.once(EVENTS.DISCONNECT, onDisconnect);
+        } else {
+          socket.on?.(EVENTS.DISCONNECT, onDisconnect);
+        }
+
+        socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: activeTabId }, (res) => {
+          if (settled) return;
+          settled = true;
+          if (timerId) clearTimeout(timerId);
+          socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+
+          if (res && res.success === false) {
+            rollbackBatchIds(new Set(batch.map((b) => b.elementId)));
+            notify({ type: 'error', message: res.error || "Couldn't update item." });
+            resolve(false);
+            return;
           }
-          if (ungroupedHistoryAction) {
-            const filteredBefore = ungroupedHistoryAction.elementsBefore.filter((el) => updatedIdSet.has(el.id));
-            const filteredAfter = ungroupedHistoryAction.elementsAfter.filter((el) => updatedIdSet.has(el.id));
-            if (filteredBefore.length > 0 && filteredAfter.length > 0) {
-              pushHistoryAction({
-                ...ungroupedHistoryAction,
-                elementsBefore: filteredBefore,
-                elementsAfter: filteredAfter,
+          if (res && Array.isArray(res.elements) && res.elements.length < batch.length) {
+            const updatedIdSet = new Set(res.elements.map((el) => el.id));
+            const rejectedIdSet = new Set(batch.map((b) => b.elementId).filter((id) => !updatedIdSet.has(id)));
+            if (rejectedIdSet.size > 0) {
+              rollbackBatchIds(rejectedIdSet);
+              notify({
+                type: 'info',
+                message: rejectedIdSet.size === 1
+                  ? '1 item could not be updated because someone else is editing it.'
+                  : `${rejectedIdSet.size} items could not be updated because someone else is editing them.`,
               });
             }
+            if (ungroupedHistoryAction) {
+              const filteredBefore = ungroupedHistoryAction.elementsBefore.filter((el) => updatedIdSet.has(el.id));
+              const filteredAfter = ungroupedHistoryAction.elementsAfter.filter((el) => updatedIdSet.has(el.id));
+              if (filteredBefore.length > 0 && filteredAfter.length > 0) {
+                pushHistoryAction({
+                  ...ungroupedHistoryAction,
+                  elementsBefore: filteredBefore,
+                  elementsAfter: filteredAfter,
+                });
+              }
+            }
+            resolve(true);
+            return;
           }
-        } else if (ungroupedHistoryAction) {
-          pushHistoryAction(ungroupedHistoryAction);
-        }
+          if (ungroupedHistoryAction) {
+            pushHistoryAction(ungroupedHistoryAction);
+          }
+          resolve(true);
+        });
       });
+      if (isGroupedSession) {
+        pendingGroupedUpdatesRef.current.push(updatePromise);
+      }
       return true;
     },
     [selectedElementIds, locks, currentUser, setTabs, activeTabId, inspectorLockRef, pushHistoryAction, notify]

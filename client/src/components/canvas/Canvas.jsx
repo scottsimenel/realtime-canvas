@@ -153,6 +153,7 @@ export default function Canvas({
   const prevTabIdRef = useRef(tabId);
   const prevRoomIdRef = useRef(roomId);
   const finishActiveInteractionsRef = useRef(null);
+  const handleDisconnectPendingRef = useRef(null);
 
   useEffect(() => {
     userZoomRef.current = userZoom;
@@ -319,8 +320,13 @@ export default function Canvas({
       }
     }
 
+    if (!session.hasLock && session.originalElement && (!socket || !socket.connected)) {
+      restoreElementsSnapshot([session.originalElement]);
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+    }
+
     return true;
-  }, [elements, pushHistoryAction, setDragState, setLocks, socketRef, tabId]);
+  }, [elements, pushHistoryAction, setDragState, setLocks, socketRef, tabId, restoreElementsSnapshot, notify]);
 
   // Clean up any active multi-touch locks if Tabletop Mode is turned off or on unmount
   useEffect(() => {
@@ -734,15 +740,21 @@ export default function Canvas({
       setIsSpacePressed(false);
       finishActiveInteractionsRef.current?.();
     };
+    const handleSocketDisconnect = () => {
+      handleDisconnectPendingRef.current?.();
+    };
+    const socket = socketRef.current;
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
+    socket?.on?.(EVENTS.DISCONNECT, handleSocketDisconnect);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
+      socket?.off?.(EVENTS.DISCONNECT, handleSocketDisconnect);
     };
-  }, [confirmDialog, showShortcutsModal, showSavesModal, showDiceRoller, showUsersPopover]);
+  }, [confirmDialog, showShortcutsModal, showSavesModal, showDiceRoller, showUsersPopover, socketRef]);
 
   const commitAndUnlockActiveDrag = (excludeElementId = null) => {
     const drag = dragStateRef.current;
@@ -951,6 +963,10 @@ export default function Canvas({
               }
             }
           }
+        }
+
+        if (dragStateRef.current && dragStateRef.current.mode !== 'multi-touch-move') {
+          return;
         }
 
         const dragCandidate = canStartPointerTokenDrag(
@@ -1657,9 +1673,22 @@ export default function Canvas({
     const chained = dragSession.emitChain.then(async () => {
       const liveEntries = splitEntries.filter((entry) => !dragSession.abortedFragmentIds.has(entry.original.id));
       const droppedEntries = splitEntries.filter((entry) => dragSession.abortedFragmentIds.has(entry.original.id));
-      droppedEntries.forEach((entry) => {
-        entry.subPaths.forEach((sp) => dragSession.abortedFragmentIds.add(sp.id));
-      });
+      if (droppedEntries.length > 0) {
+        const droppedSubIds = new Set();
+        droppedEntries.forEach((entry) => {
+          entry.subPaths.forEach((sp) => {
+            droppedSubIds.add(sp.id);
+            dragSession.abortedFragmentIds.add(sp.id);
+          });
+        });
+        if (droppedSubIds.size > 0) {
+          if (Array.isArray(elementsRef.current)) {
+            elementsRef.current = elementsRef.current.filter((el) => !droppedSubIds.has(el.id));
+          }
+          setElements((prev) => prev.filter((el) => !droppedSubIds.has(el.id)));
+          triggerRedraw();
+        }
+      }
       if (liveEntries.length === 0) return;
 
       const serverDeleteIds = liveEntries.map((entry) => entry.original.id);
@@ -2595,6 +2624,11 @@ export default function Canvas({
           });
         }
 
+        if (activeIds.length === 0 && drag.originalElements && (!socketRef.current || !socketRef.current.connected)) {
+          restoreElementsSnapshot(drag.originalElements);
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        }
+
         if (activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
           const affectedIds = drag.originalElements.map((el) => el.id);
           const currentElements = affectedIds
@@ -2629,6 +2663,11 @@ export default function Canvas({
           delete next[drag.elementId];
           return next;
         });
+
+        if (!drag.hasLock && drag.originalElements && (!socket || !socket.connected)) {
+          restoreElementsSnapshot(drag.originalElements);
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        }
 
         if (drag.hasLock && pushHistoryAction && drag.originalElements) {
           const currentElement = elementsRef.current.find((el) => el.id === drag.elementId) || elements.find((el) => el.id === drag.elementId);
@@ -2685,6 +2724,47 @@ export default function Canvas({
         }
       }
       triggerRedraw();
+    };
+  });
+
+  useEffect(() => {
+    handleDisconnectPendingRef.current = () => {
+      let didAbortPending = false;
+      Object.values(multiTouchDragsRef.current).forEach((session) => {
+        if (!session.hasLock) {
+          delete multiTouchDragsRef.current[session.pointerId];
+          if (session.originalElement) {
+            restoreElementsSnapshot([session.originalElement]);
+          }
+          didAbortPending = true;
+        }
+      });
+      if (
+        Object.keys(multiTouchDragsRef.current).length === 0 &&
+        dragStateRef.current?.mode === 'multi-touch-move'
+      ) {
+        setDragState(null);
+      }
+
+      const drag = dragStateRef.current;
+      if (drag) {
+        const isPendingGroup = drag.mode.startsWith('group-') && (!drag.lockedIds || drag.lockedIds.length === 0);
+        const isPendingSingle = ['move', 'resize', 'rotate', 'token-pinch-resize'].includes(drag.mode) && !drag.hasLock;
+        if (isPendingGroup || isPendingSingle) {
+          if (drag.originalElements) {
+            restoreElementsSnapshot(drag.originalElements);
+          }
+          setDragState(null);
+          didAbortPending = true;
+        }
+      }
+
+      if (didAbortPending) {
+        activePointersRef.current = {};
+        setHoverCursor(null);
+        triggerRedraw();
+        notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      }
     };
   });
 

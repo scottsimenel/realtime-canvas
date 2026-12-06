@@ -439,4 +439,16 @@
 
 ## 📦 WS80 — Pass 14 Verification, Git Push & Pass 15 Re-Audit
 - `[x]` 80.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 132/132 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 80.2 Sync artifacts, commit & push Pass 14, and run Pass 15 3-way re-audits.
+- `[x]` 80.2 Sync artifacts, commit & push Pass 14 (`19b8060`), and run Pass 15 3-way re-audits (AI Copy returned `0 FINDINGS`).
+
+## 📦 WS81 — Pass 15 Eraser Fragment Cleanup, Pending Drag Disconnects & UI Edge Cases
+- `[x]` 81.1 Strip upstream aborted split fragments (`droppedEntries`) cleanly in `runEraserStep`, guard secondary touches during active Tabletop handle/pan drags, and roll back/warn on mid-drag pending-lock disconnects (`Canvas.jsx`).
+- `[x]` 81.2 Clear `hoveredRoll` whenever `!showDiceRoller` in `DiceRollerWidget.jsx` so Dock/Header closes never orphan the detail card, and notify on mid-edit collaborator/board locks in `RightSidebar.jsx` `commitLayerRename`.
+
+## 📦 WS82 — Pass 15 Grouped Inspector Undo Deferral & Undo/Redo Disconnect Recovery
+- `[x]` 82.1 Guard `handleInspectorChange` emits with disconnect/timeout rollback and defer `handleEndInspectorTransform` unlock + `'transform'` Undo history until pending grouped updates settle (`useSelectionActions.js`).
+- `[x]` 82.2 Route `handleUndo` and `handleRedo` socket emits through `emitWithRecovery` (disconnect + 8s timeout restoration & tailored notices in `historyStore.js`, covered by `historyStore.test.js`).
+
+## 📦 WS83–84 — Pass 15 Verification, Git Push & Pass 16 Re-Audit
+- `[x]` 83.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 133/133 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 84.2 Sync artifacts, commit & push Pass 15, and run Pass 16 3-way re-audits.

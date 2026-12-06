@@ -52,13 +52,16 @@ export default function DiceRollerWidget({
   const hasAnySelection = d20Count > 0 || modifier !== 0 || Object.values(mixedDice).some((v) => v > 0);
 
   useEffect(() => {
-    if (!showDiceRoller) return undefined;
+    if (!showDiceRoller) {
+      setHoveredRoll(null);
+      return undefined;
+    }
     setShowUsersPopover(false);
     const focusTimer = setTimeout(() => {
       closeButtonRef.current?.focus();
     }, 0);
     return () => clearTimeout(focusTimer);
-  }, [showDiceRoller, setShowUsersPopover]);
+  }, [showDiceRoller, setShowUsersPopover, setHoveredRoll]);
 
   useEffect(() => {
     if (!showDiceRoller) return undefined;
