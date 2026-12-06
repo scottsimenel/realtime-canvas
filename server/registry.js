@@ -580,6 +580,10 @@ export class CanvasRegistry {
       return null; // Locked by someone else
     }
 
+    if (element.properties?.locked && updates.properties?.locked !== false) {
+      return null; // Locked on board
+    }
+
     // Apply updates
     if (updates.type !== undefined) element.type = updates.type;
     if (updates.x !== undefined) element.x = updates.x;
@@ -634,8 +638,13 @@ export class CanvasRegistry {
     const tab = this.tabs.get(tabId);
     if (!tab) return false;
 
-    if (!tab.elements.has(elementId)) {
+    const element = tab.elements.get(elementId);
+    if (!element) {
       return false;
+    }
+
+    if (element.properties?.locked) {
+      return false; // Locked on board
     }
 
     const lockHolder = tab.locks.get(elementId);

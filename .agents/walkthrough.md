@@ -1264,3 +1264,31 @@ Pass 18 three-way re-audits on commit `82b7604` returned `0 FINDINGS` for **AI C
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 15/15 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.91s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 19 Remediation (`WS97–WS104`)
+
+Pass 19 three-way re-audits on commit `21be16d` returned `0 FINDINGS` for **AI Copy**, 5 verified findings for **UX Friction**, and 2 verified findings for **UX Usability**, all fixed below:
+
+1. **Unbounded reconnect + manual Retry/Reconnect & Lobby refresh recovery ([socket.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/socket.js), [App.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/App.jsx), [AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx), [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx))**:
+   - Switched Socket.io config to `reconnectionAttempts: Infinity` (`1.5s–10s` backoff), exported `reconnectSocket()`, tracked `reconnect_failed` / `reconnect_attempt`, added explicit `Retry`/`Reconnect` buttons in both the offline banner and Lobby connection badge, and wrapped Lobby `ROOMS_LIST` emits in an 8s/disconnect recovery guard.
+2. **Color update disconnect recovery & concurrency guard ([AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx))**:
+   - Hardened `handleRecolorUser` with disconnect + 10s-timeout settlement and `colorRef.current === newColor` rollback protection so rapid picks never revert a newer selection.
+3. **Cross-tab safety & disconnect recovery in Layers ([RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx))**:
+   - Scoped `commitLayerRename` and `handleDeleteSingleLayer` updates/rollbacks to originating `targetTabId` via `setTabs` and routed both through `emitLayerRequest` (10s timeout + disconnect settlement).
+4. **Surgical upload/folder rollbacks & disconnect recovery ([uploadStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/uploadStore.js), [uploadStore.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/__tests/uploadStore.test.js))**:
+   - Routed all 7 asset/folder socket mutations through `emitUploadRequest` and replaced full-array snapshot rollbacks with surgical item/ID rollbacks so concurrent additions/updates are preserved.
+5. **Right-click canvas tool suppression ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**:
+   - Ignored secondary/auxiliary mouse buttons (`e.button !== 0 && e.button !== 1 && e.button !== 4`) at the entry of `handlePointerDown`.
+6. **Board-locked protection in Undo/Redo & server registry ([historyStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/historyStore.js), [registry.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/registry.js), [historyStore.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/__tests/historyStore.test.js), [roomManager.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/__tests__/roomManager.test.js))**:
+   - Enforced `properties.locked` guards in server `updateElement` (unless unlocking `locked: false`) and `deleteElement`, plus client Undo/Redo skipping/blocking locked items with explicit user guidance.
+7. **Mixed locked/unlocked multi-select Inspector state ([InspectorWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/InspectorWidget.jsx), [InspectorWidget.test.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/__tests__/InspectorWidget.test.jsx))**:
+   - Computed **Snap to grid**, **Outline**, and shape style state from editable items first (`editableElements` / `editableShapes`) so locked items cannot trap toggles in a permanent on-write state.
+
+### Verification Suite (Pass 19)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 144/144 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.92s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

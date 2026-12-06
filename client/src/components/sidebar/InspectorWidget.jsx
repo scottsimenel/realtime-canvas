@@ -48,11 +48,12 @@ function InspectorWidgetContent({
     (el) => ['rectangle', 'circle', 'triangle', 'star', 'hexagon'].includes(el.type)
   );
   const shapeTargetIds = shapesSelected.map((el) => el.id);
-  const editableShapesCount = shapesSelected.filter((el) => {
+  const editableShapes = shapesSelected.filter((el) => {
     if (el.properties?.locked) return false;
     const holder = locks[el.id];
     return !holder || holder === currentUser?.id;
-  }).length;
+  });
+  const editableShapesCount = editableShapes.length;
   const allShapesUnavailable = shapesSelected.length > 0 && editableShapesCount === 0;
   const handleShapeStyleChange = (updates) =>
     handleInspectorChange(updates, { targetIds: shapeTargetIds });
@@ -74,12 +75,15 @@ function InspectorWidgetContent({
     ? users.find((u) => u.id === remoteLockHolderIds[0])
     : null;
 
-  const allSnapEnabled = selectedElements.every((el) => el.properties?.snapToGrid !== false);
-  const someSnapEnabled = selectedElements.some((el) => el.properties?.snapToGrid !== false);
+  const snapSource = editableElements.length > 0 ? editableElements : selectedElements;
+  const strokeSource = editableShapes.length > 0 ? editableShapes : shapesSelected;
+
+  const allSnapEnabled = snapSource.every((el) => el.properties?.snapToGrid !== false);
+  const someSnapEnabled = snapSource.some((el) => el.properties?.snapToGrid !== false);
   const snapCheckedState = allSnapEnabled ? true : someSnapEnabled ? 'mixed' : false;
 
-  const allStrokeEnabled = shapesSelected.length > 0 && shapesSelected.every((el) => el.properties?.strokeEnabled !== false);
-  const someStrokeEnabled = shapesSelected.some((el) => el.properties?.strokeEnabled !== false);
+  const allStrokeEnabled = strokeSource.length > 0 && strokeSource.every((el) => el.properties?.strokeEnabled !== false);
+  const someStrokeEnabled = strokeSource.some((el) => el.properties?.strokeEnabled !== false);
   const strokeCheckedState = allStrokeEnabled ? true : someStrokeEnabled ? 'mixed' : false;
 
   const currentRotationDeg = (() => {
@@ -161,11 +165,11 @@ function InspectorWidgetContent({
     }
   };
 
-  const commonFill = shapesSelected.length > 0 && shapesSelected.every((el) => el.properties?.fill === shapesSelected[0].properties?.fill)
-    ? shapesSelected[0].properties?.fill
+  const commonFill = strokeSource.length > 0 && strokeSource.every((el) => el.properties?.fill === strokeSource[0].properties?.fill)
+    ? strokeSource[0].properties?.fill
     : null;
-  const commonStroke = shapesSelected.length > 0 && shapesSelected.every((el) => el.properties?.stroke === shapesSelected[0].properties?.stroke)
-    ? shapesSelected[0].properties?.stroke
+  const commonStroke = strokeSource.length > 0 && strokeSource.every((el) => el.properties?.stroke === strokeSource[0].properties?.stroke)
+    ? strokeSource[0].properties?.stroke
     : null;
 
   return (
@@ -459,7 +463,7 @@ function InspectorWidgetContent({
               </label>
               <select
                 id={shapeId}
-                value={shapesSelected.every((el) => el.type === shapesSelected[0].type) ? shapesSelected[0].type : ''}
+                value={strokeSource.every((el) => el.type === strokeSource[0].type) ? strokeSource[0].type : ''}
                 onChange={(e) => {
                   const newType = e.target.value;
                   handleShapeStyleChange({ type: newType });
@@ -483,8 +487,8 @@ function InspectorWidgetContent({
                 </span>
                 <span className="text-[10px] text-slate-300 font-mono">
                   {(() => {
-                    const firstFillOpacity = shapesSelected[0].properties?.fillOpacity;
-                    const allSameOpacity = shapesSelected.every((el) => el.properties?.fillOpacity === firstFillOpacity);
+                    const firstFillOpacity = strokeSource[0].properties?.fillOpacity;
+                    const allSameOpacity = strokeSource.every((el) => el.properties?.fillOpacity === firstFillOpacity);
                     return allSameOpacity ? formatPercent(firstFillOpacity !== undefined ? firstFillOpacity : 1) : 'Mixed';
                   })()}
                 </span>
@@ -512,7 +516,7 @@ function InspectorWidgetContent({
                   <input
                     type="color"
                     aria-label="Custom fill color"
-                    value={shapesSelected[0].properties?.fill || '#3b82f6'}
+                    value={strokeSource[0].properties?.fill || '#3b82f6'}
                     onFocus={() => handleStartInspectorTransform({ targetIds: shapeTargetIds })}
                     onBlur={handleEndInspectorTransform}
                     onChange={(e) => handleShapeStyleChange({ properties: { fill: e.target.value } })}
@@ -530,8 +534,8 @@ function InspectorWidgetContent({
                 max="1"
                 step="0.05"
                 value={(() => {
-                  const firstFillOpacity = shapesSelected[0].properties?.fillOpacity;
-                  const allSameOpacity = shapesSelected.every((el) => el.properties?.fillOpacity === firstFillOpacity);
+                  const firstFillOpacity = strokeSource[0].properties?.fillOpacity;
+                  const allSameOpacity = strokeSource.every((el) => el.properties?.fillOpacity === firstFillOpacity);
                   return allSameOpacity ? (firstFillOpacity !== undefined ? firstFillOpacity : 1) : 1;
                 })()}
                 onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
@@ -594,7 +598,7 @@ function InspectorWidgetContent({
                       <input
                         type="color"
                         aria-label="Custom outline color"
-                        value={shapesSelected[0].properties?.stroke || '#2563eb'}
+                        value={strokeSource[0].properties?.stroke || '#2563eb'}
                         onFocus={() => handleStartInspectorTransform({ targetIds: shapeTargetIds })}
                         onBlur={handleEndInspectorTransform}
                         onChange={(e) => handleShapeStyleChange({ properties: { stroke: e.target.value } })}
@@ -610,8 +614,8 @@ function InspectorWidgetContent({
                       <span>Outline width</span>
                       <span>
                         {(() => {
-                          const firstStrokeWidth = shapesSelected[0].properties?.strokeWidth;
-                          const allSameWidth = shapesSelected.every((el) => el.properties?.strokeWidth === firstStrokeWidth);
+                          const firstStrokeWidth = strokeSource[0].properties?.strokeWidth;
+                          const allSameWidth = strokeSource.every((el) => el.properties?.strokeWidth === firstStrokeWidth);
                           return allSameWidth ? `${firstStrokeWidth !== undefined ? firstStrokeWidth : 2}px` : 'Mixed';
                         })()}
                       </span>
@@ -623,8 +627,8 @@ function InspectorWidgetContent({
                       max="15"
                       step="1"
                       value={(() => {
-                        const firstStrokeWidth = shapesSelected[0].properties?.strokeWidth;
-                        const allSameWidth = shapesSelected.every((el) => el.properties?.strokeWidth === firstStrokeWidth);
+                        const firstStrokeWidth = strokeSource[0].properties?.strokeWidth;
+                        const allSameWidth = strokeSource.every((el) => el.properties?.strokeWidth === firstStrokeWidth);
                         return allSameWidth ? (firstStrokeWidth !== undefined ? firstStrokeWidth : 2) : 2;
                       })()}
                       onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
@@ -642,8 +646,8 @@ function InspectorWidgetContent({
                       <span>Outline opacity</span>
                       <span>
                         {(() => {
-                          const firstStrokeOpacity = shapesSelected[0].properties?.strokeOpacity;
-                          const allSameOpacity = shapesSelected.every((el) => el.properties?.strokeOpacity === firstStrokeOpacity);
+                          const firstStrokeOpacity = strokeSource[0].properties?.strokeOpacity;
+                          const allSameOpacity = strokeSource.every((el) => el.properties?.strokeOpacity === firstStrokeOpacity);
                           return allSameOpacity ? formatPercent(firstStrokeOpacity !== undefined ? firstStrokeOpacity : 1) : 'Mixed';
                         })()}
                       </span>
@@ -655,8 +659,8 @@ function InspectorWidgetContent({
                       max="1"
                       step="0.05"
                       value={(() => {
-                        const firstStrokeOpacity = shapesSelected[0].properties?.strokeOpacity;
-                        const allSameOpacity = shapesSelected.every((el) => el.properties?.strokeOpacity === firstStrokeOpacity);
+                        const firstStrokeOpacity = strokeSource[0].properties?.strokeOpacity;
+                        const allSameOpacity = strokeSource.every((el) => el.properties?.strokeOpacity === firstStrokeOpacity);
                         return allSameOpacity ? (firstStrokeOpacity !== undefined ? firstStrokeOpacity : 1) : 1;
                       })()}
                       onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}

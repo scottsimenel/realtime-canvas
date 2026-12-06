@@ -293,4 +293,49 @@ describe('RoomManager & Multi-Room Isolation Tests', () => {
     assert.strictEqual(reg.assets.get('asset-valid').folderId, 'valid-folder');
     assert.strictEqual(reg.assets.get('asset-corrupt').folderId, null);
   });
+
+  it('prevents updating or deleting board-locked elements unless explicitly unlocking', () => {
+    const manager = new RoomManager();
+    const reg = manager.getOrCreateRoom(testRoomA);
+    const defaultTabId = reg.tabs.keys().next().value;
+
+    reg.createElement(defaultTabId, {
+      id: 'el-locked-1',
+      type: 'rectangle',
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 100,
+      properties: { locked: true, fill: '#3b82f6' },
+    });
+
+    const rejectedMove = reg.updateElement(defaultTabId, 'el-locked-1', { x: 99 }, 'sock-1');
+    assert.strictEqual(rejectedMove, null);
+    assert.strictEqual(reg.tabs.get(defaultTabId).elements.get('el-locked-1').x, 10);
+
+    const rejectedReplace = reg.updateElement(
+      defaultTabId,
+      'el-locked-1',
+      { x: 99, properties: { fill: '#ef4444' }, replaceProperties: true },
+      'sock-1'
+    );
+    assert.strictEqual(rejectedReplace, null);
+    assert.strictEqual(reg.tabs.get(defaultTabId).elements.get('el-locked-1').properties.locked, true);
+
+    const rejectedDelete = reg.deleteElement(defaultTabId, 'el-locked-1', 'sock-1');
+    assert.strictEqual(rejectedDelete, false);
+    assert.strictEqual(reg.tabs.get(defaultTabId).elements.has('el-locked-1'), true);
+
+    const unlocked = reg.updateElement(
+      defaultTabId,
+      'el-locked-1',
+      { properties: { locked: false } },
+      'sock-1'
+    );
+    assert.ok(unlocked);
+    assert.strictEqual(unlocked.properties.locked, false);
+
+    const deletedAfterUnlock = reg.deleteElement(defaultTabId, 'el-locked-1', 'sock-1');
+    assert.strictEqual(deletedAfterUnlock, true);
+  });
 });

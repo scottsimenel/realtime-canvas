@@ -13,6 +13,35 @@ import {
 import { useNotificationStore } from './notificationStore.js';
 
 const UploadContext = createContext(null);
+const UPLOAD_REQUEST_TIMEOUT_MS = 10000;
+
+/**
+ * Emit an upload library socket mutation with disconnect and timeout recovery
+ * so optimistic updates always settle cleanly.
+ */
+function emitUploadRequest(socket, eventName, payload, onResult, timeoutMs = UPLOAD_REQUEST_TIMEOUT_MS) {
+  let settled = false;
+  let timerId = null;
+
+  const finish = (result) => {
+    if (settled) return;
+    settled = true;
+    if (timerId) {
+      clearTimeout(timerId);
+    }
+    socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+    onResult(result);
+  };
+
+  const onDisconnect = () => finish({ success: false, disconnected: true });
+  timerId = setTimeout(() => finish({ success: false, timedOut: true }), timeoutMs);
+  if (typeof socket.once === 'function') {
+    socket.once(EVENTS.DISCONNECT, onDisconnect);
+  } else {
+    socket.on?.(EVENTS.DISCONNECT, onDisconnect);
+  }
+  socket.emit(eventName, payload, (res) => finish(res || { success: false }));
+}
 
 /**
  * Upload State Store Provider.
@@ -192,16 +221,24 @@ export function UploadProvider({ children }) {
       return;
     }
 
+    const currentAsset = assets.find((a) => a.id === assetId);
+    const previousName = currentAsset?.name;
     const trimmed = newName.trim();
-    const previousAssets = assets;
+    if (!currentAsset || previousName === trimmed) return;
     setAssets((prev) => prev.map((a) => (a.id === assetId ? { ...a, name: trimmed } : a)));
 
-    socket.emit(EVENTS.ASSET_RENAME, { assetId, name: trimmed }, (res) => {
+    emitUploadRequest(socket, EVENTS.ASSET_RENAME, { assetId, name: trimmed }, (res) => {
       if (res && res.success && res.asset) {
         setAssets((prev) => prev.map((a) => (a.id === assetId ? res.asset : a)));
       } else {
-        setAssets(previousAssets);
-        notify({ type: 'error', message: res?.error || "Couldn't rename that image." });
+        setAssets((prev) =>
+          prev.map((a) => (a.id === assetId && a.name === trimmed ? { ...a, name: previousName } : a))
+        );
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: res?.error || "Couldn't rename that image." }
+        );
       }
     });
   }, [assets, notify]);
@@ -213,15 +250,27 @@ export function UploadProvider({ children }) {
       return;
     }
 
-    const previousAssets = assets;
+    const deletedIndex = assets.findIndex((a) => a.id === assetId);
+    const deletedAsset = deletedIndex !== -1 ? assets[deletedIndex] : null;
     setAssets((prev) => prev.filter((a) => a.id !== assetId));
 
-    socket.emit(EVENTS.ASSET_DELETE, { assetId }, (res) => {
+    emitUploadRequest(socket, EVENTS.ASSET_DELETE, { assetId }, (res) => {
       if (res && res.success) {
         notify({ type: 'info', message: 'Image deleted.', duration: 2500 });
       } else {
-        setAssets(previousAssets);
-        notify({ type: 'error', message: res?.error || "Couldn't delete that image." });
+        if (deletedAsset) {
+          setAssets((prev) => {
+            if (prev.some((a) => a.id === assetId)) return prev;
+            const next = [...prev];
+            next.splice(Math.min(deletedIndex, next.length), 0, deletedAsset);
+            return next;
+          });
+        }
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: res?.error || "Couldn't delete that image." }
+        );
       }
     });
   }, [assets, notify]);
@@ -260,15 +309,19 @@ export function UploadProvider({ children }) {
     // Optimistic update
     setFolders((prev) => [...prev.filter((f) => f.id !== folderId), newFolder]);
 
-    socket.emit(EVENTS.FOLDER_CREATE, { folder: newFolder }, (res) => {
+    emitUploadRequest(socket, EVENTS.FOLDER_CREATE, { folder: newFolder }, (res) => {
       if (res && res.success && res.folder) {
         setFolders((prev) => [...prev.filter((f) => f.id !== res.folder.id), res.folder]);
       } else {
-        // Rollback on failure
+        // Surgical rollback on failure/disconnect
         setFolders((prev) => prev.filter((f) => f.id !== folderId));
-        const msg = res?.error || "Couldn't create that folder.";
-        setUploadError(msg);
-        notify({ type: 'error', message: msg });
+        if (res?.disconnected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else {
+          const msg = res?.error || "Couldn't create that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
+        }
       }
     });
     return true;
@@ -294,19 +347,25 @@ export function UploadProvider({ children }) {
     }
     setUploadError('');
 
-    const previousFolders = folders;
+    const previousName = current.name;
     // Optimistic update
     setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, name: trimmed } : f)));
 
-    socket.emit(EVENTS.FOLDER_RENAME, { folderId, name: trimmed }, (res) => {
+    emitUploadRequest(socket, EVENTS.FOLDER_RENAME, { folderId, name: trimmed }, (res) => {
       if (res && res.success && res.folder) {
         setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, ...res.folder } : f)));
       } else {
-        // Rollback on failure
-        setFolders(previousFolders);
-        const msg = res?.error || "Couldn't rename that folder.";
-        setUploadError(msg);
-        notify({ type: 'error', message: msg });
+        // Surgical rollback on failure
+        setFolders((prev) =>
+          prev.map((f) => (f.id === folderId && f.name === trimmed ? { ...f, name: previousName } : f))
+        );
+        if (res?.disconnected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else {
+          const msg = res?.error || "Couldn't rename that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
+        }
       }
     });
   }, [folders, notify]);
@@ -317,7 +376,10 @@ export function UploadProvider({ children }) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       return;
     }
+    const current = folders.find((f) => f.id === folderId);
+    if (!current) return;
     const safeTargetParentId = targetParentId || null;
+    const previousParentId = current.parentId || null;
     const validation = canMoveFolder(folderId, safeTargetParentId, folders);
     if (!validation.valid) {
       if (validation.error) {
@@ -328,27 +390,37 @@ export function UploadProvider({ children }) {
     }
     setUploadError('');
 
-    const previousFolders = folders;
     // Optimistic update
     setFolders((prev) =>
       prev.map((f) => (f.id === folderId ? { ...f, parentId: safeTargetParentId } : f))
     );
 
-    socket.emit(EVENTS.FOLDER_MOVE, { folderId, parentId: safeTargetParentId }, (res) => {
+    emitUploadRequest(socket, EVENTS.FOLDER_MOVE, { folderId, parentId: safeTargetParentId }, (res) => {
       if (res && res.success && res.folder) {
         setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, ...res.folder } : f)));
       } else {
-        // Rollback on failure
-        setFolders(previousFolders);
-        const msg = res?.error || "Couldn't move that folder.";
-        setUploadError(msg);
-        notify({ type: 'error', message: msg });
+        // Surgical rollback on failure
+        setFolders((prev) =>
+          prev.map((f) =>
+            f.id === folderId && (f.parentId || null) === safeTargetParentId
+              ? { ...f, parentId: previousParentId }
+              : f
+          )
+        );
+        if (res?.disconnected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else {
+          const msg = res?.error || "Couldn't move that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
+        }
       }
     });
   }, [folders, notify]);
 
   const handleDeleteFolder = useCallback((folderId) => {
-    const target = folders.find((f) => f.id === folderId);
+    const targetIndex = folders.findIndex((f) => f.id === folderId);
+    const target = targetIndex !== -1 ? folders[targetIndex] : null;
     if (!target) return;
     const socket = getSocket();
     if (!socket || !socket.connected) {
@@ -357,11 +429,10 @@ export function UploadProvider({ children }) {
     }
     const fallbackParentId = target.parentId || null;
 
-    const previousFolders = folders;
-    const previousAssets = assets;
-
     // Optimistic non-cascading promotion of child folders and assets
     const childFolders = folders.filter((f) => f.parentId === folderId);
+    const previousChildMap = new Map(childFolders.map((child) => [child.id, child]));
+    const movedAssetIds = new Set(assets.filter((a) => a.folderId === folderId).map((a) => a.id));
     const remainingFolders = folders.filter((f) => f.id !== folderId);
 
     const promotedChildren = childFolders.map((child) => {
@@ -384,7 +455,7 @@ export function UploadProvider({ children }) {
       prev.map((a) => (a.folderId === folderId ? { ...a, folderId: fallbackParentId } : a))
     );
 
-    socket.emit(EVENTS.FOLDER_DELETE, { folderId }, (res) => {
+    emitUploadRequest(socket, EVENTS.FOLDER_DELETE, { folderId }, (res) => {
       if (res && res.success) {
         if (Array.isArray(res.promotedFolders)) {
           setFolders((prev) => {
@@ -394,12 +465,30 @@ export function UploadProvider({ children }) {
         }
         notify({ type: 'info', message: `Deleted folder "${target.name}".`, duration: 2500 });
       } else {
-        // Rollback on failure
-        setFolders(previousFolders);
-        setAssets(previousAssets);
-        const msg = res?.error || "Couldn't delete that folder.";
-        setUploadError(msg);
-        notify({ type: 'error', message: msg });
+        // Surgical rollback preserving concurrent folder/asset changes
+        setFolders((prev) => {
+          const restored = prev.map((f) => previousChildMap.get(f.id) || f);
+          if (!restored.some((f) => f.id === folderId)) {
+            restored.splice(Math.min(targetIndex, restored.length), 0, target);
+          }
+          return restored;
+        });
+        if (movedAssetIds.size > 0) {
+          setAssets((prev) =>
+            prev.map((a) =>
+              movedAssetIds.has(a.id) && (a.folderId || null) === fallbackParentId
+                ? { ...a, folderId }
+                : a
+            )
+          );
+        }
+        if (res?.disconnected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else {
+          const msg = res?.error || "Couldn't delete that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
+        }
       }
     });
   }, [folders, assets, notify]);
@@ -410,20 +499,32 @@ export function UploadProvider({ children }) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       return;
     }
-    const previousAssets = assets;
+    const currentAsset = assets.find((a) => a.id === assetId);
+    if (!currentAsset) return;
+    const previousFolderId = currentAsset.folderId || null;
     const safeFolderId = folderId || null;
     setAssets((prev) =>
       prev.map((a) => (a.id === assetId ? { ...a, folderId: safeFolderId } : a))
     );
 
-    socket.emit(EVENTS.ASSET_MOVE, { assetId, folderId: safeFolderId }, (res) => {
+    emitUploadRequest(socket, EVENTS.ASSET_MOVE, { assetId, folderId: safeFolderId }, (res) => {
       if (res && res.success && res.asset) {
         setAssets((prev) =>
           prev.map((a) => (a.id === assetId ? { ...a, folderId: res.asset.folderId } : a))
         );
       } else {
-        setAssets(previousAssets);
-        notify({ type: 'error', message: res?.error || "Couldn't move that image." });
+        setAssets((prev) =>
+          prev.map((a) =>
+            a.id === assetId && (a.folderId || null) === safeFolderId
+              ? { ...a, folderId: previousFolderId }
+              : a
+          )
+        );
+        notify(
+          res?.disconnected
+            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+            : { type: 'error', message: res?.error || "Couldn't move that image." }
+        );
       }
     });
   }, [assets, notify]);

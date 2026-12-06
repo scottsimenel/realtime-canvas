@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Lobby from './components/lobby/Lobby.jsx';
 import AppContent from './app/AppContent.jsx';
 import { RANDOM_NAMES, PRESET_COLORS } from './constants.js';
-import { getSocket } from './lib/socket.js';
+import { getSocket, reconnectSocket } from './lib/socket.js';
 import { locksArrayToMap } from './lib/locks.js';
 import { loadSavedProfile, saveProfile, normalizeRoomCodeForJoin } from './lib/dom.js';
 import { useCanvasStore } from './state/canvasStore.js';
@@ -14,6 +14,7 @@ import { EVENTS } from '../../shared/protocol.js';
 export default function App() {
   // Connection states
   const [connected, setConnected] = useState(() => getSocket().connected);
+  const [reconnectFailed, setReconnectFailed] = useState(false);
   const [joined, setJoined] = useState(false);
   const socketRef = useRef(null);
 
@@ -45,11 +46,28 @@ export default function App() {
   useEffect(() => {
     const s = getSocket();
     socketRef.current = s;
-    const onConnect = () => setConnected(true);
+    const onConnect = () => {
+      setConnected(true);
+      setReconnectFailed(false);
+    };
     const onDisconnect = () => setConnected(false);
+    const onReconnectFailed = () => setReconnectFailed(true);
+    const onReconnectAttempt = () => setReconnectFailed(false);
     s.on(EVENTS.CONNECT, onConnect);
     s.on(EVENTS.DISCONNECT, onDisconnect);
-    return () => { s.off(EVENTS.CONNECT, onConnect); s.off(EVENTS.DISCONNECT, onDisconnect); };
+    s.io?.on?.('reconnect_failed', onReconnectFailed);
+    s.io?.on?.('reconnect_attempt', onReconnectAttempt);
+    return () => {
+      s.off(EVENTS.CONNECT, onConnect);
+      s.off(EVENTS.DISCONNECT, onDisconnect);
+      s.io?.off?.('reconnect_failed', onReconnectFailed);
+      s.io?.off?.('reconnect_attempt', onReconnectAttempt);
+    };
+  }, []);
+
+  const handleReconnect = useCallback(() => {
+    setReconnectFailed(false);
+    reconnectSocket();
   }, []);
 
   const handleJoin = useCallback(
@@ -179,6 +197,8 @@ export default function App() {
     return (
       <Lobby
         connected={connected}
+        reconnectFailed={reconnectFailed}
+        onReconnect={handleReconnect}
         nameInput={nameInput}
         setNameInput={setNameInput}
         colorInput={colorInput}
@@ -193,6 +213,8 @@ export default function App() {
   return (
     <AppContent
       connected={connected}
+      reconnectFailed={reconnectFailed}
+      onReconnect={handleReconnect}
       setConnected={setConnected}
       joined={joined}
       socketRef={socketRef}

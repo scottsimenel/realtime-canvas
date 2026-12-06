@@ -11,8 +11,38 @@ import Icon from '../common/Icon.jsx';
  * Room discovery portal featuring live room stats, 1-click joining,
  * saved profile defaults, and random room generation.
  */
+function fetchRoomsViaSocket(socket, callback, timeoutMs = 8000) {
+  let settled = false;
+  let timerId = null;
+
+  const finish = (res) => {
+    if (settled) return;
+    settled = true;
+    if (timerId) {
+      clearTimeout(timerId);
+    }
+    socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+    callback(res);
+  };
+
+  const onDisconnect = () => finish({ success: false, disconnected: true });
+  timerId = setTimeout(() => finish({ success: false, timedOut: true }), timeoutMs);
+  socket.once?.(EVENTS.DISCONNECT, onDisconnect);
+  socket.emit(EVENTS.ROOMS_LIST, (res) => finish(res || { success: false }));
+
+  return () => {
+    settled = true;
+    if (timerId) {
+      clearTimeout(timerId);
+    }
+    socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+  };
+}
+
 export default function Lobby({
   connected,
+  reconnectFailed = false,
+  onReconnect,
   nameInput,
   setNameInput,
   colorInput,
@@ -72,7 +102,8 @@ export default function Lobby({
     }
 
     if (socket && socket.connected) {
-      socket.emit(EVENTS.ROOMS_LIST, (res) => {
+      fetchRoomsViaSocket(socket, (res) => {
+        if (!isMountedRef.current) return;
         if (res && res.success && Array.isArray(res.rooms)) {
           setRooms(res.rooms);
         } else {
@@ -91,6 +122,7 @@ export default function Lobby({
     const socket = getSocket();
     let isMounted = true;
 
+    let cancelSocketFetch = null;
     const loadRooms = async () => {
       try {
         const res = await fetch(`${SOCKET_URL}/api/rooms`);
@@ -108,7 +140,7 @@ export default function Lobby({
       }
 
       if (socket && socket.connected) {
-        socket.emit(EVENTS.ROOMS_LIST, (res) => {
+        cancelSocketFetch = fetchRoomsViaSocket(socket, (res) => {
           if (isMounted) {
             if (res && res.success && Array.isArray(res.rooms)) {
               setRooms(res.rooms);
@@ -140,6 +172,7 @@ export default function Lobby({
 
     return () => {
       isMounted = false;
+      cancelSocketFetch?.();
       socket.off(EVENTS.ROOMS_UPDATED, handleRoomsUpdated);
       socket.off(EVENTS.CONNECT, loadRooms);
     };
@@ -246,8 +279,17 @@ export default function Lobby({
               }`}
             />
             <span className="font-semibold text-slate-200">
-              {connected ? 'Connected' : 'Connecting…'}
+              {connected ? 'Connected' : reconnectFailed ? 'Disconnected' : 'Connecting…'}
             </span>
+            {!connected && onReconnect && (
+              <button
+                type="button"
+                onClick={onReconnect}
+                className="ml-1 px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-sky-300 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
+              >
+                {reconnectFailed ? 'Reconnect' : 'Retry'}
+              </button>
+            )}
           </div>
         </div>
 

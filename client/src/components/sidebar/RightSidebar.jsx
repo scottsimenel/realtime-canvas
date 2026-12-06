@@ -4,7 +4,34 @@ import Icon from '../common/Icon.jsx';
 import { EVENTS } from '../../../../shared/protocol.js';
 import { getFullUrl } from '../../lib/url.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
+import { useCanvasStore } from '../../state/canvasStore.js';
 import { useUiStore } from '../../state/uiStore.js';
+
+const LAYER_REQUEST_TIMEOUT_MS = 10000;
+
+/**
+ * Emit a layer mutation socket event with disconnect and timeout recovery so
+ * layer renames and deletions always settle across tab switches or drops.
+ */
+function emitLayerRequest(socket, eventName, payload, onResult, timeoutMs = LAYER_REQUEST_TIMEOUT_MS) {
+  let settled = false;
+  let timerId = null;
+
+  const finish = (result) => {
+    if (settled) return;
+    settled = true;
+    if (timerId) {
+      clearTimeout(timerId);
+    }
+    socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+    onResult(result);
+  };
+
+  const onDisconnect = () => finish({ success: false, disconnected: true });
+  timerId = setTimeout(() => finish({ success: false, timedOut: true }), timeoutMs);
+  socket.once?.(EVENTS.DISCONNECT, onDisconnect);
+  socket.emit(eventName, payload, (res) => finish(res || { success: false }));
+}
 
 const TYPE_LABEL_MAP = {
   path: 'Drawing',
@@ -25,7 +52,6 @@ export default function RightSidebar({
   selectedElementIds,
   setSelectedElementIds,
   elements,
-  setElements,
   locks,
   currentUser,
   users,
@@ -54,6 +80,7 @@ export default function RightSidebar({
   setLocateElementTrigger,
   activeTabId,
 }) {
+  const { setTabs } = useCanvasStore();
   const { notify } = useNotificationStore();
   const { showTabsBar } = useUiStore();
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,15 +146,28 @@ export default function RightSidebar({
         },
       };
 
-      setElements((prev) =>
-        prev.map((item) => (item.id === el.id ? { ...item, properties: nextProperties } : item))
+      setTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === targetTabId
+            ? {
+                ...tab,
+                elements: (tab.elements || []).map((item) =>
+                  item.id === el.id ? { ...item, properties: nextProperties } : item
+                ),
+              }
+            : tab
+        )
       );
 
-      socket.emit(
+      emitLayerRequest(
+        socket,
         EVENTS.ELEMENT_UPDATE,
         { batch: [{ elementId: el.id, updates: { properties: nextProperties } }], tabId: targetTabId },
         (res) => {
-          if (res && res.success) {
+          const updatedOk = Boolean(
+            res && res.success && (!Array.isArray(res.elements) || res.elements.length > 0)
+          );
+          if (updatedOk) {
             if (pushHistoryAction) {
               pushHistoryAction({
                 type: 'transform',
@@ -137,10 +177,23 @@ export default function RightSidebar({
               });
             }
           } else {
-            setElements((prev) =>
-              prev.map((item) => (item.id === el.id ? beforeSnapshot : item))
+            setTabs((prev) =>
+              prev.map((tab) =>
+                tab.id === targetTabId
+                  ? {
+                      ...tab,
+                      elements: (tab.elements || []).map((item) =>
+                        item.id === el.id ? beforeSnapshot : item
+                      ),
+                    }
+                  : tab
+              )
             );
-            notify({ type: 'error', message: "Couldn't rename layer." });
+            notify(
+              res?.disconnected
+                ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+                : { type: 'error', message: "Couldn't rename layer." }
+            );
           }
         }
       );
@@ -162,21 +215,41 @@ export default function RightSidebar({
       ...JSON.parse(JSON.stringify(el)),
       _layerIndex: originalIndex !== -1 ? originalIndex : elements.length - 1,
     };
-    socket.emit(EVENTS.ELEMENT_DELETE, { elementId: el.id, elementIds: [el.id], tabId: targetTabId }, (response) => {
-      if (response && response.success) {
-        setElements((prev) => prev.filter((item) => item.id !== el.id));
-        setSelectedElementIds((prev) => prev.filter((id) => id !== el.id));
-        if (pushHistoryAction) {
-          pushHistoryAction({
-            type: 'delete',
-            elements: [elementToDelete],
-            tabId: targetTabId,
-          });
+    emitLayerRequest(
+      socket,
+      EVENTS.ELEMENT_DELETE,
+      { elementId: el.id, elementIds: [el.id], tabId: targetTabId },
+      (response) => {
+        const deletedOk = Boolean(
+          response &&
+            response.success &&
+            (!Array.isArray(response.deletedIds) || response.deletedIds.includes(el.id))
+        );
+        if (deletedOk) {
+          setTabs((prev) =>
+            prev.map((tab) =>
+              tab.id === targetTabId
+                ? { ...tab, elements: (tab.elements || []).filter((item) => item.id !== el.id) }
+                : tab
+            )
+          );
+          setSelectedElementIds((prev) => prev.filter((id) => id !== el.id));
+          if (pushHistoryAction) {
+            pushHistoryAction({
+              type: 'delete',
+              elements: [elementToDelete],
+              tabId: targetTabId,
+            });
+          }
+        } else {
+          notify(
+            response?.disconnected
+              ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+              : { type: 'error', message: "Couldn't delete that item." }
+          );
         }
-      } else {
-        notify({ type: 'error', message: "Couldn't delete that item." });
       }
-    });
+    );
   };
 
   const renderElementsAndLocks = () => {

@@ -848,6 +848,10 @@ export default function Canvas({
   };
 
   const handlePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1 && e.button !== 4) {
+      return;
+    }
+
     if (
       e.target.closest('button') ||
       e.target.closest('input') ||

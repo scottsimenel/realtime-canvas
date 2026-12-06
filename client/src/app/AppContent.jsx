@@ -40,6 +40,8 @@ import { useZenModeShortcut } from './hooks/useZenModeShortcut.js';
  */
 export default function AppContent({
   connected,
+  reconnectFailed = false,
+  onReconnect,
   setConnected,
   joined,
   socketRef,
@@ -342,6 +344,8 @@ export default function AppContent({
     if (!newColor) return;
 
     const previousColor = colorRef.current || currentUser?.color;
+    if (newColor === previousColor) return;
+
     // Optimistically update local states immediately
     setCurrentUser((prev) => (prev ? { ...prev, color: newColor } : null));
     setUsers((prev) =>
@@ -355,11 +359,11 @@ export default function AppContent({
     );
     colorRef.current = newColor;
 
-    socket.emit(EVENTS.USER_RECOLOR, { color: newColor }, (res) => {
-      if (res && res.success) {
-        saveProfile(nameRef.current, newColor);
-      } else {
-        // Rollback optimistic color update
+    let settled = false;
+    let timerId = null;
+
+    const rollbackRecolor = (disconnected) => {
+      if (colorRef.current === newColor) {
         setCurrentUser((prev) => (prev ? { ...prev, color: previousColor } : null));
         setUsers((prev) =>
           prev.map((u) => (u.id === socket.id ? { ...u, color: previousColor } : u))
@@ -371,9 +375,32 @@ export default function AppContent({
           prev.map((r) => (r.userId === socket.id ? { ...r, userColor: previousColor } : r))
         );
         colorRef.current = previousColor;
-        notify({ type: 'error', message: "Couldn't update your color." });
       }
-    });
+      notify(
+        disconnected
+          ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+          : { type: 'error', message: "Couldn't update your color." }
+      );
+    };
+
+    const finish = (res, disconnected = false) => {
+      if (settled) return;
+      settled = true;
+      if (timerId) {
+        clearTimeout(timerId);
+      }
+      socket.off?.(EVENTS.DISCONNECT, onDisconnect);
+      if (res && res.success) {
+        saveProfile(nameRef.current, newColor);
+      } else {
+        rollbackRecolor(disconnected);
+      }
+    };
+
+    const onDisconnect = () => finish(null, true);
+    timerId = setTimeout(() => finish(null, false), 10000);
+    socket.once?.(EVENTS.DISCONNECT, onDisconnect);
+    socket.emit(EVENTS.USER_RECOLOR, { color: newColor }, (res) => finish(res, false));
   }, [currentUser, setCurrentUser, setUsers, setActiveRolls, setRollHistory, socketRef, notify]);
 
 
@@ -401,7 +428,20 @@ export default function AppContent({
           className="fixed top-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-1.5rem)] z-[60] px-4 py-2 rounded-full bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2 pointer-events-none"
         >
           <Icon name="alert-triangle" className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>Connection lost — reconnecting… Editing is paused.</span>
+          <span>
+            {reconnectFailed
+              ? "Connection lost — couldn't reconnect. Editing is paused."
+              : 'Connection lost — reconnecting… Editing is paused.'}
+          </span>
+          {onReconnect && (
+            <button
+              type="button"
+              onClick={onReconnect}
+              className="pointer-events-auto ml-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 text-[11px] font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              {reconnectFailed ? 'Reconnect' : 'Retry'}
+            </button>
+          )}
         </div>
       )}
 

@@ -93,7 +93,9 @@ export function HistoryProvider({ children }) {
       return;
     }
 
-    const existingIds = new Set((targetTab.elements || []).map((el) => el.id));
+    const existingById = new Map((targetTab.elements || []).map((el) => [el.id, el]));
+    const existingIds = new Set(existingById.keys());
+    const isBoardLocked = (id) => Boolean(existingById.get(id)?.properties?.locked);
     if (action.type === 'create') {
       const existingElementIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
       if (existingElementIds.length === 0) {
@@ -107,6 +109,16 @@ export function HistoryProvider({ children }) {
         });
         return;
       }
+      const unlockedElementIds = existingElementIds.filter((id) => !isBoardLocked(id));
+      if (unlockedElementIds.length === 0) {
+        notify({
+          type: 'warning',
+          message: existingElementIds.length === 1
+            ? 'Cannot undo — this item is locked. Unlock it in Layers first.'
+            : 'Cannot undo — those items are locked. Unlock them in Layers first.',
+        });
+        return;
+      }
     } else if (action.type === 'transform') {
       const survivingBefore = action.elementsBefore.filter((el) => existingIds.has(el.id));
       if (survivingBefore.length === 0) {
@@ -117,6 +129,27 @@ export function HistoryProvider({ children }) {
             ? 'Skipped undo — that item was already removed.'
             : 'Skipped undo — those items were already removed.',
           duration: 2800,
+        });
+        return;
+      }
+      const unlockedBefore = survivingBefore.filter((el) => !isBoardLocked(el.id));
+      if (unlockedBefore.length === 0) {
+        notify({
+          type: 'warning',
+          message: survivingBefore.length === 1
+            ? 'Cannot undo — this item is locked. Unlock it in Layers first.'
+            : 'Cannot undo — those items are locked. Unlock them in Layers first.',
+        });
+        return;
+      }
+    } else if (action.type === 'erase') {
+      const hasLockedFragment = (action.elementsAfter || []).some(
+        (el) => existingIds.has(el.id) && isBoardLocked(el.id)
+      );
+      if (hasLockedFragment) {
+        notify({
+          type: 'warning',
+          message: 'Cannot undo — a locked drawing is part of this action. Unlock it in Layers first.',
         });
         return;
       }
@@ -152,7 +185,17 @@ export function HistoryProvider({ children }) {
 
     switch (action.type) {
       case 'create': {
-        const elementIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
+        const survivingIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
+        const elementIds = survivingIds.filter((id) => !isBoardLocked(id));
+        if (elementIds.length < survivingIds.length) {
+          const lockedSkipped = survivingIds.length - elementIds.length;
+          notify({
+            type: 'info',
+            message: lockedSkipped === 1
+              ? '1 item could not be undone because it is locked.'
+              : `${lockedSkipped} items could not be undone because they are locked.`,
+          });
+        }
         emitWithRecovery(socket, EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : elementIds;
@@ -229,7 +272,17 @@ export function HistoryProvider({ children }) {
         break;
       }
       case 'transform': {
-        const survivingBefore = action.elementsBefore.filter((el) => existingIds.has(el.id));
+        const survivingBeforeAll = action.elementsBefore.filter((el) => existingIds.has(el.id));
+        const survivingBefore = survivingBeforeAll.filter((el) => !isBoardLocked(el.id));
+        if (survivingBefore.length < survivingBeforeAll.length) {
+          const lockedSkipped = survivingBeforeAll.length - survivingBefore.length;
+          notify({
+            type: 'info',
+            message: lockedSkipped === 1
+              ? '1 item could not be undone because it is locked.'
+              : `${lockedSkipped} items could not be undone because they are locked.`,
+          });
+        }
         const batch = survivingBefore.map((el) => {
           const updates = {
             x: el.x,
@@ -442,7 +495,9 @@ export function HistoryProvider({ children }) {
       return;
     }
 
-    const existingIds = new Set((targetTab.elements || []).map((el) => el.id));
+    const existingById = new Map((targetTab.elements || []).map((el) => [el.id, el]));
+    const existingIds = new Set(existingById.keys());
+    const isBoardLocked = (id) => Boolean(existingById.get(id)?.properties?.locked);
     if (action.type === 'delete') {
       const existingElementIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
       if (existingElementIds.length === 0) {
@@ -453,6 +508,16 @@ export function HistoryProvider({ children }) {
             ? 'Skipped redo — that item was already removed.'
             : 'Skipped redo — those items were already removed.',
           duration: 2800,
+        });
+        return;
+      }
+      const unlockedElementIds = existingElementIds.filter((id) => !isBoardLocked(id));
+      if (unlockedElementIds.length === 0) {
+        notify({
+          type: 'warning',
+          message: existingElementIds.length === 1
+            ? 'Cannot redo — this item is locked. Unlock it in Layers first.'
+            : 'Cannot redo — those items are locked. Unlock them in Layers first.',
         });
         return;
       }
@@ -469,8 +534,25 @@ export function HistoryProvider({ children }) {
         });
         return;
       }
+      const unlockedAfter = survivingAfter.filter((el) => !isBoardLocked(el.id));
+      if (unlockedAfter.length === 0) {
+        notify({
+          type: 'warning',
+          message: survivingAfter.length === 1
+            ? 'Cannot redo — this item is locked. Unlock it in Layers first.'
+            : 'Cannot redo — those items are locked. Unlock them in Layers first.',
+        });
+        return;
+      }
     } else if (action.type === 'erase') {
       const toDeleteIds = action.elementsBefore.map((el) => el.id).filter((id) => existingIds.has(id));
+      if (toDeleteIds.some((id) => isBoardLocked(id))) {
+        notify({
+          type: 'warning',
+          message: 'Cannot redo — a locked drawing is part of this action. Unlock it in Layers first.',
+        });
+        return;
+      }
       if (toDeleteIds.length === 0 && (action.elementsAfter || []).length === 0) {
         setRedoStack((prev) => prev.slice(1));
         notify({
@@ -537,7 +619,17 @@ export function HistoryProvider({ children }) {
         break;
       }
       case 'delete': {
-        const elementIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
+        const survivingIds = action.elements.map((el) => el.id).filter((id) => existingIds.has(id));
+        const elementIds = survivingIds.filter((id) => !isBoardLocked(id));
+        if (elementIds.length < survivingIds.length) {
+          const lockedSkipped = survivingIds.length - elementIds.length;
+          notify({
+            type: 'info',
+            message: lockedSkipped === 1
+              ? '1 item could not be redone because it is locked.'
+              : `${lockedSkipped} items could not be redone because they are locked.`,
+          });
+        }
         emitWithRecovery(socket, EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
             const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : elementIds;
@@ -568,7 +660,17 @@ export function HistoryProvider({ children }) {
         break;
       }
       case 'transform': {
-        const survivingAfter = action.elementsAfter.filter((el) => existingIds.has(el.id));
+        const survivingAfterAll = action.elementsAfter.filter((el) => existingIds.has(el.id));
+        const survivingAfter = survivingAfterAll.filter((el) => !isBoardLocked(el.id));
+        if (survivingAfter.length < survivingAfterAll.length) {
+          const lockedSkipped = survivingAfterAll.length - survivingAfter.length;
+          notify({
+            type: 'info',
+            message: lockedSkipped === 1
+              ? '1 item could not be redone because it is locked.'
+              : `${lockedSkipped} items could not be redone because they are locked.`,
+          });
+        }
         const batch = survivingAfter.map((el) => {
           const updates = {
             x: el.x,

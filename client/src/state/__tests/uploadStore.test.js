@@ -75,6 +75,13 @@ vi.mock('../../lib/socket.js', () => ({
   getSocket: () => mockSocket
 }));
 
+const mockNotify = vi.fn();
+vi.mock('../notificationStore.js', () => ({
+  useNotificationStore: () => ({
+    notify: mockNotify
+  })
+}));
+
 // Import target store providers
 import { UploadProvider, useUploadStore } from '../uploadStore.js';
 
@@ -368,6 +375,59 @@ describe('uploadStore behavioral unit tests', () => {
     UploadProvider({ children: null });
     store = reactMockValueCapture.captured;
     expect(store.uploadError).toBe("You can't move a folder into one of its subfolders.");
+  });
+
+  test('surgical rollback preserves concurrent assets/folders and handles mid-flight disconnect', () => {
+    const socketListeners = new Map();
+    let pendingAck = null;
+    mockSocket.once = vi.fn((event, handler) => {
+      if (!socketListeners.has(event)) socketListeners.set(event, new Set());
+      socketListeners.get(event).add(handler);
+    });
+    mockSocket.off = vi.fn((event, handler) => {
+      socketListeners.get(event)?.delete(handler);
+    });
+    mockSocket.emit.mockImplementation((_event, _payload, ack) => {
+      pendingAck = ack;
+    });
+
+    UploadProvider({ children: null });
+    let store = reactMockValueCapture.captured;
+    store.setFolders([{ id: 'f-1', name: 'Dungeon', parentId: null }]);
+    store.setAssets([{ id: 'a-1', name: 'Dragon', url: '/uploads/dragon.png', folderId: 'f-1' }]);
+    stateIndex = 0;
+    UploadProvider({ children: null });
+    store = reactMockValueCapture.captured;
+
+    // Begin renaming a-1 while a concurrent asset a-2 arrives
+    store.handleRenameAsset('a-1', 'Red Dragon');
+    store.setAssets((prev) => [...prev, { id: 'a-2', name: 'Goblin', url: '/uploads/goblin.png', folderId: null }]);
+
+    // Reject rename ack -> a-1 reverts cleanly without wiping out concurrent a-2
+    pendingAck?.({ success: false, error: 'Rename denied' });
+    stateIndex = 0;
+    UploadProvider({ children: null });
+    store = reactMockValueCapture.captured;
+    expect(store.assets.find((a) => a.id === 'a-1')?.name).toBe('Dragon');
+    expect(store.assets.find((a) => a.id === 'a-2')?.name).toBe('Goblin');
+
+    // Begin deleting f-1 and simulate mid-flight socket disconnect
+    store.handleDeleteFolder('f-1');
+    store.setFolders((prev) => [...prev, { id: 'f-concurrent', name: 'City', parentId: null }]);
+    for (const handler of [...(socketListeners.get('disconnect') || [])]) {
+      handler();
+    }
+
+    stateIndex = 0;
+    UploadProvider({ children: null });
+    store = reactMockValueCapture.captured;
+    expect(store.folders.some((f) => f.id === 'f-1')).toBe(true);
+    expect(store.folders.some((f) => f.id === 'f-concurrent')).toBe(true);
+    expect(store.assets.find((a) => a.id === 'a-1')?.folderId).toBe('f-1');
+    expect(mockNotify).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Offline — waiting to reconnect.',
+    });
   });
 
   test('useUploadStore throws error outside provider', () => {

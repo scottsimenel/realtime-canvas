@@ -14,9 +14,21 @@ export const getSocket = () => {
   if (!socket) {
     socket = io(SOCKET_URL, {
       autoConnect: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 2000,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1500,
+      reconnectionDelayMax: 10000,
     });
   }
   return socket;
+};
+
+/**
+ * Forces an immediate reconnection attempt if the socket is disconnected.
+ */
+export const reconnectSocket = () => {
+  const s = getSocket();
+  if (s && !s.connected && typeof s.connect === 'function') {
+    s.connect();
+  }
+  return s;
 };

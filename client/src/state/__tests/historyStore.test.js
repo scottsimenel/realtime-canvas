@@ -82,6 +82,13 @@ vi.mock('../selectionStore.js', () => ({
   })
 }));
 
+const mockNotify = vi.fn();
+vi.mock('../notificationStore.js', () => ({
+  useNotificationStore: () => ({
+    notify: mockNotify
+  })
+}));
+
 let currentTabs = [{ id: 'tab-default', elements: [{ id: 'el1', type: 'circle', x: 50, y: 50, properties: {} }] }];
 const mockSetTabs = vi.fn((updateFn) => {
   if (typeof updateFn === 'function') {
@@ -505,6 +512,35 @@ describe('historyStore behavioral unit tests', () => {
       orderedIds: ['path-erased', 'token-top'],
       tabId: 'tab-default',
     });
+  });
+
+  test('undo and redo skip/block board-locked items while keeping history entry intact', () => {
+    currentTabs = [
+      {
+        id: 'tab-default',
+        name: 'Main',
+        elements: [{ id: 'el-locked', type: 'rectangle', x: 50, y: 50, properties: { locked: true } }],
+      },
+    ];
+    HistoryProvider({ children: null });
+
+    const store = getStoreInstance();
+    store.pushHistoryAction({
+      type: 'transform',
+      tabId: 'tab-default',
+      elementsBefore: [{ id: 'el-locked', type: 'rectangle', x: 10, y: 10, properties: {} }],
+      elementsAfter: [{ id: 'el-locked', type: 'rectangle', x: 50, y: 50, properties: {} }],
+    });
+
+    getStoreInstance().handleUndo();
+
+    expect(mockSocket.emit).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Cannot undo — this item is locked. Unlock it in Layers first.',
+    });
+    expect(getStoreInstance().history).toHaveLength(1);
+    expect(getStoreInstance().redoStack).toHaveLength(0);
   });
 
   test('useHistoryStore throws error when used outside HistoryProvider', () => {
