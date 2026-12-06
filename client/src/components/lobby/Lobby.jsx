@@ -562,11 +562,11 @@ export default function Lobby({
                         aria-pressed={isSelected}
                         className="flex-1 min-w-0 w-full text-left bg-transparent border-0 p-0 cursor-pointer rounded-lg focus-visible:ring-2 focus-visible:ring-sky-400"
                       >
-                        <span className="flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                           <span className="font-bold text-sm text-slate-100 truncate">
                             {room.name || room.id}
                           </span>
-                          <span className="text-[10px] font-mono text-slate-300 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 shrink-0">
+                          <span className="text-[10px] font-mono text-slate-300 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 max-w-full truncate">
                             #{room.id}
                           </span>
                         </span>

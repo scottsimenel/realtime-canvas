@@ -86,17 +86,27 @@ export function HistoryProvider({ children }) {
         const elementIds = action.elements.map((el) => el.id);
         socket.emit(EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
+            const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : elementIds;
             setTabs((prev) =>
               prev.map((t) =>
                 t.id === targetTabId
                   ? {
                       ...t,
-                      elements: t.elements.filter((el) => !elementIds.includes(el.id)),
+                      elements: t.elements.filter((el) => !deletedIds.includes(el.id)),
                     }
                   : t
               )
             );
-            setSelectedElementIds((prev) => prev.filter((id) => !elementIds.includes(id)));
+            setSelectedElementIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+            if (deletedIds.length < elementIds.length) {
+              const skippedCount = elementIds.length - deletedIds.length;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be undone because someone else is editing it.'
+                  : `${skippedCount} items could not be undone because someone else is editing them.`,
+              });
+            }
           } else {
             restoreOnError();
           }
@@ -276,15 +286,26 @@ export function HistoryProvider({ children }) {
 
         socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
+            const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : toDeleteIds;
             setTabs((prev) =>
               prev.map((t) => {
                 if (t.id !== targetTabId) return t;
                 return {
                   ...t,
-                  elements: t.elements.filter((el) => !toDeleteIds.includes(el.id)),
+                  elements: t.elements.filter((el) => !deletedIds.includes(el.id)),
                 };
               })
             );
+            setSelectedElementIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+            if (deletedIds.length < toDeleteIds.length) {
+              const skippedCount = toDeleteIds.length - deletedIds.length;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be undone because someone else is editing it.'
+                  : `${skippedCount} items could not be undone because someone else is editing them.`,
+              });
+            }
             recreateBeforeElements();
           } else {
             restoreOnError();
@@ -395,17 +416,27 @@ export function HistoryProvider({ children }) {
         const elementIds = action.elements.map((el) => el.id);
         socket.emit(EVENTS.ELEMENT_DELETE, { elementIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
+            const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : elementIds;
             setTabs((prev) =>
               prev.map((t) =>
                 t.id === targetTabId
                   ? {
                       ...t,
-                      elements: t.elements.filter((el) => !elementIds.includes(el.id)),
+                      elements: t.elements.filter((el) => !deletedIds.includes(el.id)),
                     }
                   : t
               )
             );
-            setSelectedElementIds((prev) => prev.filter((id) => !elementIds.includes(id)));
+            setSelectedElementIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+            if (deletedIds.length < elementIds.length) {
+              const skippedCount = elementIds.length - deletedIds.length;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be redone because someone else is editing it.'
+                  : `${skippedCount} items could not be redone because someone else is editing them.`,
+              });
+            }
           } else {
             restoreRedoOnError();
           }
@@ -472,15 +503,26 @@ export function HistoryProvider({ children }) {
         const toDeleteIds = action.elementsBefore.map((el) => el.id);
         socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId: targetTabId }, (res) => {
           if (res && res.success) {
+            const deletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : toDeleteIds;
             setTabs((prev) =>
               prev.map((t) => {
                 if (t.id !== targetTabId) return t;
                 return {
                   ...t,
-                  elements: t.elements.filter((el) => !toDeleteIds.includes(el.id)),
+                  elements: t.elements.filter((el) => !deletedIds.includes(el.id)),
                 };
               })
             );
+            setSelectedElementIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+            if (deletedIds.length < toDeleteIds.length) {
+              const skippedCount = toDeleteIds.length - deletedIds.length;
+              notify({
+                type: 'info',
+                message: skippedCount === 1
+                  ? '1 item could not be redone because someone else is editing it.'
+                  : `${skippedCount} items could not be redone because someone else is editing them.`,
+              });
+            }
 
             action.elementsAfter.forEach((element) => {
               const cleanElement = { ...element };

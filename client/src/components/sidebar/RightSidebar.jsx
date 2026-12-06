@@ -55,7 +55,7 @@ export default function RightSidebar({
   activeTabId,
 }) {
   const { notify } = useNotificationStore();
-  const { showHeader, showTabsBar } = useUiStore();
+  const { showTabsBar } = useUiStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'selected', 'images', 'shapes'
   const [editingLayerId, setEditingLayerId] = useState(null);
@@ -628,18 +628,16 @@ export default function RightSidebar({
     );
   };
 
-  const sidebarTopClass = showHeader && showTabsBar
-    ? 'top-32 sm:top-36'
-    : showHeader || showTabsBar
-    ? 'top-20 sm:top-24'
-    : 'top-4 sm:top-6';
+  const sidebarTopClass = showTabsBar
+    ? 'top-[4.25rem] sm:top-[5.25rem]'
+    : 'top-3 sm:top-5';
 
   return (
     <aside
       inert={!showRightSidebar}
       aria-hidden={!showRightSidebar}
       aria-label="Inspector and Layers"
-      className={`group fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-80 ${sidebarTopClass} bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
+      className={`group absolute left-3 right-3 sm:left-auto sm:right-6 sm:w-80 ${sidebarTopClass} bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showRightSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
           : 'opacity-0 translate-x-10 scale-95 pointer-events-none invisible'

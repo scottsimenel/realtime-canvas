@@ -211,10 +211,10 @@ export default function ActiveRollsIndicator() {
         </div>
       )}
 
-      {/* Detailed Roll Hover Popover Card (Desktop >= 880px only; narrower screens expand inline) */}
+      {/* Detailed Roll Hover Popover Card (Desktop >= 1120px only; narrower screens expand inline) */}
       {hoveredRoll && (
         <div
-          className="hidden min-[880px]:flex fixed z-50 w-72 sm:w-80 max-h-[75vh] max-w-[calc(100vw-2rem)] bg-slate-900/98 border border-slate-700/80 backdrop-blur-lg rounded-2xl p-4 sm:p-4.5 shadow-2xl flex-col gap-3.5 pointer-events-none animate-in fade-in duration-150 overflow-hidden"
+          className="hidden min-[1120px]:flex fixed z-50 w-72 sm:w-80 max-h-[75vh] max-w-[calc(100vw-2rem)] bg-slate-900/98 border border-slate-700/80 backdrop-blur-lg rounded-2xl p-4 sm:p-4.5 shadow-2xl flex-col gap-3.5 pointer-events-none animate-in fade-in duration-150 overflow-hidden"
           style={{
             left: `${popoverPos.left}px`,
             top: `${popoverPos.top}px`,

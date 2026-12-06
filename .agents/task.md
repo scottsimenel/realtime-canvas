@@ -369,4 +369,16 @@
 
 ## 📦 WS59 — Pass 8 Verification, Git Push & Pass 9 Re-Audit
 - `[x]` 59.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 59.2 Sync artifacts, commit & push Pass 8, and run Pass 9 3-way re-audits.
+- `[x]` 59.2 Sync artifacts, commit & push Pass 8 (`f9f2bac`), and run Pass 9 3-way re-audits (AI Copy returned `0 FINDINGS`).
+
+## 📦 WS60 — Pass 9 History Lock Filtering & Responsive Layout Fixes
+- `[x]` 60.1 Filter Undo/Redo batch deletions and selection cleanup by `res.deletedIds` and notify when collaborator locks skip items (`historyStore.js`).
+- `[x]` 60.2 Allow wrapping/truncation of `#room.id` badges in narrow Lobby cards (`Lobby.jsx`), add `w-max max-w-[calc(100vw-1.5rem)]` to offline banner (`AppContent.jsx`), position sidebars dynamically below `<Header>` with `absolute` (`LeftSidebar.jsx`, `RightSidebar.jsx`), and raise roll popover / inline breakdown breakpoint to `min-[1120px]` (`ActiveRollsIndicator.jsx`, `DiceRollerWidget.jsx`).
+
+## 📦 WS61 — Pass 9 Canvas Draft Blur, Offline Navigation & Lock Handle Fixes
+- `[x]` 61.1 Blur external active inputs/textareas synchronously on canvas pointerdown before selection changes or touch `preventDefault()` (`Canvas.jsx`).
+- `[x]` 61.2 Enable viewport pan, two-finger pinch-zoom, and local ruler measurement offline while ignoring horizontal-only wheel swipes (`Canvas.jsx`), and suppress single/group selection resize/rotate handles and cursors on collaborator-locked elements (`CanvasRenderer.js`, `Canvas.jsx`).
+
+## 📦 WS62–63 — Pass 9 Verification, Git Push & Pass 10 Re-Audit
+- `[x]` 62.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 63.2 Sync artifacts, commit & push Pass 9, and run Pass 10 3-way re-audits.

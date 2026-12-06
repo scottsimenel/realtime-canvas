@@ -581,7 +581,7 @@ export default function DiceRollerWidget({
 
                   {/* Mobile / narrow viewport inline roll breakdown */}
                   {isExpanded && (hasPool || modText) && (
-                    <div className="min-[880px]:hidden border-t border-slate-800/80 pt-2 mt-1 flex flex-col gap-2">
+                    <div className="min-[1120px]:hidden border-t border-slate-800/80 pt-2 mt-1 flex flex-col gap-2">
                       {hasPool && (
                         <div className="flex flex-wrap gap-3">
                           {roll.dice.map((group, gIdx) => (

@@ -540,7 +540,7 @@ export default function Canvas({
 
     drawElements(ctx, elements, locks, users, currentUser, getOrLoadImage, scale);
 
-    drawSelectionOutlines(ctx, selectedElementIds, elements, getGroupBoundingBox, scale);
+    drawSelectionOutlines(ctx, selectedElementIds, elements, getGroupBoundingBox, scale, locks, currentUser?.id);
 
     drawActiveLocalStroke(ctx, tempDrawingPathRef);
 
@@ -752,6 +752,11 @@ export default function Canvas({
       return;
     }
 
+    const activeEl = document.activeElement;
+    if (isEditableTarget(activeEl) && !containerRef.current?.contains(activeEl) && typeof activeEl.blur === 'function') {
+      activeEl.blur();
+    }
+
     if (onCanvasInteraction) {
       const coords = getCanvasCoords(e);
       const clickedElement = getElementAtCoords(coords.x, coords.y, elements);
@@ -760,7 +765,7 @@ export default function Canvas({
 
     setHoveredElementId(null);
     const socket = socketRef.current;
-    if (!socket || !socket.connected) return;
+    const isConnected = Boolean(socket && socket.connected);
 
     if (e.cancelable && e.pointerType === 'touch') {
       e.preventDefault();
@@ -791,6 +796,7 @@ export default function Canvas({
       }
 
       if (activeTool === 'select') {
+        if (!isConnected) return;
         const coords = getCanvasCoords(e);
         const { scale } = getViewportTransform();
 
@@ -912,7 +918,7 @@ export default function Canvas({
       const [p1, p2] = activePointerIds.map((id) => activePointersRef.current[id]);
       const coords1 = clientToCanvasCoords(p1.clientX, p1.clientY);
       const coords2 = clientToCanvasCoords(p2.clientX, p2.clientY);
-      const pinchTarget = activeTool === 'select'
+      const pinchTarget = isConnected && activeTool === 'select'
         ? getPinchTargetElement(coords1, coords2, elements, locks, currentUser?.id)
         : null;
 
@@ -1002,14 +1008,18 @@ export default function Canvas({
 
       // Fall back to viewport pinch-to-zoom / pan
       if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-') && dragStateRef.current.lockedIds?.length > 0) {
-        socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: dragStateRef.current.lockedIds, tabId });
+        if (isConnected) {
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: dragStateRef.current.lockedIds, tabId });
+        }
         setLocks((prev) => {
           const next = { ...prev };
           dragStateRef.current.lockedIds.forEach((id) => delete next[id]);
           return next;
         });
       } else if (dragStateRef.current && dragStateRef.current.hasLock) {
-        socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: dragStateRef.current.elementId, tabId });
+        if (isConnected) {
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: dragStateRef.current.elementId, tabId });
+        }
         setLocks((prev) => {
           const next = { ...prev };
           delete next[dragStateRef.current.elementId];
@@ -1247,7 +1257,11 @@ export default function Canvas({
       if (activeTool === 'select') {
         if (selectedElementIds.length === 1) {
           const activeElement = elements.find((el) => el.id === selectedElementIds[0]);
-          if (activeElement && !activeElement.properties?.locked) {
+          if (
+            activeElement &&
+            !activeElement.properties?.locked &&
+            (!locks[activeElement.id] || locks[activeElement.id] === currentUser?.id)
+          ) {
             const handle = getHandleAtCoords(coords.x, coords.y, activeElement, scale);
             if (handle === 'nw' || handle === 'se') nextCursor = 'cursor-nwse-resize';
             else if (handle === 'ne' || handle === 'sw') nextCursor = 'cursor-nesw-resize';
@@ -1256,7 +1270,7 @@ export default function Canvas({
         } else if (selectedElementIds.length > 1) {
           const anyUnlocked = selectedElementIds.some((id) => {
             const el = elements.find((item) => item.id === id);
-            return el && !el.properties?.locked;
+            return el && !el.properties?.locked && (!locks[el.id] || locks[el.id] === currentUser?.id);
           });
           if (anyUnlocked) {
             const bbox = getGroupBoundingBox(selectedElementIds, elements);
@@ -1277,7 +1291,11 @@ export default function Canvas({
             setHoveredElementId(null);
           }
           if (!nextCursor) {
-            if (selectedElementIds.includes(hovered.id) && !hovered.properties?.locked) {
+            if (
+              selectedElementIds.includes(hovered.id) &&
+              !hovered.properties?.locked &&
+              (!locks[hovered.id] || locks[hovered.id] === currentUser?.id)
+            ) {
               nextCursor = 'cursor-move';
             } else {
               nextCursor = 'cursor-pointer';
@@ -1407,6 +1425,7 @@ export default function Canvas({
   };
 
   const handleWheel = (e) => {
+    if (!e.deltaY) return;
     const nextZoom = calculateMultiplicativeZoom(userZoom, e.deltaY < 0 ? 'in' : 'out', 1.08, 0.25, 8.0);
 
     const canvas = canvasRef.current;
@@ -1433,10 +1452,7 @@ export default function Canvas({
 
   const handleMouseDown = (e) => {
     setHoveredElementId(null);
-    const socket = socketRef.current;
-    if (!socket || !socket.connected) return;
     const coords = getCanvasCoords(e);
-    const { scale } = getViewportTransform();
 
     if (activeTool === 'measure') {
       const globalGridSnapping = roomSettings?.gridSnapping === true;
@@ -1468,6 +1484,10 @@ export default function Canvas({
       triggerRedraw();
       return;
     }
+
+    const socket = socketRef.current;
+    if (!socket || !socket.connected) return;
+    const { scale } = getViewportTransform();
 
     if (activeTool === 'pen') {
       tempDrawingPathRef.current = {

@@ -1056,3 +1056,24 @@ Following the Pass 8 three-way audits (7 verified findings: 2 AI Copy, 2 UX Usab
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.21s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 9 UX Usability & UX Friction Remediation (WS60–WS63)
+
+Pass 9 AI Copy Audit returned **`0 FINDINGS`**; UX Usability (5 findings) and UX Friction (4 findings) identified 9 verified items, all remediated:
+
+1. **History Lock Filtering & Responsive Layout (`WS60`)**
+   - Filtered `handleUndo` (`create`, `erase`) and `handleRedo` (`delete`, `erase`) local removals and selection cleanup by `res.deletedIds`, notifying users when collaborator-locked items are skipped (`historyStore.js`).
+   - Added wrapping and truncation to `#room.id` badges on `< 400px` Lobby cards (`Lobby.jsx`), added `w-max max-w-[calc(100vw-1.5rem)]` to the offline banner (`AppContent.jsx`), switched `LeftSidebar.jsx` and `RightSidebar.jsx` to `absolute` inside the below-Header flex container so wrapped narrow headers never collide with open drawers, and raised the desktop roll-detail popover breakpoint to `min-[1120px]` (`ActiveRollsIndicator.jsx`, `DiceRollerWidget.jsx`).
+
+2. **Canvas Draft Commit, Offline Navigation, Wheel & Remote-Lock Handles (`WS61`)**
+   - Blurred external active editable elements at the start of `handlePointerDown` in `Canvas.jsx` so uncommitted Inspector, Info Card, Layer, and Board drafts flush cleanly before selection changes or touch `preventDefault()`.
+   - Kept viewport pan, two-finger pinch-zoom (`touch-gesture`), and local ruler measurement (`measure`) functional offline while keeping element edits/mutations gated (`Canvas.jsx`), ignored horizontal-only wheel swipes (`if (!e.deltaY) return;`), and suppressed single/group selection resize/rotate handles and hover cursors on collaborator-locked elements (`CanvasRenderer.js`, `Canvas.jsx`).
+
+### Verification Suite (Pass 9)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 128/128 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.32s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

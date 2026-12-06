@@ -407,7 +407,10 @@ export const drawElements = (ctx, elements, locks, users, currentUser, getOrLoad
 };
 
 // Draw outlines for selection group
-export const drawSelectionOutlines = (ctx, selectedElementIds, elements, getGroupBoundingBox, scale) => {
+export const drawSelectionOutlines = (ctx, selectedElementIds, elements, getGroupBoundingBox, scale, locks = {}, currentUserId = null) => {
+  const isInteractionLocked = (el) =>
+    Boolean(el.properties?.locked || (locks[el.id] && locks[el.id] !== currentUserId));
+
   selectedElementIds.forEach((id) => {
     const element = elements.find((e) => e.id === id);
     if (!element) return;
@@ -431,7 +434,7 @@ export const drawSelectionOutlines = (ctx, selectedElementIds, elements, getGrou
       ctx.lineWidth = 1.5 / scale;
       ctx.strokeRect(-w / 2 - 4 / scale, -h / 2 - 4 / scale, w + 8 / scale, h + 8 / scale);
 
-      if (!element.properties?.locked) {
+      if (!isInteractionLocked(element)) {
         ctx.strokeStyle = outlineColor;
         ctx.lineWidth = 1 / scale;
         ctx.beginPath();
@@ -478,7 +481,7 @@ export const drawSelectionOutlines = (ctx, selectedElementIds, elements, getGrou
       const selectedElements = selectedElementIds
         .map((id) => elements.find((el) => el.id === id))
         .filter(Boolean);
-      const allSelectedLocked = selectedElements.length > 0 && selectedElements.every((el) => el.properties?.locked);
+      const allSelectedLocked = selectedElements.length > 0 && selectedElements.every((el) => isInteractionLocked(el));
 
       ctx.save();
       ctx.strokeStyle = allSelectedLocked ? '#f59e0b' : '#0ea5e9';

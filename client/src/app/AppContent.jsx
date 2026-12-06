@@ -348,7 +348,7 @@ export default function AppContent({
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2 pointer-events-none"
+          className="fixed top-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-1.5rem)] z-[60] px-4 py-2 rounded-full bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2 pointer-events-none"
         >
           <Icon name="alert-triangle" className="w-4 h-4 text-amber-400 shrink-0" />
           <span>Connection lost — reconnecting… Editing is paused.</span>
