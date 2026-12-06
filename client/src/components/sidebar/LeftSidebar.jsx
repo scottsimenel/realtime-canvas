@@ -129,6 +129,7 @@ export default function LeftSidebar({
   const isSubmittingAssetRef = useRef(false);
   const isSubmittingFolderRef = useRef(false);
   const closeButtonRef = useRef(null);
+  const draggingPresetRef = useRef(false);
   const collapsedFolderIdsRef = useRef(collapsedFolderIds);
   useEffect(() => {
     collapsedFolderIdsRef.current = collapsedFolderIds;
@@ -403,6 +404,7 @@ export default function LeftSidebar({
   };
 
   const handleDragOverFolder = (e, folderId) => {
+    if (draggingPresetRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     if (dragOverFolderId !== folderId) {
@@ -434,6 +436,7 @@ export default function LeftSidebar({
     e.preventDefault();
     e.stopPropagation();
     setDragOverFolderId(null);
+    draggingPresetRef.current = false;
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       handleImageUpload(e.dataTransfer.files, currentRoomId, folderId);
@@ -459,7 +462,10 @@ export default function LeftSidebar({
         return;
       }
 
-      if (data.isPreset) return;
+      if (data.isPreset) {
+        notify({ type: 'info', message: 'Preset images stay in the main library.', duration: 2600 });
+        return;
+      }
       if (data.sourceFolderId === folderId) return;
 
       const targetAssetId = data.assetId || ((assets || []).find((a) => a.url === data.url)?.id);
@@ -474,6 +480,7 @@ export default function LeftSidebar({
   };
 
   const handleDragOverRoot = (e) => {
+    if (draggingPresetRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     if (!isOverRootDropzone) {
@@ -492,6 +499,7 @@ export default function LeftSidebar({
     e.preventDefault();
     e.stopPropagation();
     setIsOverRootDropzone(false);
+    draggingPresetRef.current = false;
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       handleImageUpload(e.dataTransfer.files, currentRoomId, null);
@@ -533,6 +541,7 @@ export default function LeftSidebar({
       draggable={editingAssetId !== img.id}
       onDragStart={(e) => {
         if (editingAssetId === img.id) return;
+        draggingPresetRef.current = Boolean(img.isPreset);
         const payload = {
           type: 'image',
           url: img.url,
@@ -545,6 +554,7 @@ export default function LeftSidebar({
         e.dataTransfer.effectAllowed = 'copyMove';
       }}
       onDragEnd={() => {
+        draggingPresetRef.current = false;
         setDragOverFolderId(null);
         setIsOverRootDropzone(false);
       }}

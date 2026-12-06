@@ -149,6 +149,9 @@ export default function Canvas({
     if (activeTool !== 'measure') {
       setMeasurePoints(null);
     }
+    if (activeTool !== 'select' && activeTool !== 'pan') {
+      setHoveredElementId(null);
+    }
   }
 
   const [userZoom, setUserZoom] = useState(1);
@@ -165,6 +168,7 @@ export default function Canvas({
   const tabsRef = useRef(tabs);
   const pushHistoryActionRef = useRef(pushHistoryAction);
   const setTabsRef = useRef(setTabs);
+  const finalizeEraseSessionRef = useRef(null);
   const prevRoomIdRef = useRef(roomId);
   const finishActiveInteractionsRef = useRef(null);
   const handleDisconnectPendingRef = useRef(null);
@@ -223,6 +227,7 @@ export default function Canvas({
         setUserZoom(saved.userZoom);
         setPanOffset(saved.panOffset);
         setMeasurePoints(null);
+        setHoveredElementId(null);
         setActiveDragMode(null);
         setIsDragging(false);
         setHoverCursor(null);
@@ -326,13 +331,30 @@ export default function Canvas({
     elementsRef.current = elements;
   }, [elements]);
 
-  const restoreElementsSnapshot = useCallback((snapshotList) => {
+  const getTabElements = useCallback((targetTabId) => {
+    if (tabIdRef.current === targetTabId) {
+      return elementsRef.current || [];
+    }
+    return (tabsRef.current || []).find((t) => t.id === targetTabId)?.elements || [];
+  }, []);
+
+  const restoreElementsSnapshot = useCallback((snapshotList, targetTabId = tabIdRef.current) => {
     if (!snapshotList || snapshotList.length === 0) return;
     const byId = new Map(snapshotList.map((item) => [item.id, item]));
-    if (Array.isArray(elementsRef.current)) {
+    if (tabIdRef.current === targetTabId && Array.isArray(elementsRef.current)) {
       elementsRef.current = elementsRef.current.map((el) => byId.get(el.id) || el);
     }
-    setElements((prev) => prev.map((el) => byId.get(el.id) || el));
+    if (setTabsRef.current) {
+      setTabsRef.current((prev) =>
+        prev.map((t) =>
+          t.id === targetTabId
+            ? { ...t, elements: (t.elements || []).map((el) => byId.get(el.id) || el) }
+            : t
+        )
+      );
+    } else if (tabIdRef.current === targetTabId) {
+      setElements((prev) => prev.map((el) => byId.get(el.id) || el));
+    }
   }, [setElements]);
 
   const finishMultiTouchDrag = useCallback((pointerId) => {
@@ -539,6 +561,8 @@ export default function Canvas({
           } else if (activeDrag.originalElements) {
             restoreOriginTabSnapshots(activeDrag.originalElements);
           }
+        } else if (activeDrag.mode === 'erase') {
+          finalizeEraseSessionRef.current?.(activeDrag, tabId);
         }
         dragStateRef.current = null;
       }
@@ -789,39 +813,49 @@ export default function Canvas({
     }
   };
 
-  const finishFastFlickSingleElement = useCallback((elementId, originalSnapshotList) => {
+  const finishFastFlickSingleElement = useCallback((elementId, originalSnapshotList, originTabId = tabId) => {
     const socket = socketRef.current;
-    const currentElement = elementsRef.current.find((el) => el.id === elementId);
+    const originTab = (tabsRef.current || []).find((t) => t.id === originTabId);
+    if (!originTab && tabIdRef.current !== originTabId) {
+      return;
+    }
+    const currentElement = getTabElements(originTabId).find((el) => el.id === elementId);
     if (socket && socket.connected) {
       if (currentElement) {
         socket.emit(EVENTS.ELEMENT_UPDATE, {
           elementId: currentElement.id,
           updates: buildElementTransformUpdates(currentElement),
-          tabId,
+          tabId: originTabId,
         });
       }
-      socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId, tabId });
+      socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId, tabId: originTabId });
     }
-    if (pushHistoryAction && originalSnapshotList && currentElement) {
+    if (pushHistoryActionRef.current && originalSnapshotList && currentElement) {
       const elCopy = JSON.parse(JSON.stringify(currentElement));
       if (hasElementsChanged(originalSnapshotList, [elCopy])) {
-        pushHistoryAction({
+        pushHistoryActionRef.current({
           type: 'transform',
           elementsBefore: originalSnapshotList,
           elementsAfter: [elCopy],
-          tabId,
+          tabId: originTabId,
         });
       }
     }
-  }, [socketRef, tabId, pushHistoryAction]);
+  }, [socketRef, tabId, getTabElements]);
 
-  const handleGroupLockAck = useCallback((response, targetIds, originalGroupElements) => {
+  const handleGroupLockAck = useCallback((response, targetIds, originalGroupElements, originTabId = tabId) => {
     const socket = socketRef.current;
+    const originTab = (tabsRef.current || []).find((t) => t.id === originTabId);
+    const tabExists = Boolean(originTab || tabIdRef.current === originTabId);
     if (response && response.success && response.lockedIds && response.lockedIds.length > 0) {
+      if (!tabExists) return;
+      const tabEls = getTabElements(originTabId);
       const rejectedIds = targetIds.filter((id) => !response.lockedIds.includes(id));
       if (rejectedIds.length > 0) {
-        restoreElementsSnapshot(originalGroupElements.filter((el) => rejectedIds.includes(el.id)));
-        triggerRedraw();
+        restoreElementsSnapshot(originalGroupElements.filter((el) => rejectedIds.includes(el.id)), originTabId);
+        if (tabIdRef.current === originTabId) {
+          triggerRedraw();
+        }
         notify({
           type: 'info',
           message: rejectedIds.length === 1
@@ -830,7 +864,11 @@ export default function Canvas({
           duration: 2400,
         });
       }
-      if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
+      if (
+        tabIdRef.current === originTabId &&
+        dragStateRef.current &&
+        dragStateRef.current.mode.startsWith('group-')
+      ) {
         dragStateRef.current.lockedIds = response.lockedIds;
         dragStateRef.current.originalElements = dragStateRef.current.originalElements.filter((el) =>
           response.lockedIds.includes(el.id)
@@ -844,19 +882,19 @@ export default function Canvas({
         });
         if (socket && socket.connected) {
           const batch = response.lockedIds
-            .map((id) => elementsRef.current.find((el) => el.id === id))
+            .map((id) => tabEls.find((el) => el.id === id))
             .filter(Boolean)
             .map((el) => ({
               elementId: el.id,
               updates: buildElementTransformUpdates(el),
             }));
           if (batch.length > 0) {
-            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: originTabId });
           }
         }
       } else {
         const batch = response.lockedIds
-          .map((id) => elementsRef.current.find((el) => el.id === id))
+          .map((id) => tabEls.find((el) => el.id === id))
           .filter(Boolean)
           .map((el) => ({
             elementId: el.id,
@@ -864,31 +902,37 @@ export default function Canvas({
           }));
         if (socket && socket.connected) {
           if (batch.length > 0) {
-            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: originTabId });
           }
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId: originTabId });
         }
-        if (pushHistoryAction) {
+        if (pushHistoryActionRef.current) {
           const elementsBefore = originalGroupElements.filter((el) => response.lockedIds.includes(el.id));
           const elementsAfter = response.lockedIds
-            .map((id) => elementsRef.current.find((el) => el.id === id))
+            .map((id) => tabEls.find((el) => el.id === id))
             .filter(Boolean)
             .map((el) => JSON.parse(JSON.stringify(el)));
           if (hasElementsChanged(elementsBefore, elementsAfter)) {
-            pushHistoryAction({
+            pushHistoryActionRef.current({
               type: 'transform',
               elementsBefore,
               elementsAfter,
-              tabId,
+              tabId: originTabId,
             });
           }
         }
       }
     } else {
-      if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
+      if (
+        tabIdRef.current === originTabId &&
+        dragStateRef.current &&
+        dragStateRef.current.mode.startsWith('group-')
+      ) {
         setDragState(null);
       }
-      restoreElementsSnapshot(originalGroupElements);
+      if (tabExists) {
+        restoreElementsSnapshot(originalGroupElements, originTabId);
+      }
       triggerRedraw();
       notify({
         type: 'info',
@@ -896,7 +940,38 @@ export default function Canvas({
         duration: 2400,
       });
     }
-  }, [socketRef, restoreElementsSnapshot, triggerRedraw, notify, setLocks, currentUser?.id, tabId, setDragState, pushHistoryAction]);
+  }, [socketRef, restoreElementsSnapshot, triggerRedraw, notify, setLocks, currentUser?.id, tabId, setDragState, getTabElements]);
+
+  const finalizeEraseSession = useCallback((session, targetTabId) => {
+    if (!session || session._finalized) return;
+    session._finalized = true;
+    if (!pushHistoryActionRef.current || !session.pendingPromises || session.pendingPromises.length === 0) {
+      return;
+    }
+    Promise.all(session.pendingPromises).then(() => {
+      if (!session.confirmedDeletedIds || session.confirmedDeletedIds.size === 0) return;
+      const targetTab = (tabsRef.current || []).find((t) => t.id === targetTabId);
+      if (!targetTab && tabIdRef.current !== targetTabId) return;
+      const latestEls = getTabElements(targetTabId);
+      const elementsBefore = Array.from(session.confirmedDeletedIds)
+        .map((id) => session.originalElementsMap.get(id))
+        .filter(Boolean);
+      if (elementsBefore.length === 0) return;
+      const elementsAfter = Array.from(session.confirmedCreatedMap.values()).filter((el) =>
+        latestEls.some((currentEl) => currentEl.id === el.id)
+      );
+      pushHistoryActionRef.current?.({
+        type: 'erase',
+        elementsBefore,
+        elementsAfter,
+        tabId: targetTabId,
+      });
+    });
+  }, [getTabElements]);
+
+  useEffect(() => {
+    finalizeEraseSessionRef.current = finalizeEraseSession;
+  }, [finalizeEraseSession]);
 
   // Spacebar panning key listeners (Delete/Backspace is handled centrally in useKeyboardShortcuts)
   useEffect(() => {
@@ -1043,6 +1118,8 @@ export default function Canvas({
         restoreElementsSnapshot(drag.originalElements);
         notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       }
+    } else if (drag.mode === 'erase') {
+      finalizeEraseSession(drag, tabId);
     }
   };
 
@@ -1221,15 +1298,19 @@ export default function Canvas({
             setDragState({ mode: 'multi-touch-move' });
           }
 
-          socket.emit(EVENTS.ELEMENT_LOCK, { elementId: targetId, tabId }, (response) => {
-            const matchingSession = Object.values(multiTouchDragsRef.current).find(
-              (session) => session && session.elementId === targetId
-            );
-            const activeSingleDrag = dragStateRef.current?.elementId === targetId
+          const originTabId = tabId;
+          socket.emit(EVENTS.ELEMENT_LOCK, { elementId: targetId, tabId: originTabId }, (response) => {
+            const isSameTab = tabIdRef.current === originTabId;
+            const matchingSession = isSameTab
+              ? Object.values(multiTouchDragsRef.current).find(
+                  (session) => session && session.elementId === targetId
+                )
+              : null;
+            const activeSingleDrag = isSameTab && dragStateRef.current?.elementId === targetId
               ? dragStateRef.current
               : null;
             if (response && response.success) {
-              const activeSession = multiTouchDragsRef.current[pId];
+              const activeSession = isSameTab ? multiTouchDragsRef.current[pId] : null;
               if (activeSession && activeSession.elementId === targetId) {
                 activeSession.hasLock = true;
                 setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
@@ -1240,10 +1321,10 @@ export default function Canvas({
                 activeSingleDrag.hasLock = true;
                 setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
               } else {
-                finishFastFlickSingleElement(targetId, [originalSnapshot]);
+                finishFastFlickSingleElement(targetId, [originalSnapshot], originTabId);
               }
             } else {
-              if (multiTouchDragsRef.current[pId]?.elementId === targetId) {
+              if (isSameTab && multiTouchDragsRef.current[pId]?.elementId === targetId) {
                 delete multiTouchDragsRef.current[pId];
                 syncCanvasDragLocks();
                 if (
@@ -1253,11 +1334,13 @@ export default function Canvas({
                   setDragState(null);
                 }
               }
-              const stillDraggedElsewhere = Object.values(multiTouchDragsRef.current).some(
-                (session) => session && session.elementId === targetId
-              ) || dragStateRef.current?.elementId === targetId;
+              const stillDraggedElsewhere = isSameTab && (
+                Object.values(multiTouchDragsRef.current).some(
+                  (session) => session && session.elementId === targetId
+                ) || dragStateRef.current?.elementId === targetId
+              );
               if (!stillDraggedElsewhere) {
-                restoreElementsSnapshot([originalSnapshot]);
+                restoreElementsSnapshot([originalSnapshot], originTabId);
               }
               triggerRedraw();
               notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
@@ -1373,19 +1456,21 @@ export default function Canvas({
         });
 
         if (!hasExistingLock) {
-          socket.emit(EVENTS.ELEMENT_LOCK, { elementId: pinchTarget.id, tabId }, (response) => {
+          const originTabId = tabId;
+          socket.emit(EVENTS.ELEMENT_LOCK, { elementId: pinchTarget.id, tabId: originTabId }, (response) => {
+            const isSameTab = tabIdRef.current === originTabId;
             if (response && response.success) {
-              if (dragStateRef.current && dragStateRef.current.elementId === pinchTarget.id) {
+              if (isSameTab && dragStateRef.current && dragStateRef.current.elementId === pinchTarget.id) {
                 dragStateRef.current.hasLock = true;
                 setLocks((prev) => ({ ...prev, [pinchTarget.id]: currentUser.id }));
               } else {
-                finishFastFlickSingleElement(pinchTarget.id, originalElements);
+                finishFastFlickSingleElement(pinchTarget.id, originalElements, originTabId);
               }
             } else {
-              if (dragStateRef.current && dragStateRef.current.mode === 'token-pinch-resize' && dragStateRef.current.elementId === pinchTarget.id) {
+              if (isSameTab && dragStateRef.current && dragStateRef.current.mode === 'token-pinch-resize' && dragStateRef.current.elementId === pinchTarget.id) {
                 setDragState(null);
               }
-              restoreElementsSnapshot(originalElements);
+              restoreElementsSnapshot(originalElements, originTabId);
               triggerRedraw();
               notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
             }
@@ -2185,8 +2270,9 @@ export default function Canvas({
             originalElements: originalGroupElements,
           });
 
-          socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
-            handleGroupLockAck(response, targetIds, originalGroupElements);
+          const originTabId = tabId;
+          socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId: originTabId }, (response) => {
+            handleGroupLockAck(response, targetIds, originalGroupElements, originTabId);
           });
           return;
         }
@@ -2220,19 +2306,21 @@ export default function Canvas({
             });
 
             const activeId = activeElement.id;
-            socket.emit(EVENTS.ELEMENT_LOCK, { elementId: activeId, tabId }, (response) => {
+            const originTabId = tabId;
+            socket.emit(EVENTS.ELEMENT_LOCK, { elementId: activeId, tabId: originTabId }, (response) => {
+              const isSameTab = tabIdRef.current === originTabId;
               if (response && response.success) {
-                if (dragStateRef.current && dragStateRef.current.elementId === activeId) {
+                if (isSameTab && dragStateRef.current && dragStateRef.current.elementId === activeId) {
                   dragStateRef.current.hasLock = true;
                   setLocks((prev) => ({ ...prev, [activeId]: currentUser.id }));
                 } else {
-                  finishFastFlickSingleElement(activeId, originalResizeSnapshot);
+                  finishFastFlickSingleElement(activeId, originalResizeSnapshot, originTabId);
                 }
               } else {
-                if (dragStateRef.current && dragStateRef.current.elementId === activeId) {
+                if (isSameTab && dragStateRef.current && dragStateRef.current.elementId === activeId) {
                   setDragState(null);
                 }
-                restoreElementsSnapshot(originalResizeSnapshot);
+                restoreElementsSnapshot(originalResizeSnapshot, originTabId);
                 triggerRedraw();
                 notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
               }
@@ -2305,8 +2393,9 @@ export default function Canvas({
             originalElements: originalGroupMoveElements,
           });
 
-          socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
-            handleGroupLockAck(response, targetIds, originalGroupMoveElements);
+          const originTabId = tabId;
+          socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId: originTabId }, (response) => {
+            handleGroupLockAck(response, targetIds, originalGroupMoveElements, originTabId);
           });
           return;
         }
@@ -2326,16 +2415,21 @@ export default function Canvas({
       });
 
       const targetId = element.id;
-      socket.emit(EVENTS.ELEMENT_LOCK, { elementId: targetId, tabId }, (response) => {
-        const matchingMultiSession = Object.values(multiTouchDragsRef.current).find(
-          (session) => session && session.elementId === targetId
-        );
+      const originTabId = tabId;
+      socket.emit(EVENTS.ELEMENT_LOCK, { elementId: targetId, tabId: originTabId }, (response) => {
+        const isSameTab = tabIdRef.current === originTabId;
+        const matchingMultiSession = isSameTab
+          ? Object.values(multiTouchDragsRef.current).find(
+              (session) => session && session.elementId === targetId
+            )
+          : null;
         const isInGroupDrag =
+          isSameTab &&
           dragStateRef.current?.mode?.startsWith('group-') &&
           Array.isArray(dragStateRef.current?.originalElements) &&
           dragStateRef.current.originalElements.some((el) => el?.id === targetId);
         if (response && response.success) {
-          if (dragStateRef.current && dragStateRef.current.elementId === targetId) {
+          if (isSameTab && dragStateRef.current && dragStateRef.current.elementId === targetId) {
             dragStateRef.current.hasLock = true;
             setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
           } else if (matchingMultiSession) {
@@ -2348,14 +2442,14 @@ export default function Canvas({
             }
             setLocks((prev) => ({ ...prev, [targetId]: currentUser.id }));
           } else {
-            finishFastFlickSingleElement(targetId, originalMoveSnapshot);
+            finishFastFlickSingleElement(targetId, originalMoveSnapshot, originTabId);
           }
         } else {
-          if (dragStateRef.current && dragStateRef.current.elementId === targetId) {
+          if (isSameTab && dragStateRef.current && dragStateRef.current.elementId === targetId) {
             setDragState(null);
           }
           if (!matchingMultiSession && !isInGroupDrag) {
-            restoreElementsSnapshot(originalMoveSnapshot);
+            restoreElementsSnapshot(originalMoveSnapshot, originTabId);
           }
           triggerRedraw();
           notify({ type: 'info', message: 'Someone else is editing this item.', duration: 2400 });
@@ -2818,31 +2912,7 @@ export default function Canvas({
         const targetTabId = tabId;
         setDragState(null);
         triggerRedraw();
-
-        if (pushHistoryAction && session.pendingPromises && session.pendingPromises.length > 0) {
-          Promise.all(session.pendingPromises).then(() => {
-            if (!session.confirmedDeletedIds || session.confirmedDeletedIds.size === 0) return;
-            const targetTab = (tabsRef.current || []).find((t) => t.id === targetTabId);
-            if (!targetTab && tabIdRef.current !== targetTabId) return;
-            const latestEls =
-              tabIdRef.current === targetTabId
-                ? (elementsRef.current || [])
-                : (targetTab?.elements || []);
-            const elementsBefore = Array.from(session.confirmedDeletedIds)
-              .map((id) => session.originalElementsMap.get(id))
-              .filter(Boolean);
-            if (elementsBefore.length === 0) return;
-            const elementsAfter = Array.from(session.confirmedCreatedMap.values()).filter((el) =>
-              latestEls.some((currentEl) => currentEl.id === el.id)
-            );
-            pushHistoryAction({
-              type: 'erase',
-              elementsBefore,
-              elementsAfter,
-              tabId: targetTabId,
-            });
-          });
-        }
+        finalizeEraseSession(session, targetTabId);
         return;
       }
 

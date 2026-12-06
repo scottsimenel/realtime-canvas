@@ -555,4 +555,12 @@
 - `[x]` 133.2 Extract `finishPointerDragSession` and guard `multi-touch-move` teardown on `Object.keys(multiTouchDragsRef.current).length === 0` in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
 - `[x]` 133.3 Tag Pen strokes with `originTabId` and cleanly commit/unlock or restore active Pen strokes, Tabletop drags, and transforms on `tabId` change while resetting `isDragging`/`activeDragMode`/`hoverCursor` in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
 - `[x]` 134.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 158/158 tests), Server tests (2/2 suites, 18/18 tests), Vite build (2.01s), and `node --check server/server.js`.
-- `[/]` 135.1 Sync artifacts, commit & push Pass 26, and run Pass 27 3-way re-audits.
+- `[x]` 135.1 Sync artifacts, commit & push Pass 26 (`0722636`), and run Pass 27 3-way re-audits (AI Copy = `0 FINDINGS`, UX Friction = 1 finding, UX Usability = 3 findings).
+
+## 🔧 WS136–138 — Pass 27 Remediation, Verification & Pass 28 Re-Audit
+- `[x]` 136.1 Track `draggingPresetRef` to suppress folder/root dropzone highlights on preset drags and emit `"Preset images stay in the main library."` on drop in [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx).
+- `[x]` 136.2 Clear `hoveredElementId` when switching tools away from `'select'` / `'pan'` or switching tabs in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
+- `[x]` 136.3 Scope `restoreElementsSnapshot`, `finishFastFlickSingleElement`, `handleGroupLockAck`, and all 6 `ELEMENT_LOCK` ack callbacks to `originTabId` via `getTabElements` and `setTabsRef` in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
+- `[x]` 136.4 Extract idempotent `finalizeEraseSession` and invoke it across `handleMouseUp`, `commitAndUnlockActiveDrag` (2-finger pinch), and `[tabId]` cleanup in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
+- `[x]` 137.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 158/158 tests), Server tests (2/2 suites, 18/18 tests), Vite build (2.02s), and `node --check server/server.js`.
+- `[/]` 138.1 Sync artifacts, commit & push Pass 27, and run Pass 28 3-way re-audits.

@@ -1417,3 +1417,20 @@ Pass 26 three-way audits on `12153bd` returned **AI Copy = `0 FINDINGS`**, **UX 
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.01s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 27 Remediation: Preset Drop Feedback, Hover Card Reset & Cross-Tab Lock/Eraser Finalization
+
+Pass 27 three-way audits on `0722636` returned **AI Copy = `0 FINDINGS`**, **UX Friction = 1 finding**, and **UX Usability = 3 findings**:
+1. **Preset Folder Drag/Drop Feedback ([LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx))**: Added `draggingPresetRef` to suppress misleading folder/root dropzone highlights during preset drags and inform users (`"Preset images stay in the main library."`) if dropped onto a folder.
+2. **Stale Hover Card Cleanup ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Cleared `hoveredElementId` on tool switches to `'pen'`/`'eraser'`/`'measure'` and on board tab switches so floating Info cards never stay frozen on screen.
+3. **Origin-Tab Fast-Flick Lock Commit & Rollback ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Scoped `restoreElementsSnapshot`, `finishFastFlickSingleElement`, `handleGroupLockAck`, and all 6 `ELEMENT_LOCK` ack handlers to `originTabId` via `getTabElements` and `setTabsRef` so delayed acks after a tab switch still commit/undo or roll back on the originating board.
+4. **Mid-Stroke Eraser Pinch/Tab-Switch History Preservation ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Extracted idempotent `finalizeEraseSession` and invoked it during `handleMouseUp`, 2-finger pinch transitions (`commitAndUnlockActiveDrag`), and `[tabId]` cleanup so completed erasures always push Undo history.
+
+### Verification Suite (Pass 27)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 158/158 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.02s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
