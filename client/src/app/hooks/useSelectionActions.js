@@ -42,6 +42,7 @@ export function useSelectionActions(currentUser) {
   const lockRequestIdRef = useRef(0);
   const hasPendingLockRef = useRef(false);
   const isSliderDragRef = useRef(false);
+  const inspectorWantedIdsRef = useRef([]);
   const inspectorLockedIdsRef = useRef([]);
   const inspectorLockTabIdRef = useRef(null);
   const pendingGroupedUpdatesRef = useRef([]);
@@ -73,12 +74,24 @@ export function useSelectionActions(currentUser) {
 
   const handleStartInspectorTransform = useCallback((opts = null) => {
     const isSlider = Boolean(opts && typeof opts === 'object' && opts.isSlider === true && !opts.nativeEvent);
-    if (isSlider) {
-      isSliderDragRef.current = true;
+    if (isSlider && typeof document !== 'undefined') {
+      const activeEl = document.activeElement;
+      const isEditableInput =
+        activeEl &&
+        typeof activeEl.blur === 'function' &&
+        (activeEl.tagName === 'TEXTAREA' || (activeEl.tagName === 'INPUT' && activeEl.type !== 'range'));
+      if (isEditableInput) {
+        activeEl.blur();
+      }
     }
 
     const socket = getSocket();
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      if (isSlider) {
+        isSliderDragRef.current = false;
+      }
+      return;
+    }
 
     const currentEls = elementsRef.current || [];
     const targetTabId = activeTabIdRef.current;
@@ -91,14 +104,22 @@ export function useSelectionActions(currentUser) {
       return !lockHolderId || lockHolderId === currentUserRef.current?.id;
     });
 
-    if (unlockedIds.length === 0) return;
+    if (unlockedIds.length === 0) {
+      if (isSlider) {
+        isSliderDragRef.current = false;
+      }
+      return;
+    }
 
-    if (!isSlider) {
+    if (isSlider) {
+      isSliderDragRef.current = true;
+    } else {
       isInspectorFocusedRef.current = true;
       setIsInspectorFocused(true);
     }
     const reqId = ++lockRequestIdRef.current;
     hasPendingLockRef.current = true;
+    inspectorWantedIdsRef.current = unlockedIds;
     inspectorLockTabIdRef.current = targetTabId;
     pendingGroupedUpdatesRef.current = [];
 
@@ -110,7 +131,16 @@ export function useSelectionActions(currentUser) {
     socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: unlockedIds, tabId: targetTabId }, (res) => {
       if (lockRequestIdRef.current !== reqId) {
         if (res && res.success && res.lockedIds?.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: res.lockedIds, tabId: targetTabId });
+          const hasActiveSessionOnTab =
+            (hasPendingLockRef.current || inspectorLockRef.current || isInspectorFocusedRef.current || isSliderDragRef.current) &&
+            inspectorLockTabIdRef.current === targetTabId;
+          const protectedIds = hasActiveSessionOnTab
+            ? new Set([...inspectorWantedIdsRef.current, ...inspectorLockedIdsRef.current])
+            : new Set();
+          const idsToUnlock = res.lockedIds.filter((id) => !protectedIds.has(id));
+          if (idsToUnlock.length > 0 && socket.connected) {
+            socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: idsToUnlock, tabId: targetTabId });
+          }
         }
         return;
       }
@@ -118,6 +148,7 @@ export function useSelectionActions(currentUser) {
       if (res && res.success) {
         const acquiredIds = res.lockedIds && res.lockedIds.length > 0 ? res.lockedIds : unlockedIds;
         inspectorLockRef.current = true;
+        inspectorWantedIdsRef.current = acquiredIds;
         inspectorLockedIdsRef.current = acquiredIds;
         if (acquiredIds.length < unlockedIds.length) {
           originalInspectorElementsRef.current = originalInspectorElementsRef.current.filter((el) =>
@@ -141,14 +172,23 @@ export function useSelectionActions(currentUser) {
         });
       } else {
         isSliderDragRef.current = false;
+        inspectorWantedIdsRef.current = [];
         inspectorLockedIdsRef.current = [];
+        inspectorLockTabIdRef.current = null;
         isInspectorFocusedRef.current = false;
         setIsInspectorFocused(false);
       }
     });
   }, [setLocks, setIsInspectorFocused, inspectorLockRef, originalInspectorElementsRef, notify]);
 
-  const handleEndInspectorTransform = useCallback(() => {
+  const handleEndInspectorTransform = useCallback((opts = null) => {
+    const isFocusEnd = Boolean(
+      opts && typeof opts === 'object' && (opts.source === 'focus' || opts.type === 'blur')
+    );
+    if (isFocusEnd && isSliderDragRef.current) {
+      return;
+    }
+
     isInspectorFocusedRef.current = false;
     setIsInspectorFocused(false);
     isSliderDragRef.current = false;
@@ -156,7 +196,11 @@ export function useSelectionActions(currentUser) {
     const hadPendingLock = hasPendingLockRef.current;
     const pendingUpdates = [...pendingGroupedUpdatesRef.current];
     hasPendingLockRef.current = false;
-    if (!inspectorLockRef.current && !hadPendingLock && pendingUpdates.length === 0) return;
+    if (!inspectorLockRef.current && !hadPendingLock && pendingUpdates.length === 0) {
+      inspectorWantedIdsRef.current = [];
+      inspectorLockTabIdRef.current = null;
+      return;
+    }
 
     const hadLock = inspectorLockRef.current;
     const activeIds = inspectorLockedIdsRef.current.length > 0
@@ -164,35 +208,56 @@ export function useSelectionActions(currentUser) {
       : selectedElementIdsRef.current.filter((id) => locksRef.current[id] === currentUserRef.current?.id);
     const sessionTabId = inspectorLockTabIdRef.current || activeTabIdRef.current;
     const sessionOriginals = originalInspectorElementsRef.current;
+    const currentElsAtEnd = elementsRef.current || [];
+    const sessionSnapshotAfter = sessionOriginals
+      .map((orig) => currentElsAtEnd.find((item) => item.id === orig.id))
+      .filter(Boolean)
+      .map((el) => JSON.parse(JSON.stringify(el)));
 
     inspectorLockRef.current = false;
+    inspectorWantedIdsRef.current = [];
     inspectorLockedIdsRef.current = [];
     inspectorLockTabIdRef.current = null;
     originalInspectorElementsRef.current = [];
     pendingGroupedUpdatesRef.current = [];
 
-    const finalizeSession = () => {
+    const finalizeSession = (updateResults = null) => {
       const currentEls = elementsRef.current || [];
       const isSameTab = activeTabIdRef.current === sessionTabId;
       const latestSocket = getSocket();
-      if (hadLock && isSameTab) {
+      const hasNewerSessionOnTab =
+        (hasPendingLockRef.current || inspectorLockRef.current || isInspectorFocusedRef.current || isSliderDragRef.current) &&
+        inspectorLockTabIdRef.current === sessionTabId;
+      const protectedIds = hasNewerSessionOnTab
+        ? new Set([...inspectorWantedIdsRef.current, ...inspectorLockedIdsRef.current])
+        : new Set();
+      const idsToUnlock = activeIds.filter((id) => !protectedIds.has(id));
+
+      if (hadLock && isSameTab && idsToUnlock.length > 0) {
         setLocks((prev) => {
           const next = { ...prev };
-          activeIds.forEach((id) => {
+          idsToUnlock.forEach((id) => {
             delete next[id];
           });
           return next;
         });
       }
-      if (latestSocket && latestSocket.connected && hadLock && activeIds.length > 0) {
-        latestSocket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId: sessionTabId });
+      if (latestSocket && latestSocket.connected && hadLock && idsToUnlock.length > 0) {
+        latestSocket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: idsToUnlock, tabId: sessionTabId });
       }
 
-      if (isSameTab && sessionOriginals.length > 0) {
-        const currentElements = sessionOriginals
-          .map((orig) => currentEls.find((item) => item.id === orig.id))
-          .filter(Boolean)
-          .map((el) => JSON.parse(JSON.stringify(el)));
+      const allUpdatesFailed =
+        Array.isArray(updateResults) &&
+        updateResults.length > 0 &&
+        updateResults.every((ok) => ok === false);
+
+      if (!allUpdatesFailed && isSameTab && sessionOriginals.length > 0) {
+        const currentElements = hasNewerSessionOnTab
+          ? sessionSnapshotAfter.filter((el) => currentEls.some((item) => item.id === el.id))
+          : sessionOriginals
+              .map((orig) => currentEls.find((item) => item.id === orig.id))
+              .filter(Boolean)
+              .map((el) => JSON.parse(JSON.stringify(el)));
 
         const survivingBefore = sessionOriginals.filter((before) =>
           currentElements.some((after) => after.id === before.id)
@@ -224,7 +289,7 @@ export function useSelectionActions(currentUser) {
     };
 
     if (pendingUpdates.length > 0) {
-      Promise.all(pendingUpdates).then(finalizeSession);
+      Promise.all(pendingUpdates).then((results) => finalizeSession(results));
     } else {
       finalizeSession();
     }

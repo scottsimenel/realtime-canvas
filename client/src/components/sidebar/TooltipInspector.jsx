@@ -73,7 +73,7 @@ function TrackerRow({
                 setLabelDraft(tracker.label || '');
               }
             }
-            onEndTransform?.();
+            onEndTransform?.({ source: 'focus' });
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -109,7 +109,7 @@ function TrackerRow({
                   : true;
                 setValueDraft(String(ok === false ? (tracker.value ?? 0) : nextVal));
               }
-              onEndTransform?.();
+              onEndTransform?.({ source: 'focus' });
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -145,7 +145,7 @@ function TrackerRow({
                   : true;
                 setMaxDraft(String(ok === false ? (tracker.max ?? 10) : nextMax));
               }
-              onEndTransform?.();
+              onEndTransform?.({ source: 'focus' });
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -296,7 +296,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
               setLabelDraft(stat.label || '');
             }
           }
-          onEndTransform?.();
+          onEndTransform?.({ source: 'focus' });
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -328,7 +328,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
               setValueDraft(stat.value || '');
             }
           }
-          onEndTransform?.();
+          onEndTransform?.({ source: 'focus' });
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -405,7 +405,7 @@ export default function TooltipInspector({
         setLocalTitle(tooltip.title || '');
       }
     }
-    onEndTransform?.();
+    onEndTransform?.({ source: 'focus' });
   };
 
   const handleAddTracker = () => {

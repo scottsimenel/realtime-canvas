@@ -1221,3 +1221,22 @@ Pass 16 three-way re-audits on commit `51a8612` returned `0 FINDINGS` for **AI C
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.89s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 17 Remediation (`WS88–WS90`)
+
+Pass 17 three-way re-audits on commit `8e215e9` returned `0 FINDINGS` for **AI Copy**, 1 verified finding for **UX Usability**, and 2 verified findings for **UX Friction**, all fixed below:
+
+1. **Inspector / Info-card focus transition & input-to-slider lock/undo races ([useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js), [InspectorWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/InspectorWidget.jsx), [TooltipInspector.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/TooltipInspector.jsx), [useSelectionActions.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/__tests__/useSelectionActions.test.js))**:
+   - Protected active/pending focus/slider sessions via `inspectorWantedIdsRef` so stale `ELEMENT_LOCK` callbacks and async `finalizeSession()` completions from an earlier field never clear local locks or emit `ELEMENT_UNLOCK` while another input/slider owns the element, while isolating `sessionSnapshotAfter` per session.
+   - Blurred active text/number inputs before starting a slider transform (`handleStartInspectorTransform({ isSlider: true })`), tagged focus blur calls (`{ source: 'focus' }`), guarded against late blur events overwriting an active slider drag, and wired `onPointerCancel` on Inspector sliders.
+2. **Matching empty nested subfolders hidden during search ([LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx))**:
+   - Added `hasMatchingDescendantFolder` so ancestor folders stay visible when any descendant folder matches the search query, while filtering rendered child nodes so only matching branches appear.
+
+### Verification Suite (Pass 17)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 140/140 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.90s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

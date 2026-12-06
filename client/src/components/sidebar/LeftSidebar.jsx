@@ -747,18 +747,38 @@ export default function LeftSidebar({
     </div>
   );
 
+  const hasMatchingDescendantFolder = (node, query) => {
+    if (!node?.children || node.children.length === 0) return false;
+    return node.children.some(
+      (child) =>
+        child.name.toLowerCase().includes(query) ||
+        hasMatchingDescendantFolder(child, query)
+    );
+  };
+
   const renderFolderNode = (folder) => {
     const folderAssets = visibleAssets.filter((a) => a.folderId === folder.id);
     const subtreeAssetIds = getSubtreeAssetIds(folder.id, folders, visibleAssets);
     const hasSearch = !!searchQuery.trim();
     const searchTrimmed = searchQuery.trim().toLowerCase();
-    const folderNameMatches = folder.name.toLowerCase().includes(searchTrimmed);
+    const folderNameMatches = hasSearch && folder.name.toLowerCase().includes(searchTrimmed);
+    const descendantFolderMatches = hasSearch && hasMatchingDescendantFolder(folder, searchTrimmed);
 
-    if (hasSearch && folderAssets.length === 0 && subtreeAssetIds.length === 0 && !folderNameMatches) {
+    if (
+      hasSearch &&
+      folderAssets.length === 0 &&
+      subtreeAssetIds.length === 0 &&
+      !folderNameMatches &&
+      !descendantFolderMatches
+    ) {
       return null;
     }
 
     const isCollapsed = hasSearch ? false : collapsedFolderIds.includes(folder.id);
+    const visibleChildNodes =
+      !isCollapsed && folder.children && folder.children.length > 0
+        ? folder.children.map((childNode) => renderFolderNode(childNode)).filter(Boolean)
+        : [];
     const isDragOver = dragOverFolderId === folder.id;
     const isAtMaxDepth = (folder.depth || 1) >= MAX_FOLDER_DEPTH;
 
@@ -982,15 +1002,15 @@ export default function LeftSidebar({
             )}
 
             {/* Nested Subfolders List */}
-            {folder.children && folder.children.length > 0 && (
+            {visibleChildNodes.length > 0 && (
               <div className="space-y-2">
-                {folder.children.map((childNode) => renderFolderNode(childNode))}
+                {visibleChildNodes}
               </div>
             )}
 
             {/* Direct Assets Grid */}
             {folderAssets.length === 0 ? (
-              (!folder.children || folder.children.length === 0) && (
+              visibleChildNodes.length === 0 && (
                 <p className="text-[11px] text-slate-400 text-center py-2.5 italic">
                   Drop images here or drag them from your library.
                 </p>

@@ -232,7 +232,7 @@ function InspectorWidgetContent({
                 } else {
                   commitWidth();
                 }
-                handleEndInspectorTransform();
+                handleEndInspectorTransform({ source: 'focus' });
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -269,7 +269,7 @@ function InspectorWidgetContent({
                 } else {
                   commitHeight();
                 }
-                handleEndInspectorTransform();
+                handleEndInspectorTransform({ source: 'focus' });
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -306,6 +306,7 @@ function InspectorWidgetContent({
               onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
               onMouseUp={handleEndInspectorTransform}
               onTouchEnd={handleEndInspectorTransform}
+              onPointerCancel={handleEndInspectorTransform}
               onChange={(e) => {
                 const deg = parseInt(e.target.value, 10);
                 const rad = degToRad(deg);
@@ -341,7 +342,7 @@ function InspectorWidgetContent({
                 } else {
                   commitRotation();
                 }
-                handleEndInspectorTransform();
+                handleEndInspectorTransform({ source: 'focus' });
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -536,6 +537,7 @@ function InspectorWidgetContent({
                 onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
                 onMouseUp={handleEndInspectorTransform}
                 onTouchEnd={handleEndInspectorTransform}
+                onPointerCancel={handleEndInspectorTransform}
                 onChange={(e) => handleShapeStyleChange({ properties: { fillOpacity: parseFloat(e.target.value) } })}
                 className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
               />
@@ -628,6 +630,7 @@ function InspectorWidgetContent({
                       onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
+                      onPointerCancel={handleEndInspectorTransform}
                       onChange={(e) => handleShapeStyleChange({ properties: { strokeWidth: parseInt(e.target.value, 10) } })}
                       className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />
@@ -659,6 +662,7 @@ function InspectorWidgetContent({
                       onPointerDown={() => handleStartInspectorTransform({ isSlider: true, targetIds: shapeTargetIds })}
                       onMouseUp={handleEndInspectorTransform}
                       onTouchEnd={handleEndInspectorTransform}
+                      onPointerCancel={handleEndInspectorTransform}
                       onChange={(e) => handleShapeStyleChange({ properties: { strokeOpacity: parseFloat(e.target.value) } })}
                       className="w-full h-6 bg-transparent cursor-pointer accent-sky-500"
                     />

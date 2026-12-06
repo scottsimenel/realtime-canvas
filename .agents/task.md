@@ -459,4 +459,12 @@
 
 ## 📦 WS87 — Pass 16 Verification, Git Push & Pass 17 Re-Audit
 - `[x]` 87.1 Pass ESLint (`--max-warnings=0`), Vitest (20/20 files, 137/137 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 87.2 Sync artifacts, commit & push Pass 16, and run Pass 17 3-way re-audits.
+- `[x]` 87.2 Sync artifacts, commit & push Pass 16, and run Pass 17 3-way re-audits (AI Copy = `0 FINDINGS`, UX Usability = 1 finding, UX Friction = 2 findings).
+
+## 🔧 WS88–89 — Pass 17 Remediation (UX Usability Finding 1 & UX Friction Findings 1–2)
+- `[x]` 88.1 Fix Inspector / Info-card focus transition & input-to-slider lock/undo races in [useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js), [InspectorWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/InspectorWidget.jsx), and [TooltipInspector.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/TooltipInspector.jsx), with regression tests in [useSelectionActions.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/__tests__/useSelectionActions.test.js).
+- `[x]` 89.1 Keep matching empty nested subfolders visible during Library search in [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx).
+
+## 📦 WS90 — Pass 17 Verification, Git Push & Pass 18 Re-Audit
+- `[x]` 90.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 140/140 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 90.2 Sync artifacts, commit & push Pass 17, and run Pass 18 3-way re-audits.
