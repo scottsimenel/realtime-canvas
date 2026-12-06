@@ -704,6 +704,7 @@ export default function RightSidebar({
               elements={elements}
               locks={locks}
               currentUser={currentUser}
+              users={users}
               inputWidth={inputWidth}
               setInputWidth={setInputWidth}
               inputHeight={inputHeight}

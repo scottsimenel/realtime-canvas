@@ -209,11 +209,18 @@ export function useKeyboardShortcuts() {
           return !holder || holder === socket.id;
         });
         if (movableIds.length === 0) {
+          const hasBoardLocked = selectedElementIds.some(
+            (id) => elements.find((item) => item.id === id)?.properties?.locked
+          );
           notify({
-            type: 'warning',
-            message: selectedElementIds.length === 1
-              ? 'This item is locked.'
-              : 'Selected items are locked.',
+            type: hasBoardLocked ? 'warning' : 'info',
+            message: hasBoardLocked
+              ? (selectedElementIds.length === 1
+                  ? 'This item is locked — unlock it in Layers first.'
+                  : 'Selected items are locked — unlock them in Layers first.')
+              : (selectedElementIds.length === 1
+                  ? 'Someone else is editing this item.'
+                  : 'Someone else is editing those items.'),
           });
           return;
         }

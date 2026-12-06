@@ -22,6 +22,7 @@ function InspectorWidgetContent({
   selectedEl,
   locks = {},
   currentUser,
+  users = [],
   inputWidth,
   setInputWidth,
   inputHeight,
@@ -47,11 +48,22 @@ function InspectorWidgetContent({
     (el) => ['rectangle', 'circle', 'triangle', 'star', 'hexagon'].includes(el.type)
   );
 
-  const deletableCount = selectedElements.filter((el) => {
+  const editableElements = selectedElements.filter((el) => {
     if (el.properties?.locked) return false;
     const holder = locks[el.id];
     return !holder || holder === currentUser?.id;
-  }).length;
+  });
+  const deletableCount = editableElements.length;
+  const allUnavailable = selectedElements.length > 0 && deletableCount === 0;
+  const remoteLockHolderIds = [...new Set(
+    selectedElements
+      .filter((el) => !el.properties?.locked)
+      .map((el) => locks[el.id])
+      .filter((id) => id && id !== currentUser?.id)
+  )];
+  const singleLockHolder = remoteLockHolderIds.length === 1
+    ? users.find((u) => u.id === remoteLockHolderIds[0])
+    : null;
 
   const allSnapEnabled = selectedElements.every((el) => el.properties?.snapToGrid !== false);
   const someSnapEnabled = selectedElements.some((el) => el.properties?.snapToGrid !== false);
@@ -80,8 +92,12 @@ function InspectorWidgetContent({
   const commitWidth = () => {
     const clamped = clampIntRange(inputWidth, 10, 2000);
     if (clamped !== null) {
-      handleInspectorChange({ width: clamped });
-      setInputWidth(String(clamped));
+      const ok = handleInspectorChange({ width: clamped });
+      if (ok !== false) {
+        setInputWidth(String(clamped));
+      } else {
+        syncWidthInput();
+      }
     } else {
       syncWidthInput();
     }
@@ -98,8 +114,12 @@ function InspectorWidgetContent({
   const commitHeight = () => {
     const clamped = clampIntRange(inputHeight, 10, 2000);
     if (clamped !== null) {
-      handleInspectorChange({ height: clamped });
-      setInputHeight(String(clamped));
+      const ok = handleInspectorChange({ height: clamped });
+      if (ok !== false) {
+        setInputHeight(String(clamped));
+      } else {
+        syncHeightInput();
+      }
     } else {
       syncHeightInput();
     }
@@ -119,10 +139,14 @@ function InspectorWidgetContent({
     const clamped = clampIntRange(inputRotation, 0, 360);
     if (clamped !== null) {
       const rad = degToRad(clamped);
-      handleInspectorChange((el) => ({
+      const ok = handleInspectorChange((el) => ({
         properties: { ...(el.properties || {}), rotation: rad },
       }));
-      setInputRotation(String(clamped % 360));
+      if (ok !== false) {
+        setInputRotation(String(clamped % 360));
+      } else {
+        syncRotationInput();
+      }
     } else {
       syncRotationInput();
     }
@@ -147,14 +171,33 @@ function InspectorWidgetContent({
           </span>
         </div>
 
-        {allBoardLocked && (
-          <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
-            <Icon name="lock" className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span>Locked on board — unlock in Layers to edit.</span>
+        {allUnavailable && (
+          <div
+            className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${
+              hasBoardLocked
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                : 'bg-sky-500/10 border-sky-500/30 text-sky-200'
+            }`}
+          >
+            <Icon
+              name="lock"
+              className={`w-3.5 h-3.5 shrink-0 ${hasBoardLocked ? 'text-amber-300' : 'text-sky-300'}`}
+            />
+            <span>
+              {allBoardLocked
+                ? 'Locked on board — unlock in Layers to edit.'
+                : !hasBoardLocked
+                ? (selectedElementIds.length === 1
+                    ? `${singleLockHolder?.name || 'Someone'} is editing this item.`
+                    : singleLockHolder
+                    ? `${singleLockHolder.name} is editing selected items.`
+                    : 'Someone else is editing selected items.')
+                : 'Selected items are locked or being edited by someone else.'}
+            </span>
           </div>
         )}
 
-        <fieldset disabled={allBoardLocked} className="space-y-4 disabled:opacity-60">
+        <fieldset disabled={allUnavailable} className="space-y-4 disabled:opacity-60">
 
         {/* Width & Height Inputs */}
         <div className="grid grid-cols-2 gap-3.5">
@@ -256,14 +299,18 @@ function InspectorWidgetContent({
               onTouchEnd={handleEndInspectorTransform}
               onChange={(e) => {
                 const deg = parseInt(e.target.value, 10);
-                setInputRotation(String(deg));
                 const rad = degToRad(deg);
-                handleInspectorChange((el) => ({
+                const ok = handleInspectorChange((el) => ({
                   properties: {
                     ...(el.properties || {}),
                     rotation: rad,
                   },
                 }));
+                if (ok !== false) {
+                  setInputRotation(String(deg));
+                } else {
+                  syncRotationInput();
+                }
               }}
               className="flex-1 h-6 bg-transparent cursor-pointer accent-sky-500"
             />
@@ -645,7 +692,7 @@ function InspectorWidgetContent({
       {selectedElementIds.length === 1 && selectedEl && ['rectangle', 'circle', 'triangle', 'star', 'hexagon', 'image'].includes(selectedEl.type) && (
         <TooltipInspector
           element={selectedEl}
-          disabled={allBoardLocked}
+          disabled={allUnavailable}
           onChange={handleInspectorChange}
           onStartTransform={handleStartInspectorTransform}
           onEndTransform={handleEndInspectorTransform}

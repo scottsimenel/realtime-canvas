@@ -1033,3 +1033,26 @@ Following the Pass 7 three-way audits (21 verified findings across lock race/his
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.27s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 8 UX Usability, UX Friction & AI Copy Remediation (WS57–WS59)
+
+Following the Pass 8 three-way audits (7 verified findings: 2 AI Copy, 2 UX Usability, 3 UX Friction), all items were remediated:
+
+1. **Copy Accuracy, Stacking Context & Gesture/Drag Sync (`WS57`)**
+   - Branched arrow-key nudge (`useKeyboardShortcuts.js`) and group drag/resize/rotate (`Canvas.jsx`) lock denial notices between board-locked (`'unlock ... in Layers first'`) and collaborator-held (`'Someone else is editing ...'`) states.
+   - Flushed pending group `ELEMENT_UPDATE` transforms in `handleGroupLockAck` and before `ELEMENT_UNLOCK` in `handleMouseUp` so fast group transforms never desync from server/peers (`Canvas.jsx`).
+   - Subtracted `canvasRef.current?.getBoundingClientRect()` offsets from two-finger `touch-gesture` pinch midpoints so focal zoom stays anchored under the user's fingers (`Canvas.jsx`).
+   - Added `isolate z-0` on the `Canvas` container so remote cursors (`zIndex: 50`) and Floating Info Card (`zIndex: 40`) stay layered cleanly beneath sidebars, `CanvasDock`, and `DiceRollerWidget`.
+
+2. **Saves Disconnect Recovery & Remote-Lock Inspector Handling (`WS58`)**
+   - Wrapped `SAVE_LIST`, `SAVE_CREATE`, `SAVE_LOAD`, `SAVE_DELETE`, and chained overwrite flows in `useSaveEvents.js` with `EVENTS.DISCONNECT` listeners, 10s request timeouts, and unmount guards so `SavesModal` never gets stuck in permanent `'Saving…'` / `'Working…'` disabled states.
+   - Updated `useSelectionActions.js` (`handleInspectorChange`) to notify on blocked edits and return `false`, passed `users` through `RightSidebar.jsx` to `InspectorWidget.jsx`, disabled Inspector & `TooltipInspector` controls with a collaborator-lock banner when all selected items are held remotely, and reverted rejected local drafts in `InspectorWidget.jsx` and `TooltipInspector.jsx`.
+
+### Verification Suite (Pass 8)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 128/128 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.21s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

@@ -69,7 +69,9 @@ function TrackerRow({
               cancelOnBlurRef.current = false;
               setLabelDraft(tracker.label || '');
             } else if (labelDraft !== tracker.label) {
-              onUpdate(tracker.id, { label: labelDraft });
+              if (onUpdate(tracker.id, { label: labelDraft }) === false) {
+                setLabelDraft(tracker.label || '');
+              }
             }
             onEndTransform?.();
           }}
@@ -102,10 +104,10 @@ function TrackerRow({
               } else {
                 const parsed = parseInt(valueDraft, 10);
                 const nextVal = Number.isFinite(parsed) ? parsed : 0;
-                if (nextVal !== tracker.value) {
-                  onUpdate(tracker.id, { value: nextVal });
-                }
-                setValueDraft(String(nextVal));
+                const ok = nextVal !== tracker.value
+                  ? onUpdate(tracker.id, { value: nextVal })
+                  : true;
+                setValueDraft(String(ok === false ? (tracker.value ?? 0) : nextVal));
               }
               onEndTransform?.();
             }}
@@ -138,10 +140,10 @@ function TrackerRow({
               } else {
                 const parsed = parseInt(maxDraft, 10);
                 const nextMax = Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
-                if (nextMax !== tracker.max) {
-                  onUpdate(tracker.id, { max: nextMax });
-                }
-                setMaxDraft(String(nextMax));
+                const ok = nextMax !== tracker.max
+                  ? onUpdate(tracker.id, { max: nextMax })
+                  : true;
+                setMaxDraft(String(ok === false ? (tracker.max ?? 10) : nextMax));
               }
               onEndTransform?.();
             }}
@@ -290,7 +292,9 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
             cancelOnBlurRef.current = false;
             setLabelDraft(stat.label || '');
           } else if (labelDraft !== stat.label) {
-            onUpdate(stat.id, { label: labelDraft });
+            if (onUpdate(stat.id, { label: labelDraft }) === false) {
+              setLabelDraft(stat.label || '');
+            }
           }
           onEndTransform?.();
         }}
@@ -320,7 +324,9 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
             cancelOnBlurRef.current = false;
             setValueDraft(stat.value || '');
           } else if (valueDraft !== stat.value) {
-            onUpdate(stat.id, { value: valueDraft });
+            if (onUpdate(stat.id, { value: valueDraft }) === false) {
+              setValueDraft(stat.value || '');
+            }
           }
           onEndTransform?.();
         }}
@@ -382,7 +388,7 @@ export default function TooltipInspector({
       ...tooltip,
       ...updatedFields,
     };
-    onChange({
+    return onChange({
       properties: {
         ...element.properties,
         tooltip: newTooltip,
@@ -395,7 +401,9 @@ export default function TooltipInspector({
       titleCancelRef.current = false;
       setLocalTitle(tooltip.title || '');
     } else if (localTitle !== tooltip.title) {
-      updateTooltip({ title: localTitle });
+      if (updateTooltip({ title: localTitle }) === false) {
+        setLocalTitle(tooltip.title || '');
+      }
     }
     onEndTransform?.();
   };
@@ -418,7 +426,7 @@ export default function TooltipInspector({
     const updatedTrackers = (tooltip.trackers || []).map((t) =>
       t.id === trackerId ? { ...t, ...updates } : t
     );
-    updateTooltip({ trackers: updatedTrackers });
+    return updateTooltip({ trackers: updatedTrackers });
   };
 
   const handleRemoveTracker = (trackerId) => {
@@ -435,8 +443,9 @@ export default function TooltipInspector({
 
     const delta = type === 'subtract' ? -adjustVal : adjustVal;
     const newValue = adjustTrackerValue(tracker.value, delta, tracker.max);
-    handleUpdateTracker(trackerId, { value: newValue });
-    setQuickAdjustValues((prev) => ({ ...prev, [trackerId]: '' }));
+    if (handleUpdateTracker(trackerId, { value: newValue }) !== false) {
+      setQuickAdjustValues((prev) => ({ ...prev, [trackerId]: '' }));
+    }
   };
 
   const handleStepAdjust = (trackerId, delta) => {
@@ -461,7 +470,7 @@ export default function TooltipInspector({
     const updatedStats = (tooltip.stats || []).map((s) =>
       s.id === statId ? { ...s, ...updates } : s
     );
-    updateTooltip({ stats: updatedStats });
+    return updateTooltip({ stats: updatedStats });
   };
 
   const handleRemoveStat = (statId) => {

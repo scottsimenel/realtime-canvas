@@ -357,4 +357,16 @@
 
 ## 📦 WS56 — Pass 7 Verification, Git Push & Pass 8 Re-Audit
 - `[x]` 56.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 56.2 Sync artifacts, commit & push Pass 7, and run Pass 8 3-way re-audits.
+- `[x]` 56.2 Sync artifacts, commit & push Pass 7 (`cc89c1d`), and run Pass 8 3-way re-audits.
+
+## 📦 WS57 — Pass 8 Copy Accuracy, Stacking Context & Gesture/Drag Sync
+- `[x]` 57.1 Branch arrow-nudge and group drag/resize/rotate lock denial copy between board-locked vs collaborator-held items (`useKeyboardShortcuts.js`, `Canvas.jsx`).
+- `[x]` 57.2 Flush final group `ELEMENT_UPDATE` transforms on late `ELEMENT_LOCK` ack and before `ELEMENT_UNLOCK`, subtract canvas rect offsets for two-finger pinch-zoom focal midpoints, and isolate `Canvas` stacking context (`isolate z-0`) beneath workspace sidebars/dock/dice widget (`Canvas.jsx`).
+
+## 📦 WS58 — Pass 8 Saves Disconnect Recovery & Remote-Lock Inspector Handling
+- `[x]` 58.1 Clear stuck `isLoadingSaves`, `isSaving`, and `pendingSaveId` states on `EVENTS.DISCONNECT`, request timeouts (10s), and unmount cleanup in `useSaveEvents.js`.
+- `[x]` 58.2 Disable Inspector/Tooltip controls and show collaborator name notice when all selected items are locked remotely, return `false` on rejected `handleInspectorChange`, and revert rejected local drafts (`useSelectionActions.js`, `RightSidebar.jsx`, `InspectorWidget.jsx`, `TooltipInspector.jsx`).
+
+## 📦 WS59 — Pass 8 Verification, Git Push & Pass 9 Re-Audit
+- `[x]` 59.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 59.2 Sync artifacts, commit & push Pass 8, and run Pass 9 3-way re-audits.

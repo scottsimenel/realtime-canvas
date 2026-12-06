@@ -202,7 +202,7 @@ export function useSelectionActions(currentUser) {
       const socket = getSocket();
       if (!socket || !socket.connected) {
         notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-        return;
+        return false;
       }
 
       const currentEls = elementsRef.current || [];
@@ -212,7 +212,22 @@ export function useSelectionActions(currentUser) {
         return locks[id] === currentUser?.id || !locks[id];
       });
 
-      if (activeIds.length === 0) return;
+      if (activeIds.length === 0) {
+        const hasBoardLocked = selectedElementIds.some(
+          (id) => currentEls.find((item) => item.id === id)?.properties?.locked
+        );
+        notify({
+          type: hasBoardLocked ? 'warning' : 'info',
+          message: hasBoardLocked
+            ? (selectedElementIds.length === 1
+                ? 'This item is locked — unlock it in Layers first.'
+                : 'Selected items are locked — unlock them in Layers first.')
+            : (selectedElementIds.length === 1
+                ? 'Someone else is editing this item.'
+                : 'Someone else is editing those items.'),
+        });
+        return false;
+      }
 
       const elementsSnapshot = JSON.parse(JSON.stringify(currentEls));
       const isGroupedSession = inspectorLockRef.current || hasPendingLockRef.current;
@@ -277,6 +292,7 @@ export function useSelectionActions(currentUser) {
           pushHistoryAction(ungroupedHistoryAction);
         }
       });
+      return true;
     },
     [selectedElementIds, locks, currentUser, setTabs, activeTabId, inspectorLockRef, pushHistoryAction, notify]
   );

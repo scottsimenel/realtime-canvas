@@ -1,5 +1,5 @@
 import { EVENTS } from '../../../../shared/protocol.js';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { getSocket } from '../../lib/socket.js';
 import { locksArrayToMap } from '../../lib/locks.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
@@ -7,6 +7,8 @@ import { useSelectionStore } from '../../state/selectionStore.js';
 import { useUploadStore } from '../../state/uploadStore.js';
 import { useHistoryStore } from '../../state/historyStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
+
+const SAVE_REQUEST_TIMEOUT_MS = 10000;
 
 /**
  * Hook to manage collaborative room save list operations and state loading events.
@@ -23,6 +25,34 @@ export function useSaveEvents({ setUsers } = {}) {
   const [savesError, setSavesError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [pendingSaveId, setPendingSaveId] = useState(null);
+  const isMountedRef = useRef(true);
+  const pendingRequestsRef = useRef(new Set());
+
+  const trackRequest = useCallback((onAbort) => {
+    let settled = false;
+    let timerId = null;
+    const entry = {
+      abort: (reason) => {
+        if (settled) return;
+        settled = true;
+        if (timerId) clearTimeout(timerId);
+        pendingRequestsRef.current.delete(entry);
+        onAbort?.(reason);
+      },
+    };
+    pendingRequestsRef.current.add(entry);
+    timerId = setTimeout(() => entry.abort('timeout'), SAVE_REQUEST_TIMEOUT_MS);
+    return {
+      isActive: () => !settled && isMountedRef.current,
+      finish: () => {
+        if (settled) return false;
+        settled = true;
+        if (timerId) clearTimeout(timerId);
+        pendingRequestsRef.current.delete(entry);
+        return isMountedRef.current;
+      },
+    };
+  }, []);
 
   const fetchSaves = useCallback(() => {
     const socket = getSocket();
@@ -33,7 +63,18 @@ export function useSaveEvents({ setUsers } = {}) {
 
     setIsLoadingSaves(true);
     setSavesError('');
+    const req = trackRequest((reason) => {
+      if (reason !== 'unmount' && isMountedRef.current) {
+        setIsLoadingSaves(false);
+        setSavesError(
+          reason === 'disconnect'
+            ? 'Offline — reconnect to load saves.'
+            : "Couldn't load saves. Connection timed out."
+        );
+      }
+    });
     socket.emit(EVENTS.SAVE_LIST, (res) => {
+      if (!req.finish()) return;
       setIsLoadingSaves(false);
       if (res && res.success) {
         setSaves(res.saves || []);
@@ -42,7 +83,7 @@ export function useSaveEvents({ setUsers } = {}) {
         setSavesError("Couldn't load saves. Please try again.");
       }
     });
-  }, []);
+  }, [trackRequest]);
 
   const handleCreateSave = useCallback((name) => {
     return new Promise((resolve) => {
@@ -54,7 +95,21 @@ export function useSaveEvents({ setUsers } = {}) {
       }
 
       setIsSaving(true);
+      const req = trackRequest((reason) => {
+        if (reason !== 'unmount' && isMountedRef.current) {
+          setIsSaving(false);
+          notify({
+            type: reason === 'disconnect' ? 'warning' : 'error',
+            message:
+              reason === 'disconnect'
+                ? 'Disconnected — check saves after reconnecting.'
+                : 'Saving timed out. Please try again.',
+          });
+        }
+        resolve(false);
+      });
       socket.emit(EVENTS.SAVE_CREATE, { name }, (res) => {
+        if (!req.finish()) return;
         setIsSaving(false);
         if (res && res.success) {
           fetchSaves();
@@ -71,7 +126,7 @@ export function useSaveEvents({ setUsers } = {}) {
         }
       });
     });
-  }, [fetchSaves, notify]);
+  }, [fetchSaves, notify, trackRequest]);
 
   const handleOverwriteSave = useCallback(async (save) => {
     if (!save?.name) return;
@@ -91,9 +146,33 @@ export function useSaveEvents({ setUsers } = {}) {
     }
 
     setPendingSaveId(save.id);
+    const req = trackRequest((reason) => {
+      if (reason !== 'unmount' && isMountedRef.current) {
+        setPendingSaveId(null);
+        notify({
+          type: reason === 'disconnect' ? 'warning' : 'error',
+          message:
+            reason === 'disconnect'
+              ? 'Disconnected while overwriting — check saves after reconnecting.'
+              : 'Overwrite timed out. Please try again.',
+        });
+      }
+    });
     socket.emit(EVENTS.SAVE_CREATE, { name: save.name }, (createRes) => {
+      if (!req.isActive()) return;
       if (createRes && createRes.success) {
+        if (!socket.connected) {
+          if (!req.finish()) return;
+          setPendingSaveId(null);
+          notify({
+            type: 'warning',
+            message: `Saved "${save.name}", but disconnected before removing the older copy.`,
+            duration: 3500,
+          });
+          return;
+        }
         socket.emit(EVENTS.SAVE_DELETE, { saveId: save.id }, (deleteRes) => {
+          if (!req.finish()) return;
           setPendingSaveId(null);
           fetchSaves();
           if (deleteRes && deleteRes.success !== false) {
@@ -103,11 +182,12 @@ export function useSaveEvents({ setUsers } = {}) {
           }
         });
       } else {
+        if (!req.finish()) return;
         setPendingSaveId(null);
         notify({ type: 'error', message: "Couldn't overwrite that save." });
       }
     });
-  }, [confirm, fetchSaves, notify]);
+  }, [confirm, fetchSaves, notify, trackRequest]);
 
   const handleLoadSave = useCallback(async (saveId, onLoadSuccess) => {
     const confirmed = await confirm({
@@ -126,7 +206,20 @@ export function useSaveEvents({ setUsers } = {}) {
     }
 
     setPendingSaveId(saveId);
+    const req = trackRequest((reason) => {
+      if (reason !== 'unmount' && isMountedRef.current) {
+        setPendingSaveId(null);
+        notify({
+          type: reason === 'disconnect' ? 'warning' : 'error',
+          message:
+            reason === 'disconnect'
+              ? 'Disconnected before save finished loading.'
+              : 'Loading save timed out. Please try again.',
+        });
+      }
+    });
     socket.emit(EVENTS.SAVE_LOAD, { saveId }, (res) => {
+      if (!req.finish()) return;
       setPendingSaveId(null);
       if (res && res.success) {
         if (onLoadSuccess) onLoadSuccess();
@@ -135,7 +228,7 @@ export function useSaveEvents({ setUsers } = {}) {
         notify({ type: 'error', message: "Couldn't load that save. It may have been deleted." });
       }
     });
-  }, [confirm, notify]);
+  }, [confirm, notify, trackRequest]);
 
   const handleDeleteSave = useCallback(async (saveId, saveName = 'this save') => {
     const confirmed = await confirm({
@@ -154,7 +247,20 @@ export function useSaveEvents({ setUsers } = {}) {
     }
 
     setPendingSaveId(saveId);
+    const req = trackRequest((reason) => {
+      if (reason !== 'unmount' && isMountedRef.current) {
+        setPendingSaveId(null);
+        notify({
+          type: reason === 'disconnect' ? 'warning' : 'error',
+          message:
+            reason === 'disconnect'
+              ? 'Disconnected — check saves after reconnecting.'
+              : 'Delete timed out. Please try again.',
+        });
+      }
+    });
     socket.emit(EVENTS.SAVE_DELETE, { saveId }, (res) => {
+      if (!req.finish()) return;
       setPendingSaveId(null);
       if (res && res.success) {
         fetchSaves();
@@ -164,10 +270,16 @@ export function useSaveEvents({ setUsers } = {}) {
         notify({ type: 'error', message: "Couldn't delete that save. Please try again." });
       }
     });
-  }, [confirm, fetchSaves, notify]);
+  }, [confirm, fetchSaves, notify, trackRequest]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const s = getSocket();
+    const pendingRequests = pendingRequestsRef.current;
+
+    const onDisconnect = () => {
+      Array.from(pendingRequests).forEach((entry) => entry.abort('disconnect'));
+    };
 
     const onRoomStateLoaded = ({ tabs, assets, folders, users }) => {
       const formattedTabs = (tabs || []).map((tab) => ({
@@ -201,9 +313,13 @@ export function useSaveEvents({ setUsers } = {}) {
     };
 
     s.on(EVENTS.ROOM_STATE_LOADED, onRoomStateLoaded);
+    s.on(EVENTS.DISCONNECT, onDisconnect);
 
     return () => {
+      isMountedRef.current = false;
       s.off(EVENTS.ROOM_STATE_LOADED, onRoomStateLoaded);
+      s.off(EVENTS.DISCONNECT, onDisconnect);
+      Array.from(pendingRequests).forEach((entry) => entry.abort('unmount'));
     };
   }, [setTabs, setAssets, setFolders, setActiveTabId, setHistory, setRedoStack, setSelectedElementIds, setIsInspectorFocused, inspectorLockRef, setUsers, notify]);
 

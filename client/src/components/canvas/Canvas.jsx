@@ -636,6 +636,18 @@ export default function Canvas({
           });
           return next;
         });
+        if (socket && socket.connected) {
+          const batch = response.lockedIds
+            .map((id) => elementsRef.current.find((el) => el.id === id))
+            .filter(Boolean)
+            .map((el) => ({
+              elementId: el.id,
+              updates: buildElementTransformUpdates(el),
+            }));
+          if (batch.length > 0) {
+            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+          }
+        }
       } else {
         const batch = response.lockedIds
           .map((id) => elementsRef.current.find((el) => el.id === id))
@@ -1006,7 +1018,13 @@ export default function Canvas({
       }
 
       const distance = Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY);
-      const midpoint = { x: (p1.clientX + p2.clientX) / 2, y: (p1.clientY + p2.clientY) / 2 };
+      const rect = canvasRef.current?.getBoundingClientRect();
+      const offsetLeft = rect ? rect.left : 0;
+      const offsetTop = rect ? rect.top : 0;
+      const midpoint = {
+        x: (p1.clientX + p2.clientX) / 2 - offsetLeft,
+        y: (p1.clientY + p2.clientY) / 2 - offsetTop,
+      };
 
       touchStartRef.current = {
         distance,
@@ -1151,7 +1169,13 @@ export default function Canvas({
       if (drag.mode === 'touch-gesture' && activePointerIds.length === 2) {
         const [p1, p2] = activePointerIds.map(id => activePointersRef.current[id]);
         const newDistance = Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY);
-        const newMidpoint = { x: (p1.clientX + p2.clientX) / 2, y: (p1.clientY + p2.clientY) / 2 };
+        const rect = canvasRef.current?.getBoundingClientRect();
+        const offsetLeft = rect ? rect.left : 0;
+        const offsetTop = rect ? rect.top : 0;
+        const newMidpoint = {
+          x: (p1.clientX + p2.clientX) / 2 - offsetLeft,
+          y: (p1.clientY + p2.clientY) / 2 - offsetTop,
+        };
 
         const start = touchStartRef.current;
         if (start && start.distance > 0) {
@@ -1543,7 +1567,15 @@ export default function Canvas({
             return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
           });
           if (targetIds.length === 0) {
-            notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+            const hasBoardLocked = selectedElementIds.some(
+              (id) => elements.find((el) => el.id === id)?.properties?.locked
+            );
+            notify({
+              type: hasBoardLocked ? 'warning' : 'info',
+              message: hasBoardLocked
+                ? 'Selected items are locked — unlock them in Layers first.'
+                : 'Someone else is editing those items.',
+            });
             return;
           }
 
@@ -2304,6 +2336,16 @@ export default function Canvas({
         if (activeIds.length > 0) {
           const socket = socketRef.current;
           if (socket && socket.connected) {
+            const batch = activeIds
+              .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
+              .filter(Boolean)
+              .map((el) => ({
+                elementId: el.id,
+                updates: buildElementTransformUpdates(el),
+              }));
+            if (batch.length > 0) {
+              socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+            }
             socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId });
           }
           setLocks((prev) => {
@@ -2406,7 +2448,7 @@ export default function Canvas({
     <div
       ref={containerRef}
       style={{ touchAction: 'none' }}
-      className={`touch-none relative w-full h-full bg-[#0b0f19] select-none overflow-hidden border border-slate-800/80 rounded-xl shadow-inner shadow-black/50 ${getCanvasCursorClass(activeTool, isSpacePressed, activeDragMode, hoverCursor)}`}
+      className={`touch-none relative isolate z-0 w-full h-full bg-[#0b0f19] select-none overflow-hidden border border-slate-800/80 rounded-xl shadow-inner shadow-black/50 ${getCanvasCursorClass(activeTool, isSpacePressed, activeDragMode, hoverCursor)}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
