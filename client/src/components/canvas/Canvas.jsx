@@ -744,6 +744,84 @@ export default function Canvas({
     };
   }, [confirmDialog, showShortcutsModal, showSavesModal, showDiceRoller, showUsersPopover]);
 
+  const commitAndUnlockActiveDrag = (excludeElementId = null) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const socket = socketRef.current;
+    const connectedNow = Boolean(socket && socket.connected);
+
+    if (drag.mode.startsWith('group-')) {
+      const activeIds = drag.lockedIds?.length > 0
+        ? drag.lockedIds
+        : selectedElementIds.filter((id) => locks[id] === currentUser?.id);
+      if (activeIds.length > 0) {
+        if (connectedNow) {
+          const batch = activeIds
+            .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
+            .filter(Boolean)
+            .map((el) => ({
+              elementId: el.id,
+              updates: buildElementTransformUpdates(el),
+            }));
+          if (batch.length > 0) {
+            socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+          }
+          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: activeIds, tabId });
+        }
+        setLocks((prev) => {
+          const next = { ...prev };
+          activeIds.forEach((id) => delete next[id]);
+          return next;
+        });
+      }
+      if (activeIds.length > 0 && pushHistoryAction && drag.originalElements) {
+        const affectedIds = drag.originalElements.map((el) => el.id);
+        const currentElements = affectedIds
+          .map((id) => elementsRef.current.find((el) => el.id === id) || elements.find((el) => el.id === id))
+          .filter(Boolean)
+          .map((el) => JSON.parse(JSON.stringify(el)));
+        if (hasElementsChanged(drag.originalElements, currentElements)) {
+          pushHistoryAction({
+            type: 'transform',
+            elementsBefore: drag.originalElements,
+            elementsAfter: currentElements,
+            tabId,
+          });
+        }
+      }
+    } else if (drag.hasLock && drag.elementId && drag.elementId !== excludeElementId) {
+      const currentElement =
+        elementsRef.current.find((el) => el.id === drag.elementId) ||
+        elements.find((el) => el.id === drag.elementId);
+      if (connectedNow) {
+        if (currentElement) {
+          socket.emit(EVENTS.ELEMENT_UPDATE, {
+            elementId: currentElement.id,
+            updates: buildElementTransformUpdates(currentElement),
+            tabId,
+          });
+        }
+        socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: drag.elementId, tabId });
+      }
+      setLocks((prev) => {
+        const next = { ...prev };
+        delete next[drag.elementId];
+        return next;
+      });
+      if (pushHistoryAction && drag.originalElements && currentElement) {
+        const elCopy = JSON.parse(JSON.stringify(currentElement));
+        if (hasElementsChanged(drag.originalElements, [elCopy])) {
+          pushHistoryAction({
+            type: 'transform',
+            elementsBefore: drag.originalElements,
+            elementsAfter: [elCopy],
+            tabId,
+          });
+        }
+      }
+    }
+  };
+
   const handlePointerDown = (e) => {
     if (
       e.target.closest('button') ||
@@ -964,22 +1042,8 @@ export default function Canvas({
         : null;
 
       if (pinchTarget) {
-        // Unlock any other elements previously locked by single touch
-        if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-') && dragStateRef.current.lockedIds?.length > 0) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: dragStateRef.current.lockedIds, tabId });
-          setLocks((prev) => {
-            const next = { ...prev };
-            dragStateRef.current.lockedIds.forEach((id) => delete next[id]);
-            return next;
-          });
-        } else if (dragStateRef.current && dragStateRef.current.hasLock && dragStateRef.current.elementId !== pinchTarget.id) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: dragStateRef.current.elementId, tabId });
-          setLocks((prev) => {
-            const next = { ...prev };
-            delete next[dragStateRef.current.elementId];
-            return next;
-          });
-        }
+        // Commit & unlock any other elements previously locked by single touch
+        commitAndUnlockActiveDrag(pinchTarget.id);
 
         const distance = Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY);
         const startMidpoint = { x: (coords1.x + coords2.x) / 2, y: (coords1.y + coords2.y) / 2 };
@@ -1048,25 +1112,7 @@ export default function Canvas({
       }
 
       // Fall back to viewport pinch-to-zoom / pan
-      if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-') && dragStateRef.current.lockedIds?.length > 0) {
-        if (isConnected) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: dragStateRef.current.lockedIds, tabId });
-        }
-        setLocks((prev) => {
-          const next = { ...prev };
-          dragStateRef.current.lockedIds.forEach((id) => delete next[id]);
-          return next;
-        });
-      } else if (dragStateRef.current && dragStateRef.current.hasLock) {
-        if (isConnected) {
-          socket.emit(EVENTS.ELEMENT_UNLOCK, { elementId: dragStateRef.current.elementId, tabId });
-        }
-        setLocks((prev) => {
-          const next = { ...prev };
-          delete next[dragStateRef.current.elementId];
-          return next;
-        });
-      }
+      commitAndUnlockActiveDrag();
 
       const distance = Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY);
       const rect = canvasRef.current?.getBoundingClientRect();
@@ -2337,16 +2383,28 @@ export default function Canvas({
             return;
           }
 
-          setElements((prev) => [...prev, element]);
-          socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId });
-
-          if (pushHistoryAction) {
-            pushHistoryAction({
-              type: 'create',
-              elements: [element],
-              tabId,
-            });
+          if (Array.isArray(elementsRef.current)) {
+            elementsRef.current = [...elementsRef.current, element];
           }
+          setElements((prev) => [...prev, element]);
+          socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId }, (res) => {
+            if (res && res.success === false) {
+              if (Array.isArray(elementsRef.current)) {
+                elementsRef.current = elementsRef.current.filter((el) => el.id !== element.id);
+              }
+              setElements((prev) => prev.filter((el) => el.id !== element.id));
+              triggerRedraw();
+              notify({ type: 'error', message: res.error || "Couldn't save that drawing." });
+              return;
+            }
+            if (pushHistoryAction) {
+              pushHistoryAction({
+                type: 'create',
+                elements: [element],
+                tabId,
+              });
+            }
+          });
         }
         tempDrawingPathRef.current = null;
         setDragState(null);

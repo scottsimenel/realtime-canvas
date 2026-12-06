@@ -18,7 +18,11 @@ import { EVENTS } from '../../../../../shared/protocol.js';
 const mockSocket = {
   connected: true,
   id: 'socket-test-123',
-  emit: vi.fn(),
+  emit: vi.fn((event, payload, callback) => {
+    if (typeof callback === 'function') {
+      callback({ success: true });
+    }
+  }),
 };
 
 vi.mock('../../../lib/socket.js', () => ({
@@ -103,7 +107,7 @@ describe('useElementActions layer adjustment tests', () => {
     expect(mockSocket.emit).toHaveBeenCalledWith(EVENTS.ELEMENTS_REORDER, {
       orderedIds: ['el-middle', 'el-top', 'el-bottom'],
       tabId: 'tab-1',
-    });
+    }, expect.any(Function));
 
     expect(mockPushHistoryAction).toHaveBeenCalledWith({
       type: 'reorder',
@@ -134,7 +138,7 @@ describe('useElementActions layer adjustment tests', () => {
     expect(mockSocket.emit).toHaveBeenCalledWith(EVENTS.ELEMENTS_REORDER, {
       orderedIds: ['el-top', 'el-bottom', 'el-middle'],
       tabId: 'tab-1',
-    });
+    }, expect.any(Function));
 
     expect(mockPushHistoryAction).toHaveBeenCalledWith({
       type: 'reorder',
@@ -153,7 +157,7 @@ describe('useElementActions layer adjustment tests', () => {
     expect(mockSocket.emit).toHaveBeenCalledWith(EVENTS.ELEMENTS_REORDER, {
       orderedIds: ['el-bottom', 'el-top', 'el-middle'],
       tabId: 'tab-1',
-    });
+    }, expect.any(Function));
   });
 
   test('adjustElementsToFront safely handles non-existent IDs or empty array', () => {
@@ -183,5 +187,20 @@ describe('useElementActions layer adjustment tests', () => {
     expect(mockElements.map((el) => el.id)).toEqual(['el-locked', 'el-top']);
     expect(mockSocket.emit).not.toHaveBeenCalled();
     expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }));
+  });
+
+  test('rolls back layer order and notifies if server rejects ELEMENTS_REORDER', () => {
+    mockSocket.emit.mockImplementationOnce((event, payload, callback) => {
+      if (typeof callback === 'function') {
+        callback({ success: false, error: 'Order failed' });
+      }
+    });
+
+    const { adjustElementsToFront } = useElementActions();
+    adjustElementsToFront(['el-bottom']);
+
+    expect(mockElements.map((el) => el.id)).toEqual(['el-bottom', 'el-middle', 'el-top']);
+    expect(mockPushHistoryAction).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'Order failed' }));
   });
 });

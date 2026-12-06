@@ -35,7 +35,7 @@ export default function DiceRollerWidget({
   handleReroll,
 }) {
   const { confirmDialog } = useNotificationStore();
-  const { showShortcutsModal, showSavesModal, setShowUsersPopover } = useUiStore();
+  const { showHeader, showShortcutsModal, showSavesModal, setShowUsersPopover } = useUiStore();
   const panelRef = useRef(null);
   const closeButtonRef = useRef(null);
   const [expandedRollId, setExpandedRollId] = useState(null);
@@ -171,7 +171,9 @@ export default function DiceRollerWidget({
       ref={panelRef}
       role="dialog"
       aria-label="Dice roller"
-      className="fixed bottom-24 left-1/2 -translate-x-1/2 w-[calc(100vw-2rem)] sm:w-[400px] max-h-[82vh] bg-slate-950/90 backdrop-blur-lg border border-slate-800/80 rounded-3xl p-5 shadow-2xl z-40 flex flex-col gap-4 overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-5 fade-in duration-200 select-none"
+      className={`fixed bottom-24 left-1/2 -translate-x-1/2 w-[calc(100vw-2rem)] sm:w-[400px] ${
+        showHeader ? 'max-h-[calc(100dvh-12.5rem)] sm:max-h-[calc(100dvh-11rem)]' : 'max-h-[calc(100dvh-7.5rem)]'
+      } bg-slate-950/90 backdrop-blur-lg border border-slate-800/80 rounded-3xl p-5 shadow-2xl z-40 flex flex-col gap-4 overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-5 fade-in duration-200 select-none`}
     >
       {/* Card Header */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">

@@ -96,6 +96,7 @@ export default function App() {
           EVENTS.JOIN_ROOM,
           { name: nameInput.trim(), color: colorInput, roomId: targetRoom },
           (res) => {
+            if (settled) return;
             if (res && res.success) {
               resetRoomState();
               const formattedTabs = (res.tabs || []).map((tab) => ({

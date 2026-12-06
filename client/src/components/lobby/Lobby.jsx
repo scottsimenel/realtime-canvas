@@ -294,10 +294,10 @@ export default function Lobby({
                         setNameInput(e.target.value);
                         if (nameError) setNameError('');
                       }}
-                      className={`w-full pr-10 pl-3.5 py-2.5 bg-slate-900 border rounded-xl text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 transition text-sm ${
+                      className={`w-full pr-10 pl-3.5 py-2.5 bg-slate-900 border rounded-xl text-slate-100 placeholder-slate-400 focus-visible:ring-2 transition text-sm ${
                         nameError
-                          ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/50'
-                          : 'border-slate-800 focus:border-blue-500/80 focus:ring-blue-500/50'
+                          ? 'border-rose-500 focus:border-rose-400 focus-visible:ring-rose-400'
+                          : 'border-slate-800 focus:border-sky-500 focus-visible:ring-sky-400'
                       }`}
                       placeholder="Your name"
                     />
@@ -385,7 +385,7 @@ export default function Lobby({
                     autoCorrect="off"
                     spellCheck={false}
                     onChange={(e) => setRoomIdInput(sanitizeRoomCodeInput(e.target.value))}
-                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/50 transition font-mono text-sm"
+                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-400 focus:border-sky-500 focus-visible:ring-2 focus-visible:ring-sky-400 transition font-mono text-sm"
                     placeholder="e.g., tavern-hall or dungeon-42"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">

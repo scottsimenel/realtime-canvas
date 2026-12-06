@@ -327,9 +327,9 @@ export default function RightSidebar({
               return (
                 <div
                   key={el.id}
-                  draggable={canReorder}
+                  draggable={canReorder && editingLayerId !== el.id}
                   onDragStart={(e) => {
-                    if (!canReorder) return;
+                    if (!canReorder || editingLayerId === el.id) return;
                     handleDragStart(e, el.id);
                   }}
                   onDragOver={(e) => handleDragOver(e, el.id)}

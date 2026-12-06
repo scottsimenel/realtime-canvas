@@ -1140,3 +1140,24 @@ Pass 12 AI Copy Audit returned **`0 FINDINGS`**; UX Friction (3 findings) and UX
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 5.39s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 13 UX Usability & UX Friction Remediation (WS74–WS77)
+
+Pass 13 AI Copy Audit returned **`0 FINDINGS`**; UX Friction (3 findings) and UX Usability (6 findings, 1 overlap) identified 8 distinct verified items, all remediated:
+
+1. **Stale Undo/Redo Unjamming, Join Guard & Reorder Rollback (`WS74`)**
+   - Guarded `handleUndo` and `handleRedo` in `historyStore.js` against remotely deleted items so dead top-of-stack entries are pruned/skipped cleanly without jamming earlier Undo/Redo actions (`historyStore.test.js` expanded).
+   - Guarded the `JOIN_ROOM` ack callback in `App.jsx` with `if (settled) return;` so timed-out joins cannot late-enter the room, and added `commitLayerOrder` ack rollback & error notifications in `useElementActions.js` (`useElementActions.test.js` updated/expanded).
+
+2. **Canvas Second-Finger Sync, Pen Ack Rollback & UI Polish (`WS75`)**
+   - Added `commitAndUnlockActiveDrag` in `Canvas.jsx` to flush pending `ELEMENT_UPDATE` transforms and `'transform'` Undo history before second-finger transitions unlock elements, and added `ELEMENT_CREATE` ack rollback & error toast on rejected Pen strokes.
+   - Bounded `DiceRollerWidget.jsx` height dynamically below `Header`, added `flex-wrap` to touch asset action rows in `LeftSidebar.jsx`, suspended parent `draggable` while renaming assets/folders/layers (`LeftSidebar.jsx`, `RightSidebar.jsx`), and restored WCAG-compliant `focus-visible:ring-2` outlines on `Lobby.jsx` profile & room inputs.
+
+### Verification Suite (Pass 13)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 132/132 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.24s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

@@ -416,4 +416,16 @@
 
 ## 📦 WS72–73 — Pass 12 Verification, Git Push & Pass 13 Re-Audit
 - `[x]` 72.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 130/130 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 73.2 Sync artifacts, commit & push Pass 12, and run Pass 13 3-way re-audits.
+- `[x]` 73.2 Sync artifacts, commit & push Pass 12 (`2be1ad6`), and run Pass 13 3-way re-audits (AI Copy returned `0 FINDINGS`).
+
+## 📦 WS74 — Pass 13 Stale Undo/Redo Unjamming, Join Guard & Reorder Rollback
+- `[x]` 74.1 Prune/skip stale vanished-element entries cleanly in `handleUndo` & `handleRedo` (`historyStore.js`, `historyStore.test.js`) so remote deletions never jam the Undo/Redo stack.
+- `[x]` 74.2 Guard `JOIN_ROOM` ack against timed-out/disconnected sessions (`if (settled) return;` in `App.jsx`), and extract `commitLayerOrder` with optimistic rollback & error feedback on `ELEMENTS_REORDER` rejection (`useElementActions.js`, `useElementActions.test.js`).
+
+## 📦 WS75 — Pass 13 Touch Drag Sync, Pen Ack Rollback & UI Polish
+- `[x]` 75.1 Flush pending transforms & Undo history via `commitAndUnlockActiveDrag` when adding a second finger mid-drag, and add `ELEMENT_CREATE` ack rollback & error notification for Pen strokes (`Canvas.jsx`).
+- `[x]` 75.2 Bound `DiceRollerWidget` height dynamically below `Header`, wrap nested touch asset card buttons in `LeftSidebar.jsx`, disable parent `draggable` during inline asset/folder/layer renaming (`LeftSidebar.jsx`, `RightSidebar.jsx`), and restore high-contrast `focus-visible:ring-2` outlines on `Lobby.jsx` inputs.
+
+## 📦 WS76–77 — Pass 13 Verification, Git Push & Pass 14 Re-Audit
+- `[x]` 76.1 Pass ESLint (`--max-warnings=0`), Vitest (19/19 files, 132/132 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 77.2 Sync artifacts, commit & push Pass 13, and run Pass 14 3-way re-audits.

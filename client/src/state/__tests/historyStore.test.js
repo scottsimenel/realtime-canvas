@@ -170,7 +170,7 @@ describe('historyStore behavioral unit tests', () => {
   test('active tab switches when action tabId does not match current tabId', () => {
     currentTabs = [
       { id: 'tab-default', elements: [] },
-      { id: 'tab-custom', name: 'Board 2', elements: [] },
+      { id: 'tab-custom', name: 'Board 2', elements: [{ id: 'el1', type: 'circle', x: 50, y: 50 }] },
     ];
     const store = getStoreInstance();
     store.pushHistoryAction({ type: 'create', tabId: 'tab-custom', elements: [{ id: 'el1' }] });
@@ -270,6 +270,11 @@ describe('historyStore behavioral unit tests', () => {
   });
 
   test('undo and redo round-trip for "erase" action', () => {
+    currentTabs = [
+      { id: 'tab-default', elements: [{ id: 'el2', type: 'circle', x: 100, y: 100, properties: {} }] },
+    ];
+    HistoryProvider({ children: null });
+
     const store = getStoreInstance();
     const action = {
       type: 'erase',
@@ -291,6 +296,30 @@ describe('historyStore behavioral unit tests', () => {
     currentStore.handleRedo();
     expect(mockSocket.emit).toHaveBeenCalledWith('element-delete', { elementIds: ['el1'], tabId: 'tab-default' }, expect.any(Function));
     expect(mockSocket.emit).toHaveBeenCalledWith('element-create', { element: action.elementsAfter[0], tabId: 'tab-default' }, expect.any(Function));
+  });
+
+  test('handleUndo drops stale entry when target element was removed remotely without jamming earlier undo', () => {
+    const store = getStoreInstance();
+    store.pushHistoryAction({
+      type: 'transform',
+      tabId: 'tab-default',
+      elementsBefore: [{ id: 'el1', x: 10, y: 10, width: 20, height: 20, properties: {} }],
+      elementsAfter: [{ id: 'el1', x: 50, y: 50, width: 20, height: 20, properties: {} }],
+    });
+    store.pushHistoryAction({
+      type: 'create',
+      tabId: 'tab-default',
+      elements: [{ id: 'el-gone', type: 'circle', x: 0, y: 0, properties: {} }],
+    });
+
+    let currentStore = getStoreInstance();
+    expect(currentStore.history.length).toBe(2);
+    currentStore.handleUndo();
+
+    currentStore = getStoreInstance();
+    expect(currentStore.history.length).toBe(1);
+    expect(currentStore.history[0].type).toBe('transform');
+    expect(mockSocket.emit).not.toHaveBeenCalled();
   });
 
   test('undo and redo round-trip for "reorder" action', () => {

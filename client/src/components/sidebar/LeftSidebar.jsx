@@ -511,8 +511,9 @@ export default function LeftSidebar({
   const renderAssetCard = (img) => (
     <div
       key={img.id}
-      draggable="true"
+      draggable={editingAssetId !== img.id}
       onDragStart={(e) => {
+        if (editingAssetId === img.id) return;
         const payload = {
           type: 'image',
           url: img.url,
@@ -528,7 +529,9 @@ export default function LeftSidebar({
         setDragOverFolderId(null);
         setIsOverRootDropzone(false);
       }}
-      className="group relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition cursor-grab active:cursor-grabbing flex flex-col"
+      className={`group relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition flex flex-col ${
+        editingAssetId === img.id ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      }`}
     >
       <div className="relative h-24 w-full">
         {/* Primary clickable spawn thumbnail (sibling to overlay controls, no nested buttons) */}
@@ -669,7 +672,7 @@ export default function LeftSidebar({
 
       {/* Touch-friendly compact action strip below thumbnail on coarse/no-hover devices */}
       <div className="flex flex-wrap [@media(hover:hover)]:hidden items-center justify-between gap-1 gap-y-1.5 px-1.5 py-1 bg-slate-900/80 border-t border-slate-800/80">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: img.url, showBackground: true })}
@@ -775,8 +778,9 @@ export default function LeftSidebar({
       >
         {/* Folder Header */}
         <div
-          draggable="true"
+          draggable={editingFolderId !== folder.id}
           onDragStart={(e) => {
+            if (editingFolderId === folder.id) return;
             e.stopPropagation();
             const payload = {
               type: 'folder',

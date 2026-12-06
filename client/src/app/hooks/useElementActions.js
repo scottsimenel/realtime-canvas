@@ -183,6 +183,28 @@ export function useElementActions() {
     return Boolean(holder && holder !== socket?.id);
   }, [locks]);
 
+  const commitLayerOrder = useCallback(
+    (prev, next, socket) => {
+      const orderedIdsBefore = prev.map((el) => el.id);
+      const orderedIdsAfter = next.map((el) => el.id);
+      setElements(next);
+      socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: orderedIdsAfter, tabId: activeTabId }, (res) => {
+        if (res && res.success === false) {
+          setElements(prev);
+          notify({ type: 'error', message: res.error || "Couldn't update layer order." });
+          return;
+        }
+        pushHistoryAction({
+          type: 'reorder',
+          orderedIdsBefore,
+          orderedIdsAfter,
+          tabId: activeTabId,
+        });
+      });
+    },
+    [setElements, activeTabId, pushHistoryAction, notify]
+  );
+
   /**
    * Moves specified elements to the front (top) of the layer stack.
    * Preserves relative ordering among the selected elements.
@@ -208,17 +230,9 @@ export function useElementActions() {
       const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
       if (isUnchanged) return;
 
-      setElements(next);
-      socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-
-      pushHistoryAction({
-        type: 'reorder',
-        orderedIdsBefore: prev.map((el) => el.id),
-        orderedIdsAfter: next.map((el) => el.id),
-        tabId: activeTabId,
-      });
+      commitLayerOrder(prev, next, socket);
     },
-    [elements, setElements, pushHistoryAction, activeTabId, isElementOrderLocked]
+    [elements, isElementOrderLocked, commitLayerOrder]
   );
 
   const adjustElementLayer = useCallback((elementId, direction) => {
@@ -268,16 +282,8 @@ export function useElementActions() {
     const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
     if (isUnchanged) return;
 
-    setElements(next);
-    socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-
-    pushHistoryAction({
-      type: 'reorder',
-      orderedIdsBefore: prev.map((el) => el.id),
-      orderedIdsAfter: next.map((el) => el.id),
-      tabId: activeTabId,
-    });
-  }, [elements, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify, isElementOrderLocked]);
+    commitLayerOrder(prev, next, socket);
+  }, [elements, adjustElementsToFront, notify, isElementOrderLocked, commitLayerOrder]);
 
   const adjustSelectedElementsLayer = useCallback((direction) => {
     if (selectedElementIds.length === 0) return;
@@ -352,16 +358,8 @@ export function useElementActions() {
     const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
     if (isUnchanged) return;
 
-    setElements(next);
-    socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-
-    pushHistoryAction({
-      type: 'reorder',
-      orderedIdsBefore: prev.map((el) => el.id),
-      orderedIdsAfter: next.map((el) => el.id),
-      tabId: activeTabId,
-    });
-  }, [elements, selectedElementIds, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify, isElementOrderLocked]);
+    commitLayerOrder(prev, next, socket);
+  }, [elements, selectedElementIds, adjustElementsToFront, notify, isElementOrderLocked, commitLayerOrder]);
 
   const handleDragStart = useCallback((e, id) => {
     e.dataTransfer.setData('text/plain', id);
@@ -419,16 +417,8 @@ export function useElementActions() {
     const [removed] = next.splice(sourceIndex, 1);
     next.splice(targetIndex, 0, removed);
 
-    setElements(next);
-    socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-
-    pushHistoryAction({
-      type: 'reorder',
-      orderedIdsBefore: prev.map((el) => el.id),
-      orderedIdsAfter: next.map((el) => el.id),
-      tabId: activeTabId,
-    });
-  }, [elements, draggedElementId, setElements, pushHistoryAction, activeTabId, setDraggedElementId, setDragOverElementId, notify, isElementOrderLocked]);
+    commitLayerOrder(prev, next, socket);
+  }, [elements, draggedElementId, setDraggedElementId, setDragOverElementId, notify, isElementOrderLocked, commitLayerOrder]);
 
   return {
     handleSpawnShape,
