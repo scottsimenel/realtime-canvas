@@ -217,7 +217,7 @@ export default function AppContent({
     const socket = socketRef.current;
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-      return;
+      return false;
     }
 
     const previousSettings = roomSettings;
@@ -248,6 +248,7 @@ export default function AppContent({
         notify({ type: 'error', message: "Couldn't update board settings." });
       }
     });
+    return true;
   }, [activeTabId, roomSettings, setTabs, socketRef, notify]);
 
   const nameRef = useRef('');
@@ -267,7 +268,7 @@ export default function AppContent({
     const socket = socketRef.current;
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-      return;
+      return false;
     }
     if (!newName.trim()) return;
 
@@ -286,7 +287,7 @@ export default function AppContent({
     const socket = socketRef.current;
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
-      return;
+      return false;
     }
     if (!newColor) return;
 

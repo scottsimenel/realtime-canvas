@@ -4,7 +4,7 @@ import AppContent from './app/AppContent.jsx';
 import { RANDOM_NAMES, PRESET_COLORS } from './constants.js';
 import { getSocket } from './lib/socket.js';
 import { locksArrayToMap } from './lib/locks.js';
-import { loadSavedProfile, saveProfile, sanitizeRoomCodeInput } from './lib/dom.js';
+import { loadSavedProfile, saveProfile, normalizeRoomCodeForJoin } from './lib/dom.js';
 import { useCanvasStore } from './state/canvasStore.js';
 import { useUploadStore } from './state/uploadStore.js';
 import { useNotificationStore } from './state/notificationStore.js';
@@ -25,7 +25,7 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get('room') || params.get('roomId');
       if (roomParam && roomParam.trim()) {
-        return roomParam.trim();
+        return normalizeRoomCodeForJoin(roomParam);
       }
     } catch {
       // Ignore URL parsing errors
@@ -58,7 +58,7 @@ export default function App() {
       if (!nameInput.trim()) return;
 
       const rawTarget = (overrideRoomId || roomIdInput || 'canvas-default').trim();
-      const targetRoom = sanitizeRoomCodeInput(rawTarget) || 'canvas-default';
+      const targetRoom = normalizeRoomCodeForJoin(rawTarget);
       setRoomIdInput(targetRoom);
       saveProfile(nameInput, colorInput);
 

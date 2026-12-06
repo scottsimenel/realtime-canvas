@@ -40,7 +40,6 @@ export default function LeftSidebar({
   handleUpdateRoomSettings,
   handleImageUpload,
   toggleHideAsset,
-  hiddenAssetUrls,
   setHiddenAssetUrls,
   handleRecolorUser,
   getFullUrl,
@@ -126,6 +125,8 @@ export default function LeftSidebar({
   const folderNameEscapeRef = useRef(false);
   const scaleUnitEscapeRef = useRef(false);
   const isSubmittingAssetRef = useRef(false);
+  const isSubmittingFolderRef = useRef(false);
+  const closeButtonRef = useRef(null);
   const collapsedFolderIdsRef = useRef(collapsedFolderIds);
   useEffect(() => {
     collapsedFolderIdsRef.current = collapsedFolderIds;
@@ -200,17 +201,33 @@ export default function LeftSidebar({
     const currentValue = roomSettings?.[field] ?? null;
     if (!trimmed) {
       if (currentValue !== null) {
-        handleUpdateRoomSettings({ [field]: null });
+        const ok = handleUpdateRoomSettings({ [field]: null });
+        if (ok === false) {
+          if (field === 'customBackgroundWidth') {
+            setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+          } else {
+            setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+          }
+        }
       }
       return;
     }
     const clamped = clampIntRange(trimmed, 100, 10000);
     if (clamped !== null) {
+      let ok = true;
       if (clamped !== currentValue) {
-        handleUpdateRoomSettings({ [field]: clamped });
+        ok = handleUpdateRoomSettings({ [field]: clamped });
       }
-      if (field === 'customBackgroundWidth') setBoardWidthDraft(String(clamped));
-      else setBoardHeightDraft(String(clamped));
+      if (ok === false) {
+        if (field === 'customBackgroundWidth') {
+          setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+        } else {
+          setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+        }
+      } else {
+        if (field === 'customBackgroundWidth') setBoardWidthDraft(String(clamped));
+        else setBoardHeightDraft(String(clamped));
+      }
     } else {
       if (field === 'customBackgroundWidth') {
         setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
@@ -253,13 +270,21 @@ export default function LeftSidebar({
   };
 
   const saveFolderRename = (folderId) => {
+    if (isSubmittingFolderRef.current) return;
+    isSubmittingFolderRef.current = true;
     if (folderNameEscapeRef.current) {
       folderNameEscapeRef.current = false;
       setEditingFolderId(null);
       setEditingFolderName('');
+      setTimeout(() => {
+        isSubmittingFolderRef.current = false;
+      }, 0);
       return;
     }
-    if (editingFolderId !== folderId) return;
+    if (editingFolderId !== folderId) {
+      isSubmittingFolderRef.current = false;
+      return;
+    }
     const trimmed = editingFolderName.trim();
     const current = (folders || []).find((f) => f.id === folderId);
     if (trimmed && current && trimmed !== current.name) {
@@ -267,6 +292,9 @@ export default function LeftSidebar({
     }
     setEditingFolderId(null);
     setEditingFolderName('');
+    setTimeout(() => {
+      isSubmittingFolderRef.current = false;
+    }, 0);
   };
 
   const toggleFolderCollapsed = (folderId) => {
@@ -461,6 +489,10 @@ export default function LeftSidebar({
         e.dataTransfer.setData('text/plain', JSON.stringify(payload));
         e.dataTransfer.setData('application/json', JSON.stringify(payload));
         e.dataTransfer.effectAllowed = 'copyMove';
+      }}
+      onDragEnd={() => {
+        setDragOverFolderId(null);
+        setIsOverRootDropzone(false);
       }}
       className="group relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition cursor-grab active:cursor-grabbing flex flex-col"
     >
@@ -721,6 +753,10 @@ export default function LeftSidebar({
             e.dataTransfer.setData('application/json', JSON.stringify(payload));
             e.dataTransfer.effectAllowed = 'move';
           }}
+          onDragEnd={() => {
+            setDragOverFolderId(null);
+            setIsOverRootDropzone(false);
+          }}
           className="flex items-center justify-between p-2 bg-slate-950/40 hover:bg-slate-950/70 transition select-none border-b border-slate-900/40 gap-1"
         >
           {editingFolderId === folder.id ? (
@@ -970,7 +1006,12 @@ export default function LeftSidebar({
       {leftPanelCollapsed && (
         <button
           type="button"
-          onClick={() => setLeftPanelCollapsed(false)}
+          onClick={() => {
+            setLeftPanelCollapsed(false);
+            setTimeout(() => {
+              closeButtonRef.current?.focus();
+            }, 0);
+          }}
           aria-expanded="false"
           aria-label="Expand Library"
           title="Expand Library"
@@ -1006,6 +1047,7 @@ export default function LeftSidebar({
             <Icon name={isLeftPanelPinned ? 'pin' : 'pin-off'} className="w-3.5 h-3.5" />
           </button>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={() => { setShowLeftSidebar(false); setLeftPanelCollapsed(false); }}
             aria-label="Close Library"
@@ -1638,7 +1680,7 @@ export default function LeftSidebar({
                   })()}
               </div>
 
-              {hiddenAssetUrls.length > 0 && (
+              {(hiddenAssets.length > 0 || showHiddenMode) && (
                 <div className="flex items-center justify-between pt-2.5 border-t border-slate-800/80">
                   <button
                     type="button"
@@ -2127,10 +2169,14 @@ export default function LeftSidebar({
                               return;
                             }
                             const nextUnit = scaleUnitDraft.trim() || 'ft';
-                            setScaleUnitDraft(nextUnit);
                             if (nextUnit !== roomSettings?.gridScaleUnit) {
-                              handleUpdateRoomSettings({ gridScaleUnit: nextUnit });
+                              const ok = handleUpdateRoomSettings({ gridScaleUnit: nextUnit });
+                              if (ok === false) {
+                                setScaleUnitDraft(roomSettings?.gridScaleUnit ?? 'ft');
+                                return;
+                              }
                             }
+                            setScaleUnitDraft(nextUnit);
                           }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {

@@ -324,4 +324,21 @@
 
 ## 📦 WS48 — Pass 5 Verification, Git Push & Pass 6 Re-Audit
 - `[x]` 48.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 127/127 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 48.2 Sync artifacts, commit & push Pass 5, and run Pass 6 3-way re-audits.
+- `[x]` 48.2 Sync artifacts, commit & push Pass 5, and run Pass 6 3-way re-audits (`0 FINDINGS` in AI Copy!).
+
+## 📦 WS49 — Pass 6: Canvas Partial-Lock Rollbacks, Disconnect Safety, Pinch Zoom & Spacebar Overlay Guards
+- `[x]` 49.1 Guard Spacebar panning in `Canvas.jsx` against `e.defaultPrevented` and open modals/popovers (`confirmDialog`, `showShortcutsModal`, `showSavesModal`, `showDiceRoller`, `showUsersPopover`).
+- `[x]` 49.2 Align two-finger pinch zoom minimum to `0.25` with a `start.distance > 0` guard; handle partial lock rejection rollbacks + Undo filtering via shared `handleGroupLockAck`, and abort mid-stroke `draw`/`erase` commits if disconnected.
+
+## 📦 WS50 — Pass 6: Reconnect Pruning, Cut Order, Deep-Link Parity & Draft Guards
+- `[x]` 50.1 Prune stale `selectedElementIds` and reset `isInspectorFocused` / `inspectorLockRef` on reconnect in `useSocketConnection.js`.
+- `[x]` 50.2 Preserve `_layerIndex` on `clipboardStore.js` `handleCut` Undo without writing it to clipboard copies; add `normalizeRoomCodeForJoin` in `dom.js` (+ test in `dom.test.js`) and sanitize deep-links & join targets in `App.jsx` & `Lobby.jsx`.
+- `[x]` 50.3 Inspect `SAVE_DELETE` ack in `useSaveEvents.js`, return sync boolean from `handleUpdateRoomSettings` (`AppContent.jsx`) to revert offline drafts in `LeftSidebar.jsx`, add `isSubmittingFolderRef` + `onDragEnd` cleanup in `LeftSidebar.jsx`, and gate hidden footer on `(hiddenAssets.length > 0 || showHiddenMode)`.
+
+## 📦 WS51 — Pass 6: Popover Focus Trap, Hover Contrast, Expand Focus & Mobile Roll Clearance
+- `[x]` 51.1 Add initial focus & `Tab`/`Shift+Tab` trap to `Header.jsx` `In this room` dialog, and restore focus on `Expand Library` (`LeftSidebar.jsx`) & `Expand Inspector` (`RightSidebar.jsx`).
+- `[x]` 51.2 Darken primary `text-white` button stops across `ConfirmDialog.jsx`, `Lobby.jsx`, and `DiceRollerWidget.jsx` (+ reset `modifierInput` to `'0'` on Reset) for WCAG AA `>= 4.5:1` hover contrast, and shift `ActiveRollsIndicator.jsx` to `top-28 min-[400px]:top-20` below wrapped mobile headers.
+
+## 📦 WS52 — Pass 6 Verification, Git Push & Pass 7 Re-Audit
+- `[x]` 52.1 Pass ESLint (0 errors, 0 warnings), Vitest (19/19 files, 128/128 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 52.2 Sync artifacts, commit & push Pass 6, and run Pass 7 3-way re-audits.

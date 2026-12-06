@@ -93,10 +93,14 @@ export function useSaveEvents({ setUsers } = {}) {
     setPendingSaveId(save.id);
     socket.emit(EVENTS.SAVE_CREATE, { name: save.name }, (createRes) => {
       if (createRes && createRes.success) {
-        socket.emit(EVENTS.SAVE_DELETE, { saveId: save.id }, () => {
+        socket.emit(EVENTS.SAVE_DELETE, { saveId: save.id }, (deleteRes) => {
           setPendingSaveId(null);
           fetchSaves();
-          notify({ type: 'success', message: `Updated save "${save.name}".`, duration: 2800 });
+          if (deleteRes && deleteRes.success !== false) {
+            notify({ type: 'success', message: `Updated save "${save.name}".`, duration: 2800 });
+          } else {
+            notify({ type: 'warning', message: `Saved "${save.name}", but the older copy could not be removed.`, duration: 3500 });
+          }
         });
       } else {
         setPendingSaveId(null);

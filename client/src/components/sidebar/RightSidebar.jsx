@@ -62,6 +62,7 @@ export default function RightSidebar({
   const [editingLayerTitle, setEditingLayerTitle] = useState('');
   const isSubmittingLayerNameRef = useRef(false);
   const layerButtonRefs = useRef(new Map());
+  const closeButtonRef = useRef(null);
 
   const restoreLayerFocus = (layerId) => {
     setTimeout(() => {
@@ -651,7 +652,12 @@ export default function RightSidebar({
       {rightPanelCollapsed && (
         <button
           type="button"
-          onClick={() => setRightPanelCollapsed(false)}
+          onClick={() => {
+            setRightPanelCollapsed(false);
+            setTimeout(() => {
+              closeButtonRef.current?.focus();
+            }, 0);
+          }}
           aria-expanded="false"
           aria-label="Expand Inspector"
           title="Expand Inspector"
@@ -672,6 +678,7 @@ export default function RightSidebar({
           Inspector
         </h2>
         <button
+          ref={closeButtonRef}
           type="button"
           onClick={() => { setShowRightSidebar(false); setRightPanelCollapsed(false); }}
           aria-label="Close Inspector"

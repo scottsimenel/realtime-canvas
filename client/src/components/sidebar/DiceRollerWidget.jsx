@@ -316,6 +316,7 @@ export default function DiceRollerWidget({
                 setMixedDice({ d4: 0, d6: 0, d8: 0, d10: 0, d12: 0, d100: 0 });
                 setD20Count(0);
                 setModifier(0);
+                setModifierInput('0');
               }}
               className="min-h-[26px] px-2 py-1 rounded-lg text-xs text-rose-400 hover:text-rose-300 transition font-bold cursor-pointer"
             >
@@ -437,7 +438,7 @@ export default function DiceRollerWidget({
           handleRollDice(clamped);
         }}
         disabled={isDisabled}
-        className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm rounded-xl shadow-xl shadow-indigo-950/40 hover:shadow-indigo-600/10 border border-indigo-500/30 transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer active:scale-97 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:from-indigo-600 disabled:hover:to-violet-600"
+        className="w-full py-3.5 bg-gradient-to-r from-indigo-700 to-violet-700 hover:from-indigo-600 hover:to-violet-600 text-white font-bold text-sm rounded-xl shadow-xl shadow-indigo-950/40 hover:shadow-indigo-600/10 border border-indigo-500/30 transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer active:scale-97 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:from-indigo-700 disabled:hover:to-violet-700"
       >
         <Icon name="dices" className="w-4 h-4" />
         <span>{isDisabled ? 'Select dice to roll' : `Roll ${formula}`}</span>

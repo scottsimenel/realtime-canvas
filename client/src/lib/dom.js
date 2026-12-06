@@ -107,6 +107,17 @@ export function sanitizeRoomCodeInput(raw) {
 }
 
 /**
+ * Normalizes a room code for joining or comparing against server room IDs,
+ * trimming leading/trailing hyphens and falling back to 'canvas-default'.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeRoomCodeForJoin(raw) {
+  const sanitized = sanitizeRoomCodeInput(raw).replace(/^-+|-+$/g, '');
+  return sanitized || 'canvas-default';
+}
+
+/**
  * Clamps the desktop hover popover coordinates for roll details within the viewport.
  * @param {number} clientTop - Trigger row top coordinate.
  * @param {number} viewportWidth - Window innerWidth.

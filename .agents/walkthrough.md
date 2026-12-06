@@ -984,3 +984,26 @@ Following the Pass 5 three-way parallel audits (AI Copy: 1, UX Friction: 3, UX U
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.28s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## ✨ WS49–WS52 — Pass 6 Remediation (Partial-Lock Rollback, Focus Containment & Deep-Link Parity)
+
+Following the Pass 6 three-way parallel audits (**AI Copy: `0 FINDINGS`**, UX Usability: 5, UX Friction: 10), we resolved all 15 verified findings:
+
+### Summary of Pass 6 Changes
+- **Canvas Group Lock Rollback, Disconnect Guards, Pinch & Spacebar (`WS49`)**:
+  - Updated [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx) so Spacebar panning yields to open modals/popovers and `defaultPrevented`, pinch-to-zoom aligns with `0.25` min zoom and `start.distance > 0`, `handleGroupLockAck` rolls back partially rejected group items & filters Undo history, and mid-stroke disconnects abort uncommitted `draw`/`erase` state cleanly.
+- **Reconnect Pruning, Cut Order & Deep-Link Normalization (`WS50`)**:
+  - Pruned stale `selectedElementIds` and reset `isInspectorFocused` / `inspectorLockRef` on reconnect in [useSocketConnection.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSocketConnection.js).
+  - Preserved `_layerIndex` on Cut Undo (while omitting it from clipboard copies) in [clipboardStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/clipboardStore.js), added `normalizeRoomCodeForJoin` in [dom.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/dom.js) & [dom.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/__tests/dom.test.js), and aligned deep-link & join checks in [App.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/App.jsx) & [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx).
+  - Checked `SAVE_DELETE` ack in [useSaveEvents.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSaveEvents.js), reverted offline board dimension/unit drafts using the boolean return from `handleUpdateRoomSettings` ([AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx), [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx)), guarded `saveFolderRename` with `isSubmittingFolderRef`, cleared drag hover states on `onDragEnd`, and gated `"Hidden (0)"` on `(hiddenAssets.length > 0 || showHiddenMode)`.
+- **Popover Focus Trap, Hover Contrast, Sidebar Expand Focus & Mobile Clearance (`WS51`)**:
+  - Added initial focus & `Tab`/`Shift+Tab` trap on [Header.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/header/Header.jsx) `In this room` dialog, restored focus on expanding [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx) and [RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx), darkened hover stops on primary `text-white` actions in [ConfirmDialog.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ConfirmDialog.jsx), [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx), and [DiceRollerWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/DiceRollerWidget.jsx) (+ Reset `modifierInput`), and shifted [ActiveRollsIndicator.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/dice/ActiveRollsIndicator.jsx) to `top-28 min-[400px]:top-20`.
+
+### Verification Suite (Pass 6)
+- **ESLint (`npm --prefix client run lint`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 128/128 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.25s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

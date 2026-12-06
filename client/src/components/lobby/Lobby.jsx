@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PRESET_COLORS, RANDOM_NAMES, generateRandomRoomId } from '../../constants.js';
 import { SOCKET_URL, getSocket } from '../../lib/socket.js';
-import { sanitizeRoomCodeInput, formatRelativeTime, pickRandomItem, getContrastingTextColor } from '../../lib/dom.js';
+import { sanitizeRoomCodeInput, normalizeRoomCodeForJoin, formatRelativeTime, pickRandomItem, getContrastingTextColor } from '../../lib/dom.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
 import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
@@ -35,7 +35,8 @@ export default function Lobby({
       const params = new URLSearchParams(window.location.search);
       const urlRoom = params.get('room') || params.get('roomId');
       if (urlRoom && urlRoom.trim()) {
-        return urlRoom.trim();
+        const cleaned = sanitizeRoomCodeInput(urlRoom).replace(/^-+|-+$/g, '');
+        return cleaned || null;
       }
     } catch {
       // Ignore URL parsing errors
@@ -158,10 +159,10 @@ export default function Lobby({
     });
   }, [rooms, searchQuery, roomFilter]);
 
+  const normalizedRoomInput = normalizeRoomCodeForJoin(roomIdInput);
   const existingRoomMatch = useMemo(() => {
-    const trimmed = roomIdInput.trim();
-    return rooms.some((r) => r.id === trimmed);
-  }, [rooms, roomIdInput]);
+    return rooms.some((r) => r.id === normalizedRoomInput);
+  }, [rooms, normalizedRoomInput]);
 
   // Random generators
   const handleRandomizeName = () => {
@@ -386,7 +387,7 @@ export default function Lobby({
                   disabled={!connected || isJoining}
                   className={`w-full py-3 px-4 rounded-xl font-semibold text-white shadow-lg transition-all duration-300 cursor-pointer ${
                     connected && !isJoining
-                      ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 shadow-blue-500/10 hover:shadow-blue-500/25 active:scale-[0.98]'
+                      ? 'bg-gradient-to-r from-blue-700 via-indigo-700 to-purple-700 hover:from-blue-600 hover:via-indigo-600 hover:to-purple-600 shadow-blue-500/10 hover:shadow-blue-500/25 active:scale-[0.98]'
                       : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                   }`}
                 >
@@ -528,7 +529,7 @@ export default function Lobby({
                 </div>
               ) : (
                 filteredRooms.map((room) => {
-                  const isSelected = roomIdInput === room.id;
+                  const isSelected = normalizedRoomInput === room.id;
                   const isOnline = room.activeUsers > 0;
                   const boardCount = room.tabCount || 1;
                   const itemCount = room.elementsCount || 0;
@@ -623,7 +624,7 @@ export default function Lobby({
                         disabled={!connected || isJoining}
                         className={`px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                           isSelected
-                            ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-500/20'
+                            ? 'bg-blue-700 hover:bg-blue-600 text-white shadow-md shadow-blue-500/20'
                             : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white'
                         }`}
                       >

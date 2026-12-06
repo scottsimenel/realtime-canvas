@@ -4,6 +4,7 @@ import { getSocket } from '../../lib/socket.js';
 import { locksArrayToMap } from '../../lib/locks.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useUploadStore } from '../../state/uploadStore.js';
+import { useSelectionStore } from '../../state/selectionStore.js';
 
 /**
  * Hook to manage socket connection events and room rejoin lifecycle.
@@ -18,6 +19,7 @@ export function useSocketConnection({
 }) {
   const { setTabs, activeTabId, setActiveTabId } = useCanvasStore();
   const { setAssets, setFolders } = useUploadStore();
+  const { setSelectedElementIds, setIsInspectorFocused, inspectorLockRef } = useSelectionStore();
 
   const joinedRef = useRef(joined);
   const userRef = useRef(currentUser);
@@ -60,6 +62,12 @@ export function useSocketConnection({
               }
               setActiveTabId(targetTabId);
 
+              const targetTab = formattedTabs.find((t) => t.id === targetTabId);
+              const validElementIds = new Set((targetTab?.elements || []).map((el) => el.id));
+              setSelectedElementIds((prev) => prev.filter((id) => validElementIds.has(id)));
+              setIsInspectorFocused(false);
+              inspectorLockRef.current = false;
+
               if (targetTabId !== 'tab-default') {
                 s.emit(EVENTS.TAB_SWITCH, { tabId: targetTabId });
               }
@@ -92,5 +100,5 @@ export function useSocketConnection({
       s.off(EVENTS.CONNECT, onConnect);
       s.off(EVENTS.DISCONNECT, onDisconnect);
     };
-  }, [setConnected, setTabs, setUsers, setAssets, setFolders, setActiveTabId, setCurrentUser]);
+  }, [setConnected, setTabs, setUsers, setAssets, setFolders, setActiveTabId, setCurrentUser, setSelectedElementIds, setIsInspectorFocused, inspectorLockRef]);
 }

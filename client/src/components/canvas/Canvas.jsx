@@ -113,11 +113,15 @@ export default function Canvas({
     setViewportActionTrigger,
     showRightSidebar,
     rightPanelCollapsed,
+    showShortcutsModal,
+    showSavesModal,
+    showDiceRoller,
+    showUsersPopover,
   } = useUiStore();
   const zoomBarRightClass = showRightSidebar
     ? (rightPanelCollapsed ? 'right-3 sm:right-10 xl:right-4' : 'right-3 sm:right-[21rem] xl:right-4')
     : 'right-3 xl:right-4';
-  const { notify } = useNotificationStore();
+  const { notify, confirmDialog } = useNotificationStore();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -579,10 +583,70 @@ export default function Canvas({
     }
   };
 
+  const handleGroupLockAck = useCallback((response, targetIds, originalGroupElements) => {
+    const socket = socketRef.current;
+    if (response && response.success && response.lockedIds && response.lockedIds.length > 0) {
+      const rejectedIds = targetIds.filter((id) => !response.lockedIds.includes(id));
+      if (rejectedIds.length > 0) {
+        restoreElementsSnapshot(originalGroupElements.filter((el) => rejectedIds.includes(el.id)));
+        triggerRedraw();
+        notify({
+          type: 'info',
+          message: rejectedIds.length === 1
+            ? '1 item is being edited by someone else.'
+            : `${rejectedIds.length} items are being edited by someone else.`,
+          duration: 2400,
+        });
+      }
+      if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
+        dragStateRef.current.lockedIds = response.lockedIds;
+        dragStateRef.current.originalElements = dragStateRef.current.originalElements.filter((el) =>
+          response.lockedIds.includes(el.id)
+        );
+        setLocks((prev) => {
+          const next = { ...prev };
+          response.lockedIds.forEach((id) => {
+            next[id] = currentUser?.id;
+          });
+          return next;
+        });
+      } else if (socket && socket.connected) {
+        const batch = response.lockedIds
+          .map((id) => elementsRef.current.find((el) => el.id === id))
+          .filter(Boolean)
+          .map((el) => ({
+            elementId: el.id,
+            updates: buildElementTransformUpdates(el),
+          }));
+        if (batch.length > 0) {
+          socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
+        }
+        socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
+      }
+    } else {
+      if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
+        setDragState(null);
+      }
+      restoreElementsSnapshot(originalGroupElements);
+      triggerRedraw();
+      notify({ type: 'info', message: 'Someone else is editing those items.', duration: 2400 });
+    }
+  }, [socketRef, restoreElementsSnapshot, triggerRedraw, notify, setLocks, currentUser?.id, tabId, setDragState]);
+
   // Spacebar panning key listeners (Delete/Backspace is handled centrally in useKeyboardShortcuts)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.code === 'Space') {
+        if (
+          e.defaultPrevented ||
+          confirmDialog ||
+          showShortcutsModal ||
+          showSavesModal ||
+          showDiceRoller ||
+          showUsersPopover
+        ) {
+          return;
+        }
         const activeEl = document.activeElement;
         const activeRole = activeEl?.getAttribute?.('role');
         if (
@@ -617,7 +681,7 @@ export default function Canvas({
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, []);
+  }, [confirmDialog, showShortcutsModal, showSavesModal, showDiceRoller, showUsersPopover]);
 
   const handlePointerDown = (e) => {
     if (
@@ -1054,9 +1118,9 @@ export default function Canvas({
         const newMidpoint = { x: (p1.clientX + p2.clientX) / 2, y: (p1.clientY + p2.clientY) / 2 };
 
         const start = touchStartRef.current;
-        if (start) {
+        if (start && start.distance > 0) {
           const zoomFactor = newDistance / start.distance;
-          const nextZoom = Math.min(8.0, Math.max(0.5, start.userZoom * zoomFactor));
+          const nextZoom = Math.min(8.0, Math.max(0.25, start.userZoom * zoomFactor));
 
           const newPan = calculateFocalZoomPan(
             start.panOffset,
@@ -1458,37 +1522,7 @@ export default function Canvas({
           });
 
           socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
-            if (response && response.success && response.lockedIds) {
-              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
-                dragStateRef.current.lockedIds = response.lockedIds;
-                setLocks(prev => {
-                  const next = { ...prev };
-                  response.lockedIds.forEach(id => {
-                    next[id] = currentUser.id;
-                  });
-                  return next;
-                });
-              } else {
-                const batch = response.lockedIds
-                  .map((id) => elementsRef.current.find((el) => el.id === id))
-                  .filter(Boolean)
-                  .map((el) => ({
-                    elementId: el.id,
-                    updates: buildElementTransformUpdates(el),
-                  }));
-                if (batch.length > 0) {
-                  socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
-                }
-                socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
-              }
-            } else {
-              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
-                setDragState(null);
-              }
-              restoreElementsSnapshot(originalGroupElements);
-              triggerRedraw();
-              notify({ type: 'info', message: 'Someone else is editing those items.', duration: 2400 });
-            }
+            handleGroupLockAck(response, targetIds, originalGroupElements);
           });
           return;
         }
@@ -1608,37 +1642,7 @@ export default function Canvas({
           });
 
           socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
-            if (response && response.success && response.lockedIds) {
-              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
-                dragStateRef.current.lockedIds = response.lockedIds;
-                setLocks(prev => {
-                  const next = { ...prev };
-                  response.lockedIds.forEach(id => {
-                    next[id] = currentUser.id;
-                  });
-                  return next;
-                });
-              } else {
-                const batch = response.lockedIds
-                  .map((id) => elementsRef.current.find((el) => el.id === id))
-                  .filter(Boolean)
-                  .map((el) => ({
-                    elementId: el.id,
-                    updates: buildElementTransformUpdates(el),
-                  }));
-                if (batch.length > 0) {
-                  socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId });
-                }
-                socket.emit(EVENTS.ELEMENT_UNLOCK, { elementIds: response.lockedIds, tabId });
-              }
-            } else {
-              if (dragStateRef.current && dragStateRef.current.mode.startsWith('group-')) {
-                setDragState(null);
-              }
-              restoreElementsSnapshot(originalGroupMoveElements);
-              triggerRedraw();
-              notify({ type: 'info', message: 'Someone else is editing those items.', duration: 2400 });
-            }
+            handleGroupLockAck(response, targetIds, originalGroupMoveElements);
           });
           return;
         }
@@ -1759,6 +1763,13 @@ export default function Canvas({
             });
 
             if (toDeleteIds.length > 0) {
+              if (!socket || !socket.connected) {
+                if (dragStateRef.current && dragStateRef.current.mode === 'erase' && !dragStateRef.current.offlineWarned) {
+                  dragStateRef.current.offlineWarned = true;
+                  notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+                }
+                return;
+              }
               const nextEls = [
                 ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
                 ...toCreateElements,
@@ -1769,12 +1780,10 @@ export default function Canvas({
                 prev.filter((id) => !toDeleteIds.includes(id))
               );
 
-              if (socket && socket.connected) {
-                socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId });
-                toCreateElements.forEach((newEl) => {
-                  socket.emit(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
-                });
-              }
+              socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId });
+              toCreateElements.forEach((newEl) => {
+                socket.emit(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
+              });
 
               if (dragStateRef.current && dragStateRef.current.mode === 'erase') {
                 dragStateRef.current.deletedIds.push(...toDeleteIds);
@@ -2115,12 +2124,17 @@ export default function Canvas({
             },
           };
 
-          setElements((prev) => [...prev, element]);
-
           const socket = socketRef.current;
-          if (socket && socket.connected) {
-            socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId });
+          if (!socket || !socket.connected) {
+            notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+            tempDrawingPathRef.current = null;
+            setDragState(null);
+            triggerRedraw();
+            return;
           }
+
+          setElements((prev) => [...prev, element]);
+          socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId });
 
           if (pushHistoryAction) {
             pushHistoryAction({
@@ -2162,26 +2176,30 @@ export default function Canvas({
               });
 
               if (toDeleteIds.length > 0) {
-                const nextEls = [
-                  ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
-                  ...toCreateElements,
-                ];
-                elementsRef.current = nextEls;
-                setElements(nextEls);
-                setSelectedElementIds((prev) =>
-                  prev.filter((id) => !toDeleteIds.includes(id))
-                );
-
                 const socket = socketRef.current;
-                if (socket && socket.connected) {
+                if (!socket || !socket.connected) {
+                  if (!drag.offlineWarned) {
+                    notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+                  }
+                } else {
+                  const nextEls = [
+                    ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
+                    ...toCreateElements,
+                  ];
+                  elementsRef.current = nextEls;
+                  setElements(nextEls);
+                  setSelectedElementIds((prev) =>
+                    prev.filter((id) => !toDeleteIds.includes(id))
+                  );
+
                   socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: toDeleteIds, tabId });
                   toCreateElements.forEach((newEl) => {
                     socket.emit(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
                   });
-                }
 
-                drag.deletedIds.push(...toDeleteIds);
-                drag.createdElements.push(...toCreateElements);
+                  drag.deletedIds.push(...toDeleteIds);
+                  drag.createdElements.push(...toCreateElements);
+                }
               }
             }
           }

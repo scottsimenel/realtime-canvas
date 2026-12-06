@@ -71,11 +71,21 @@ export function ClipboardProvider({
     }
 
     const elementsToCut = unlockedIds
-      .map((id) => elements.find((item) => item.id === id))
-      .filter(Boolean)
-      .map((el) => JSON.parse(JSON.stringify(el)));
+      .map((id) => {
+        const idx = elements.findIndex((item) => item.id === id);
+        if (idx === -1) return null;
+        return {
+          ...JSON.parse(JSON.stringify(elements[idx])),
+          _layerIndex: idx,
+        };
+      })
+      .filter(Boolean);
 
-    clipboardRef.current = elementsToCut;
+    clipboardRef.current = elementsToCut.map((el) => {
+      const copy = { ...el };
+      delete copy._layerIndex;
+      return copy;
+    });
     pasteOffsetRef.current = 20;
 
     socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {

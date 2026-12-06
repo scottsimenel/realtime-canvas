@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   isEditableTarget,
   sanitizeRoomCodeInput,
+  normalizeRoomCodeForJoin,
   clampPopoverPosition,
   loadSavedProfile,
   saveProfile,
@@ -26,6 +27,13 @@ describe('dom helpers', () => {
     expect(sanitizeRoomCodeInput('Dragon Lair 42')).toBe('dragon-lair-42');
     expect(sanitizeRoomCodeInput('My   Room!!  Name')).toBe('my-room-name');
     expect(sanitizeRoomCodeInput('a'.repeat(50)).length).toBe(32);
+  });
+
+  test('normalizeRoomCodeForJoin trims hyphens and matches server defaults', () => {
+    expect(normalizeRoomCodeForJoin('Dungeon-1')).toBe('dungeon-1');
+    expect(normalizeRoomCodeForJoin('-room-')).toBe('room');
+    expect(normalizeRoomCodeForJoin('---')).toBe('canvas-default');
+    expect(normalizeRoomCodeForJoin('')).toBe('canvas-default');
   });
 
   test('clampPopoverPosition keeps floating card within viewport bounds', () => {

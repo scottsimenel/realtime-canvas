@@ -35,6 +35,7 @@ export default function Header({
   const [copied, setCopied] = useState(false);
   const usersPopoverRef = useRef(null);
   const usersTriggerRef = useRef(null);
+  const usersCloseButtonRef = useRef(null);
   const nameButtonRef = useRef(null);
   const isSubmittingNameRef = useRef(false);
 
@@ -46,6 +47,14 @@ export default function Header({
       }, 0);
     }
   }, [setShowUsersPopover]);
+
+  useEffect(() => {
+    if (!showUsersPopover) return undefined;
+    const focusTimer = setTimeout(() => {
+      usersCloseButtonRef.current?.focus();
+    }, 0);
+    return () => clearTimeout(focusTimer);
+  }, [showUsersPopover]);
 
   useEffect(() => {
     if (!showUsersPopover) return;
@@ -62,6 +71,28 @@ export default function Header({
         e.preventDefault();
         e.stopImmediatePropagation();
         closeUsersPopover(true);
+        return;
+      }
+      if (e.key === 'Tab' && usersPopoverRef.current) {
+        const focusables = Array.from(
+          usersPopoverRef.current.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          } else if (!usersPopoverRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }
       }
     };
     document.addEventListener('pointerdown', handleOutsideClick);
@@ -272,6 +303,7 @@ export default function Header({
                     In this room
                   </h3>
                   <button
+                    ref={usersCloseButtonRef}
                     type="button"
                     onClick={() => closeUsersPopover(true)}
                     aria-label="Close people list"
