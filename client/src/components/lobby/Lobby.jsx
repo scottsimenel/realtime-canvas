@@ -450,7 +450,7 @@ export default function Lobby({
                   }`}
                 >
                   {!connected
-                    ? 'Connecting…'
+                    ? (reconnectFailed ? 'Disconnected' : 'Connecting…')
                     : isJoining
                     ? 'Joining…'
                     : existingRoomMatch

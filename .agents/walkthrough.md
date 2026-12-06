@@ -1434,3 +1434,19 @@ Pass 27 three-way audits on `0722636` returned **AI Copy = `0 FINDINGS`**, **UX 
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.02s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 28 AI Copy Polish
+
+Pass 28 three-way audits on `f73d5ed` returned **UX Usability = `0 FINDINGS`**, **UX Friction = `0 FINDINGS`**, and **AI Copy = 3 findings**:
+1. **Lobby Disconnected CTA State ([Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx))**: Displayed `'Disconnected'` on the room join CTA when `!connected && reconnectFailed` to match the connection badge.
+2. **Upload Skip Singular Grammar ([uploadStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/uploadStore.js))**: Fixed singular `"1 file was skipped (must be an image under 20 MB)."` wording.
+3. **Clipboard Pluralization ([clipboardStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/clipboardStore.js))**: Pluralized multi-item failure messages for `handlePaste` (`"Couldn't paste items to the board."`) and `handleDuplicate` (`"Couldn't duplicate items."`).
+
+### Verification Suite (Pass 28)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 158/158 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.94s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

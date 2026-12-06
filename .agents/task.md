@@ -563,4 +563,9 @@
 - `[x]` 136.3 Scope `restoreElementsSnapshot`, `finishFastFlickSingleElement`, `handleGroupLockAck`, and all 6 `ELEMENT_LOCK` ack callbacks to `originTabId` via `getTabElements` and `setTabsRef` in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
 - `[x]` 136.4 Extract idempotent `finalizeEraseSession` and invoke it across `handleMouseUp`, `commitAndUnlockActiveDrag` (2-finger pinch), and `[tabId]` cleanup in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
 - `[x]` 137.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 158/158 tests), Server tests (2/2 suites, 18/18 tests), Vite build (2.02s), and `node --check server/server.js`.
-- `[/]` 138.1 Sync artifacts, commit & push Pass 27, and run Pass 28 3-way re-audits.
+- `[x]` 138.1 Sync artifacts, commit & push Pass 27 (`f73d5ed`), and run Pass 28 3-way re-audits (UX Usability = `0 FINDINGS`, UX Friction = `0 FINDINGS`, AI Copy = 3 findings).
+
+## 🔧 WS139–140 — Pass 28 AI Copy Polish, Verification & Pass 29 Re-Audit
+- `[x]` 139.1 Display `'Disconnected'` on the [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx) submit button when `!connected && reconnectFailed`, fix singular upload skip grammar (`"1 file was skipped (must be an image under 20 MB)."`) in [uploadStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/uploadStore.js), and pluralize paste/duplicate failure messages in [clipboardStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/clipboardStore.js).
+- `[x]` 139.2 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 158/158 tests), Server tests (2/2 suites, 18/18 tests), Vite build (1.94s), and `node --check server/server.js`.
+- `[/]` 140.1 Sync artifacts, commit & push Pass 28, and run Pass 29 3-way re-audits.

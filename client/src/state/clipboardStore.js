@@ -240,7 +240,10 @@ export function ClipboardProvider({
 
     const offset = pasteOffsetRef.current;
     pasteOffsetRef.current += 20;
-    spawnClonedElements(clipboardRef.current, offset, "Couldn't paste item to the board.");
+    const pasteError = clipboardRef.current.length === 1
+      ? "Couldn't paste item to the board."
+      : "Couldn't paste items to the board.";
+    spawnClonedElements(clipboardRef.current, offset, pasteError);
   }, [spawnClonedElements, notify]);
 
   const handleDuplicate = useCallback(() => {
@@ -257,7 +260,10 @@ export function ClipboardProvider({
       .filter(Boolean);
     if (sourceElements.length === 0) return;
 
-    spawnClonedElements(sourceElements, 20, "Couldn't duplicate item.");
+    const duplicateError = sourceElements.length === 1
+      ? "Couldn't duplicate item."
+      : "Couldn't duplicate items.";
+    spawnClonedElements(sourceElements, 20, duplicateError);
   }, [selectedElementIds, elements, spawnClonedElements, notify]);
 
   const value = useMemo(() => ({
