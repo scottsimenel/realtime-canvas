@@ -124,7 +124,7 @@ export default function Canvas({
     ? (rightPanelCollapsed ? 'right-3 sm:right-10 xl:right-4' : 'right-3 sm:right-[21rem] xl:right-4')
     : 'right-3 xl:right-4';
   const { notify, confirmDialog } = useNotificationStore();
-  const { setTabs } = useCanvasStore();
+  const { tabs, setTabs } = useCanvasStore();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -155,6 +155,7 @@ export default function Canvas({
   const tabViewportsRef = useRef(new Map());
   const prevTabIdRef = useRef(tabId);
   const tabIdRef = useRef(tabId);
+  const tabsRef = useRef(tabs);
   const prevRoomIdRef = useRef(roomId);
   const finishActiveInteractionsRef = useRef(null);
   const handleDisconnectPendingRef = useRef(null);
@@ -162,7 +163,8 @@ export default function Canvas({
 
   useEffect(() => {
     tabIdRef.current = tabId;
-  }, [tabId]);
+    tabsRef.current = tabs;
+  }, [tabId, tabs]);
 
   useEffect(() => {
     userZoomRef.current = userZoom;
@@ -1674,6 +1676,20 @@ export default function Canvas({
     dragSession.deletedIds.push(...toDeleteIds);
     dragSession.createdElements.push(...toCreateElements);
 
+    const targetTabId = tabId;
+    const updateTargetTabElements = (transformFn) => {
+      if (tabIdRef.current === targetTabId && Array.isArray(elementsRef.current)) {
+        elementsRef.current = transformFn(elementsRef.current);
+      }
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === targetTabId
+            ? { ...t, elements: transformFn(t.elements || []) }
+            : t
+        )
+      );
+    };
+
     const emitWithTimeout = (eventName, payload) =>
       new Promise((resolve) => {
         if (!socket.connected) {
@@ -1686,12 +1702,12 @@ export default function Canvas({
           if (settled) return;
           settled = true;
           if (timerId) clearTimeout(timerId);
-          socket.off(EVENTS.DISCONNECT, onDisconnect);
+          socket.off?.(EVENTS.DISCONNECT, onDisconnect);
           resolve(res);
         };
         const onDisconnect = () => finish({ success: false, disconnected: true });
         timerId = setTimeout(() => finish({ success: false, timedOut: true }), 8000);
-        socket.once(EVENTS.DISCONNECT, onDisconnect);
+        socket.once?.(EVENTS.DISCONNECT, onDisconnect);
         socket.emit(eventName, payload, (res) => finish(res || { success: false }));
       });
 
@@ -1707,17 +1723,14 @@ export default function Canvas({
           });
         });
         if (droppedSubIds.size > 0) {
-          if (Array.isArray(elementsRef.current)) {
-            elementsRef.current = elementsRef.current.filter((el) => !droppedSubIds.has(el.id));
-          }
-          setElements((prev) => prev.filter((el) => !droppedSubIds.has(el.id)));
+          updateTargetTabElements((list) => list.filter((el) => !droppedSubIds.has(el.id)));
           triggerRedraw();
         }
       }
       if (liveEntries.length === 0) return;
 
       const serverDeleteIds = liveEntries.map((entry) => entry.original.id);
-      const delRes = await emitWithTimeout(EVENTS.ELEMENT_DELETE, { elementIds: serverDeleteIds, tabId });
+      const delRes = await emitWithTimeout(EVENTS.ELEMENT_DELETE, { elementIds: serverDeleteIds, tabId: targetTabId });
       const confirmedDeleteSet =
         delRes && delRes.success !== false
           ? new Set(Array.isArray(delRes.deletedIds) ? delRes.deletedIds : serverDeleteIds)
@@ -1742,10 +1755,7 @@ export default function Canvas({
           return [...withoutSplit, ...missingOriginals];
         };
 
-        if (Array.isArray(elementsRef.current)) {
-          elementsRef.current = reconcileRejections(elementsRef.current);
-        }
-        setElements((prev) => reconcileRejections(prev));
+        updateTargetTabElements(reconcileRejections);
         triggerRedraw();
 
         if (!dragSession.lockWarned && !delRes?.disconnected && !delRes?.timedOut) {
@@ -1761,16 +1771,13 @@ export default function Canvas({
       for (const entry of confirmedEntries) {
         dragSession.confirmedDeletedIds.add(entry.original.id);
         for (const newEl of entry.subPaths) {
-          const createRes = await emitWithTimeout(EVENTS.ELEMENT_CREATE, { element: newEl, tabId });
+          const createRes = await emitWithTimeout(EVENTS.ELEMENT_CREATE, { element: newEl, tabId: targetTabId });
           if (createRes && createRes.success !== false) {
             const savedEl = createRes.element || newEl;
             dragSession.confirmedCreatedMap.set(savedEl.id, savedEl);
           } else {
             dragSession.abortedFragmentIds.add(newEl.id);
-            if (Array.isArray(elementsRef.current)) {
-              elementsRef.current = elementsRef.current.filter((el) => el.id !== newEl.id);
-            }
-            setElements((prev) => prev.filter((el) => el.id !== newEl.id));
+            updateTargetTabElements((list) => list.filter((el) => el.id !== newEl.id));
             triggerRedraw();
             if (!dragSession.offlineWarned) {
               dragSession.offlineWarned = true;
@@ -2570,13 +2577,19 @@ export default function Canvas({
         }
 
         const session = drag;
+        const targetTabId = tabId;
         setDragState(null);
         triggerRedraw();
 
         if (pushHistoryAction && session.pendingPromises && session.pendingPromises.length > 0) {
           Promise.all(session.pendingPromises).then(() => {
             if (!session.confirmedDeletedIds || session.confirmedDeletedIds.size === 0) return;
-            const latestEls = elementsRef.current || [];
+            const targetTab = (tabsRef.current || []).find((t) => t.id === targetTabId);
+            if (!targetTab && tabIdRef.current !== targetTabId) return;
+            const latestEls =
+              tabIdRef.current === targetTabId
+                ? (elementsRef.current || [])
+                : (targetTab?.elements || []);
             const elementsBefore = Array.from(session.confirmedDeletedIds)
               .map((id) => session.originalElementsMap.get(id))
               .filter(Boolean);
@@ -2588,7 +2601,7 @@ export default function Canvas({
               type: 'erase',
               elementsBefore,
               elementsAfter,
-              tabId,
+              tabId: targetTabId,
             });
           });
         }

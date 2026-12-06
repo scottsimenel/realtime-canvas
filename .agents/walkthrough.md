@@ -1348,3 +1348,17 @@ Pass 22 three-way re-audits on commit `f45c201` returned `0 FINDINGS` for **AI C
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.12s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 23 Verification & Cross-Tab Eraser Reconciliation
+
+Pass 23 three-way audits on `3fca7e1` returned **AI Copy = `0 FINDINGS`**, **UX Friction = `0 FINDINGS`**, and **UX Usability = 1 finding**:
+- **Cross-Tab Async Eraser Rollback & History Reconciliation ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**: Updated `Canvas.jsx` to destructure `tabs`/`setTabs` and keep `tabsRef` synchronized alongside `tabIdRef`, scoped `runEraserStep` dropped/rejected/create-failed rollbacks and `emitWithTimeout` `tabId` payloads to the originating `targetTabId`, and scoped `handleMouseUp` erase history `latestEls` lookup to `targetTabId` via `tabsRef`/`tabIdRef`.
+
+### Verification Suite (Pass 23)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 151/151 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 16/16 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.98s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
