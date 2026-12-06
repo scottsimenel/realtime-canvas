@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import Icon from './Icon.jsx';
+import { getContrastingTextColor } from '../../lib/dom.js';
 
 export default function TabButton({ tab, isActive, tabUsers, onSwitch, onDelete, onRename, isDeleteDisabled }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(tab.name);
   const inputRef = useRef(null);
+  const tabButtonRef = useRef(null);
   const isSubmittingRef = useRef(false);
 
   useEffect(() => {
@@ -17,6 +19,12 @@ export default function TabButton({ tab, isActive, tabUsers, onSwitch, onDelete,
   const startEditing = () => {
     setEditName(tab.name);
     setIsEditing(true);
+  };
+
+  const restoreTabFocus = () => {
+    setTimeout(() => {
+      tabButtonRef.current?.focus();
+    }, 0);
   };
 
   const handleSubmit = () => {
@@ -32,6 +40,7 @@ export default function TabButton({ tab, isActive, tabUsers, onSwitch, onDelete,
     setTimeout(() => {
       isSubmittingRef.current = false;
     }, 0);
+    restoreTabFocus();
   };
 
   const handleKeyDown = (e) => {
@@ -46,27 +55,13 @@ export default function TabButton({ tab, isActive, tabUsers, onSwitch, onDelete,
       setTimeout(() => {
         isSubmittingRef.current = false;
       }, 0);
+      restoreTabFocus();
     }
   };
 
   return (
     <div
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={0}
-      onClick={() => !isEditing && onSwitch(tab.id)}
-      onDoubleClick={startEditing}
-      onKeyDown={(e) => {
-        if (isEditing) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSwitch(tab.id);
-        } else if (e.key === 'F2') {
-          e.preventDefault();
-          startEditing();
-        }
-      }}
-      className={`group flex items-center gap-2 px-3.5 py-2 rounded-xl transition duration-200 border cursor-pointer select-none relative shrink-0 ${
+      className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl transition duration-200 border select-none relative shrink-0 ${
         isActive
           ? 'bg-sky-500/10 border-sky-500/30 text-sky-300 font-bold shadow-md'
           : 'bg-slate-950/20 border-slate-900 text-slate-300 hover:bg-slate-900/40 hover:text-slate-100'
@@ -86,7 +81,24 @@ export default function TabButton({ tab, isActive, tabUsers, onSwitch, onDelete,
           className="bg-slate-950/80 border border-sky-500 rounded px-1.5 py-0.5 text-xs text-sky-300 focus:outline-none w-24 font-semibold"
         />
       ) : (
-        <span className="text-xs truncate max-w-[110px] font-semibold">{tab.name}</span>
+        <button
+          ref={tabButtonRef}
+          type="button"
+          role="tab"
+          aria-selected={isActive}
+          tabIndex={isActive ? 0 : -1}
+          onClick={() => onSwitch(tab.id)}
+          onDoubleClick={startEditing}
+          onKeyDown={(e) => {
+            if (e.key === 'F2') {
+              e.preventDefault();
+              startEditing();
+            }
+          }}
+          className="text-xs truncate max-w-[110px] font-semibold px-1 py-0.5 rounded cursor-pointer text-left bg-transparent border-0"
+        >
+          {tab.name}
+        </button>
       )}
 
       {/* Rename trigger button on active tab */}
@@ -111,8 +123,8 @@ export default function TabButton({ tab, isActive, tabUsers, onSwitch, onDelete,
           {tabUsers.map((u) => (
             <div
               key={u.id}
-              style={{ backgroundColor: u.color }}
-              className="w-4 h-4 rounded-full border border-slate-900 flex items-center justify-center text-[8px] font-black text-white shadow-sm"
+              style={{ backgroundColor: u.color, color: getContrastingTextColor(u.color) }}
+              className="w-4 h-4 rounded-full border border-slate-900 flex items-center justify-center text-[8px] font-black shadow-sm"
               title={u.name}
             >
               {u.name.substring(0, 1).toUpperCase()}

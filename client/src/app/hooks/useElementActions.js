@@ -14,7 +14,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
  * @returns {object} The action handlers.
  */
 export function useElementActions() {
-  const { setElements, activeTabId } = useCanvasStore();
+  const { elements, setElements, activeTabId } = useCanvasStore();
   const { pushHistoryAction } = useHistoryStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
   const { activeVirtualDimensions, activeTool, setActiveTool } = useUiStore();
@@ -176,68 +176,20 @@ export function useElementActions() {
       const targetIds = Array.isArray(elementIds) ? elementIds : [elementIds];
       if (targetIds.length === 0) return;
 
-      setElements((prev) => {
-        const selected = prev.filter((el) => targetIds.includes(el.id));
-        if (selected.length === 0) return prev;
-        const unselected = prev.filter((el) => !targetIds.includes(el.id));
+      const socket = getSocket();
+      if (!socket || !socket.connected) return;
 
-        const next = [...unselected, ...selected];
-
-        const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
-        if (isUnchanged) return prev;
-
-        const socket = getSocket();
-        if (socket && socket.connected) {
-          socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-        }
-
-        pushHistoryAction({
-          type: 'reorder',
-          orderedIdsBefore: prev.map((el) => el.id),
-          orderedIdsAfter: next.map((el) => el.id),
-          tabId: activeTabId,
-        });
-
-        return next;
-      });
-    },
-    [setElements, pushHistoryAction, activeTabId]
-  );
-
-  const adjustElementLayer = useCallback((elementId, direction) => {
-    if (direction === 'front') {
-      adjustElementsToFront([elementId]);
-      return;
-    }
-
-    setElements((prev) => {
-      const next = [...prev];
-      const index = next.findIndex((el) => el.id === elementId);
-      if (index === -1) return prev;
-
-      if (direction === 'back') {
-        const temp = next[index];
-        next.splice(index, 1);
-        next.unshift(temp);
-      } else if (direction === 'forward' && index < next.length - 1) {
-        const temp = next[index];
-        next[index] = next[index + 1];
-        next[index + 1] = temp;
-      } else if (direction === 'backward' && index > 0) {
-        const temp = next[index];
-        next[index] = next[index - 1];
-        next[index - 1] = temp;
-      } else {
-        return prev;
-      }
+      const prev = elements || [];
+      const selected = prev.filter((el) => targetIds.includes(el.id));
+      if (selected.length === 0) return;
+      const unselected = prev.filter((el) => !targetIds.includes(el.id));
+      const next = [...unselected, ...selected];
 
       const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
-      if (isUnchanged) return prev;
+      if (isUnchanged) return;
 
-      const socket = getSocket();
-      if (socket && socket.connected) {
-        socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-      }
+      setElements(next);
+      socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
 
       pushHistoryAction({
         type: 'reorder',
@@ -245,71 +197,118 @@ export function useElementActions() {
         orderedIdsAfter: next.map((el) => el.id),
         tabId: activeTabId,
       });
+    },
+    [elements, setElements, pushHistoryAction, activeTabId]
+  );
 
-      return next;
+  const adjustElementLayer = useCallback((elementId, direction) => {
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
+    if (direction === 'front') {
+      adjustElementsToFront([elementId]);
+      return;
+    }
+
+    const prev = elements || [];
+    const next = [...prev];
+    const index = next.findIndex((el) => el.id === elementId);
+    if (index === -1) return;
+
+    if (direction === 'back') {
+      const temp = next[index];
+      next.splice(index, 1);
+      next.unshift(temp);
+    } else if (direction === 'forward' && index < next.length - 1) {
+      const temp = next[index];
+      next[index] = next[index + 1];
+      next[index + 1] = temp;
+    } else if (direction === 'backward' && index > 0) {
+      const temp = next[index];
+      next[index] = next[index - 1];
+      next[index - 1] = temp;
+    } else {
+      return;
+    }
+
+    const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
+    if (isUnchanged) return;
+
+    setElements(next);
+    socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
+
+    pushHistoryAction({
+      type: 'reorder',
+      orderedIdsBefore: prev.map((el) => el.id),
+      orderedIdsAfter: next.map((el) => el.id),
+      tabId: activeTabId,
     });
-  }, [setElements, pushHistoryAction, activeTabId, adjustElementsToFront]);
+  }, [elements, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify]);
 
   const adjustSelectedElementsLayer = useCallback((direction) => {
     if (selectedElementIds.length === 0) return;
+
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
 
     if (direction === 'front') {
       adjustElementsToFront(selectedElementIds);
       return;
     }
 
-    setElements((prev) => {
-      const next = [...prev];
-      const selectedIndices = selectedElementIds
-        .map((id) => next.findIndex((el) => el.id === id))
-        .filter((idx) => idx !== -1)
-        .sort((a, b) => a - b);
+    const prev = elements || [];
+    const next = [...prev];
+    const selectedIndices = selectedElementIds
+      .map((id) => next.findIndex((el) => el.id === id))
+      .filter((idx) => idx !== -1)
+      .sort((a, b) => a - b);
 
-      if (direction === 'back') {
-        const unselected = next.filter((el) => !selectedElementIds.includes(el.id));
-        const selected = next.filter((el) => selectedElementIds.includes(el.id));
-        next.length = 0;
-        next.push(...selected, ...unselected);
-      } else if (direction === 'forward') {
-        for (let i = selectedIndices.length - 1; i >= 0; i--) {
-          const idx = selectedIndices[i];
-          if (idx < next.length - 1 && !selectedElementIds.includes(next[idx + 1].id)) {
-            const temp = next[idx];
-            next[idx] = next[idx + 1];
-            next[idx + 1] = temp;
-          }
+    if (direction === 'back') {
+      const unselected = next.filter((el) => !selectedElementIds.includes(el.id));
+      const selected = next.filter((el) => selectedElementIds.includes(el.id));
+      next.length = 0;
+      next.push(...selected, ...unselected);
+    } else if (direction === 'forward') {
+      for (let i = selectedIndices.length - 1; i >= 0; i--) {
+        const idx = selectedIndices[i];
+        if (idx < next.length - 1 && !selectedElementIds.includes(next[idx + 1].id)) {
+          const temp = next[idx];
+          next[idx] = next[idx + 1];
+          next[idx + 1] = temp;
         }
-      } else if (direction === 'backward') {
-        for (let i = 0; i < selectedIndices.length; i++) {
-          const idx = selectedIndices[i];
-          if (idx > 0 && !selectedElementIds.includes(next[idx - 1].id)) {
-            const temp = next[idx];
-            next[idx] = next[idx - 1];
-            next[idx - 1] = temp;
-          }
+      }
+    } else if (direction === 'backward') {
+      for (let i = 0; i < selectedIndices.length; i++) {
+        const idx = selectedIndices[i];
+        if (idx > 0 && !selectedElementIds.includes(next[idx - 1].id)) {
+          const temp = next[idx];
+          next[idx] = next[idx - 1];
+          next[idx - 1] = temp;
         }
-      } else {
-        return prev;
       }
+    } else {
+      return;
+    }
 
-      const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
-      if (isUnchanged) return prev;
+    const isUnchanged = prev.length === next.length && prev.every((el, i) => el.id === next[i].id);
+    if (isUnchanged) return;
 
-      const socket = getSocket();
-      if (socket && socket.connected) {
-        socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-      }
+    setElements(next);
+    socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
 
-      pushHistoryAction({
-        type: 'reorder',
-        orderedIdsBefore: prev.map((el) => el.id),
-        orderedIdsAfter: next.map((el) => el.id),
-        tabId: activeTabId,
-      });
-
-      return next;
+    pushHistoryAction({
+      type: 'reorder',
+      orderedIdsBefore: prev.map((el) => el.id),
+      orderedIdsAfter: next.map((el) => el.id),
+      tabId: activeTabId,
     });
-  }, [selectedElementIds, setElements, pushHistoryAction, activeTabId, adjustElementsToFront]);
+  }, [elements, selectedElementIds, setElements, pushHistoryAction, activeTabId, adjustElementsToFront, notify]);
 
   const handleDragStart = useCallback((e, id) => {
     e.dataTransfer.setData('text/plain', id);
@@ -340,31 +339,32 @@ export function useElementActions() {
 
     if (!sourceId || sourceId === targetId) return;
 
-    setElements((prev) => {
-      const next = [...prev];
-      const sourceIndex = next.findIndex((el) => el.id === sourceId);
-      const targetIndex = next.findIndex((el) => el.id === targetId);
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
 
-      if (sourceIndex === -1 || targetIndex === -1) return prev;
+    const prev = elements || [];
+    const next = [...prev];
+    const sourceIndex = next.findIndex((el) => el.id === sourceId);
+    const targetIndex = next.findIndex((el) => el.id === targetId);
 
-      const [removed] = next.splice(sourceIndex, 1);
-      next.splice(targetIndex, 0, removed);
+    if (sourceIndex === -1 || targetIndex === -1) return;
 
-      const socket = getSocket();
-      if (socket && socket.connected) {
-        socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
-      }
+    const [removed] = next.splice(sourceIndex, 1);
+    next.splice(targetIndex, 0, removed);
 
-      pushHistoryAction({
-        type: 'reorder',
-        orderedIdsBefore: prev.map((el) => el.id),
-        orderedIdsAfter: next.map((el) => el.id),
-        tabId: activeTabId,
-      });
+    setElements(next);
+    socket.emit(EVENTS.ELEMENTS_REORDER, { orderedIds: next.map((el) => el.id), tabId: activeTabId });
 
-      return next;
+    pushHistoryAction({
+      type: 'reorder',
+      orderedIdsBefore: prev.map((el) => el.id),
+      orderedIdsAfter: next.map((el) => el.id),
+      tabId: activeTabId,
     });
-  }, [draggedElementId, setElements, pushHistoryAction, activeTabId, setDraggedElementId, setDragOverElementId]);
+  }, [elements, draggedElementId, setElements, pushHistoryAction, activeTabId, setDraggedElementId, setDragOverElementId, notify]);
 
   return {
     handleSpawnShape,

@@ -27,7 +27,18 @@ export default function Header({
   const [tempName, setTempName] = useState('');
   const [copied, setCopied] = useState(false);
   const usersPopoverRef = useRef(null);
+  const usersTriggerRef = useRef(null);
+  const nameButtonRef = useRef(null);
   const isSubmittingNameRef = useRef(false);
+
+  const closeUsersPopover = (restoreFocus = false) => {
+    setShowUsersPopover(false);
+    if (restoreFocus) {
+      setTimeout(() => {
+        usersTriggerRef.current?.focus();
+      }, 0);
+    }
+  };
 
   useEffect(() => {
     if (!showUsersPopover) return;
@@ -38,7 +49,7 @@ export default function Header({
     };
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setShowUsersPopover(false);
+        closeUsersPopover(true);
       }
     };
     document.addEventListener('pointerdown', handleOutsideClick);
@@ -67,7 +78,7 @@ export default function Header({
     }
   };
 
-  const commitNameEdit = () => {
+  const commitNameEdit = (restoreFocus = false) => {
     if (isSubmittingNameRef.current) return;
     isSubmittingNameRef.current = true;
     setIsEditingName(false);
@@ -77,25 +88,32 @@ export default function Header({
     }
     setTimeout(() => {
       isSubmittingNameRef.current = false;
+      if (restoreFocus) {
+        nameButtonRef.current?.focus();
+      }
     }, 0);
   };
 
   return (
-    <header className={`transition-all duration-300 ease-in-out flex items-center justify-between gap-2 z-50 ${
-      showHeader
-        ? 'h-16 px-2.5 sm:px-6 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
-        : 'h-0 py-0 px-6 border-b-0 opacity-0 pointer-events-none overflow-hidden'
-    }`}>
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20 shrink-0">
+    <header
+      inert={!showHeader}
+      aria-hidden={!showHeader}
+      className={`transition-all duration-300 ease-in-out flex items-center justify-between gap-1.5 sm:gap-2 z-50 ${
+        showHeader
+          ? 'h-16 px-2 sm:px-6 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
+          : 'h-0 py-0 px-6 border-b-0 opacity-0 pointer-events-none overflow-hidden invisible'
+      }`}
+    >
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-xs sm:text-sm font-bold text-white shadow-md shadow-blue-500/20 shrink-0">
           AG
         </div>
         <div className="min-w-0">
           <h1 className="hidden sm:block text-sm sm:text-base font-bold tracking-tight text-slate-200 line-clamp-1">
             Antigravity Canvas
           </h1>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <p className="text-[10px] text-slate-400 font-mono truncate max-w-[90px] sm:max-w-[180px]">
+          <div className="flex items-center gap-1 sm:gap-2">
+            <p className="text-[10px] text-slate-400 font-mono truncate max-w-[54px] sm:max-w-[180px]">
               <span className="hidden sm:inline">Room: </span>
               <span className="text-indigo-300 font-semibold">{roomIdInput}</span>
             </p>
@@ -111,13 +129,13 @@ export default function Header({
               title="Copy invite link"
             >
               <Icon name={copied ? 'check' : 'link'} className="w-3 h-3" />
-              <span className="hidden xs:inline sm:inline">{copied ? 'Link copied' : 'Invite'}</span>
+              <span className="hidden sm:inline">{copied ? 'Link copied' : 'Invite'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-3 shrink-0">
         {/* Undo / Redo / Saves / Shortcuts / Lobby */}
         <div className="flex items-center gap-1 sm:gap-1.5">
           <button
@@ -125,7 +143,7 @@ export default function Header({
             onClick={handleUndo}
             disabled={undoDisabled}
             aria-label="Undo (Ctrl+Z)"
-            className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
+            className={`flex items-center gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
               undoDisabled
                 ? 'bg-slate-900/20 border-slate-800/40 text-slate-500 cursor-not-allowed'
                 : 'bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md'
@@ -141,7 +159,7 @@ export default function Header({
             onClick={handleRedo}
             disabled={redoDisabled}
             aria-label="Redo (Ctrl+Shift+Z)"
-            className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
+            className={`flex items-center gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
               redoDisabled
                 ? 'bg-slate-900/20 border-slate-800/40 text-slate-500 cursor-not-allowed'
                 : 'bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md'
@@ -156,7 +174,7 @@ export default function Header({
             type="button"
             onClick={onOpenSaves}
             aria-label="Open saves"
-            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md"
+            className="flex items-center gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md"
             title="Open saves"
           >
             <Icon name="save" className="w-3.5 h-3.5" />
@@ -180,7 +198,7 @@ export default function Header({
               type="button"
               onClick={onLeaveRoom}
               aria-label="Back to lobby"
-              className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 hover:text-indigo-300 cursor-pointer shadow-md"
+              className="flex items-center gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 hover:text-indigo-300 cursor-pointer shadow-md"
               title="Back to lobby"
             >
               <Icon name="log-out" className="w-3.5 h-3.5" />
@@ -207,12 +225,13 @@ export default function Header({
         {/* User count badge */}
         <div ref={usersPopoverRef} className="relative">
           <button
+            ref={usersTriggerRef}
             type="button"
             onClick={() => setShowUsersPopover((prev) => !prev)}
             aria-expanded={showUsersPopover}
             aria-haspopup="dialog"
             aria-label={`People in this room (${users.length} online)`}
-            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs text-slate-200 cursor-pointer hover:bg-slate-900 transition"
+            className="flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs text-slate-200 cursor-pointer hover:bg-slate-900 transition"
             title="People in this room"
           >
             <Icon name="users" className="w-3.5 h-3.5 text-slate-300" />
@@ -232,7 +251,7 @@ export default function Header({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setShowUsersPopover(false)}
+                    onClick={() => closeUsersPopover(true)}
                     aria-label="Close people list"
                     className="w-6 h-6 flex items-center justify-center rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
                   >
@@ -253,9 +272,9 @@ export default function Header({
         </div>
 
         {/* User profile capsule */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 pl-1.5 sm:pl-3 border-l border-slate-800">
+        <div className="flex items-center gap-1 sm:gap-2.5 pl-1 sm:pl-3 border-l border-slate-800">
           <div
-            className="relative w-6 h-6 rounded-full border border-white/25 shadow-sm shrink-0 cursor-pointer overflow-hidden hover:scale-110 active:scale-95 transition"
+            className="relative w-6 h-6 rounded-full border border-white/25 shadow-sm shrink-0 cursor-pointer overflow-hidden hover:scale-110 active:scale-95 focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950 transition"
             style={{ backgroundColor: currentUser?.color }}
             title="Cursor color"
           >
@@ -274,26 +293,28 @@ export default function Header({
               maxLength={20}
               value={tempName}
               onChange={(e) => setTempName(e.target.value)}
-              onBlur={commitNameEdit}
+              onBlur={() => commitNameEdit(false)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  commitNameEdit();
+                  commitNameEdit(true);
                 } else if (e.key === 'Escape') {
                   isSubmittingNameRef.current = true;
                   setIsEditingName(false);
                   setTempName(currentUser?.name || '');
                   setTimeout(() => {
                     isSubmittingNameRef.current = false;
+                    nameButtonRef.current?.focus();
                   }, 0);
                 }
               }}
               autoFocus
-              className="bg-slate-900 border border-sky-500 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold focus:outline-none w-20 sm:w-28"
+              className="bg-slate-900 border border-sky-500 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold focus:outline-none w-16 sm:w-28"
             />
           ) : (
             <button
+              ref={nameButtonRef}
               type="button"
-              className="flex items-center gap-1 group cursor-pointer max-w-[72px] sm:max-w-[140px] rounded px-1 py-0.5 hover:bg-slate-800/50 transition"
+              className="flex items-center gap-1 group cursor-pointer max-w-[48px] sm:max-w-[140px] rounded px-1 py-0.5 hover:bg-slate-800/50 transition"
               onClick={() => {
                 setTempName(currentUser?.name || '');
                 setIsEditingName(true);
@@ -304,7 +325,7 @@ export default function Header({
               <span className="font-semibold text-xs sm:text-sm text-slate-200 group-hover:text-white transition truncate">
                 {currentUser?.name}
               </span>
-              <span className="text-slate-400 group-hover:text-slate-200 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0">
+              <span className="hidden sm:inline text-slate-400 group-hover:text-slate-200 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0">
                 <Icon name="pencil" className="w-2.5 h-2.5" />
               </span>
             </button>

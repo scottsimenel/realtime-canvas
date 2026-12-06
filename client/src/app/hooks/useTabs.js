@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { getSocket } from '../../lib/socket.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
+import { useHistoryStore } from '../../state/historyStore.js';
 import { newTabId } from '../../lib/ids.js';
 import { locksArrayToMap } from '../../lib/locks.js';
 
@@ -19,6 +20,7 @@ export function useTabs(setUsers) {
     setActiveTabId
   } = useCanvasStore();
   const { notify, confirm } = useNotificationStore();
+  const { pruneTabHistory } = useHistoryStore();
 
   const handleSwitchTab = useCallback((tabId) => {
     const socket = getSocket();
@@ -100,6 +102,7 @@ export function useTabs(setUsers) {
     socket.emit(EVENTS.TAB_DELETE, { tabId }, (res) => {
       if (res && res.success) {
         setTabs((prev) => prev.filter((t) => t.id !== tabId));
+        pruneTabHistory?.(tabId);
         if (res.users) {
           setUsers(res.users);
         }
@@ -116,7 +119,7 @@ export function useTabs(setUsers) {
         notify({ type: 'error', message: "Couldn't delete that board." });
       }
     });
-  }, [tabs, setTabs, setActiveTabId, setUsers, confirm, notify]);
+  }, [tabs, setTabs, setActiveTabId, setUsers, pruneTabHistory, confirm, notify]);
 
   const handleRenameTab = useCallback((tabId, name) => {
     const socket = getSocket();

@@ -27,7 +27,7 @@ export default function ActiveRollsIndicator() {
     <>
       {/* Floating Active Roll Notifications */}
       {activeRolls.length > 0 && (
-        <div className="fixed top-20 right-4 z-50 flex flex-col gap-4.5 pointer-events-none max-w-sm sm:max-w-md w-full">
+        <div className="fixed top-20 left-4 right-4 sm:left-auto sm:right-4 sm:w-full sm:max-w-md z-50 flex flex-col gap-4.5 pointer-events-none">
           {activeRolls.map((roll) => {
             const isRolling = roll.status === 'rolling';
 

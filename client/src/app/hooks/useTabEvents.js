@@ -4,6 +4,7 @@ import { getSocket } from '../../lib/socket.js';
 import { locksArrayToMap } from '../../lib/locks.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useSelectionStore } from '../../state/selectionStore.js';
+import { useHistoryStore } from '../../state/historyStore.js';
 
 /**
  * Hook to listen to tab-related socket events and update canvas state store.
@@ -11,6 +12,7 @@ import { useSelectionStore } from '../../state/selectionStore.js';
 export function useTabEvents({ setUsers }) {
   const { setTabs, setActiveTabId } = useCanvasStore();
   const { setSelectedElementIds } = useSelectionStore();
+  const { pruneTabHistory } = useHistoryStore();
 
   useEffect(() => {
     const s = getSocket();
@@ -30,6 +32,7 @@ export function useTabEvents({ setUsers }) {
 
     const onTabDeleted = ({ tabId, fallbackTabId, users: updatedUsers }) => {
       setTabs((prev) => prev.filter((t) => t.id !== tabId));
+      pruneTabHistory?.(tabId);
       if (updatedUsers) {
         setUsers(updatedUsers);
       }
@@ -57,5 +60,5 @@ export function useTabEvents({ setUsers }) {
       s.off(EVENTS.TAB_DELETED, onTabDeleted);
       s.off(EVENTS.TAB_RENAMED, onTabRenamed);
     };
-  }, [setTabs, setActiveTabId, setSelectedElementIds, setUsers]);
+  }, [setTabs, setActiveTabId, setSelectedElementIds, setUsers, pruneTabHistory]);
 }

@@ -59,6 +59,13 @@ export default function RightSidebar({
   const [editingLayerId, setEditingLayerId] = useState(null);
   const [editingLayerTitle, setEditingLayerTitle] = useState('');
   const isSubmittingLayerNameRef = useRef(false);
+  const layerButtonRefs = useRef(new Map());
+
+  const restoreLayerFocus = (layerId) => {
+    setTimeout(() => {
+      layerButtonRefs.current.get(layerId)?.focus();
+    }, 0);
+  };
 
   const commitLayerRename = (el) => {
     if (isSubmittingLayerNameRef.current || editingLayerId !== el.id) return;
@@ -301,32 +308,12 @@ export default function RightSidebar({
               return (
                 <div
                   key={el.id}
-                  role="button"
-                  tabIndex={0}
                   draggable="true"
                   onDragStart={(e) => handleDragStart(e, el.id)}
                   onDragOver={(e) => handleDragOver(e, el.id)}
                   onDragLeave={handleDragLeave}
                   onDragEnd={handleDragEnd}
                   onDrop={(e) => handleDrop(e, el.id)}
-                  onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget || editingLayerId === el.id) return;
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedElementIds([el.id]);
-                    }
-                  }}
-                  onClick={(e) => {
-                    if (e.shiftKey || e.ctrlKey || e.metaKey) {
-                      setSelectedElementIds((prev) =>
-                        prev.includes(el.id)
-                          ? prev.filter((id) => id !== el.id)
-                          : [...prev, el.id]
-                      );
-                    } else {
-                      setSelectedElementIds([el.id]);
-                    }
-                  }}
                   className={`p-2.5 rounded-xl flex flex-col gap-2 transition cursor-grab active:cursor-grabbing select-none ${
                     isSelected
                       ? 'bg-sky-500/10 border border-sky-500/80 shadow-md shadow-sky-500/5'
@@ -335,20 +322,13 @@ export default function RightSidebar({
                     isDragOver ? 'border-dashed border-sky-400 bg-sky-500/5 scale-[1.02]' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div
-                      className="flex items-center gap-2 min-w-0 flex-1"
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        setEditingLayerId(el.id);
-                        setEditingLayerTitle(el.properties?.tooltip?.title || '');
-                      }}
-                    >
-                      <div className="text-slate-400 hover:text-slate-200 cursor-grab select-none shrink-0">
-                        <Icon name="grip-vertical" className="w-3.5 h-3.5" />
-                      </div>
-                      {renderPreview()}
-                      {editingLayerId === el.id ? (
+                  <div className="flex items-center justify-between gap-1.5">
+                    {editingLayerId === el.id ? (
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <div className="text-slate-400 select-none shrink-0">
+                          <Icon name="grip-vertical" className="w-3.5 h-3.5" />
+                        </div>
+                        {renderPreview()}
                         <input
                           type="text"
                           aria-label="Layer name"
@@ -357,11 +337,15 @@ export default function RightSidebar({
                           value={editingLayerTitle}
                           onChange={(e) => setEditingLayerTitle(e.target.value)}
                           onClick={(e) => e.stopPropagation()}
-                          onBlur={() => commitLayerRename(el)}
+                          onBlur={() => {
+                            commitLayerRename(el);
+                            restoreLayerFocus(el.id);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
                               commitLayerRename(el);
+                              restoreLayerFocus(el.id);
                             } else if (e.key === 'Escape') {
                               e.preventDefault();
                               isSubmittingLayerNameRef.current = true;
@@ -369,19 +353,72 @@ export default function RightSidebar({
                               setTimeout(() => {
                                 isSubmittingLayerNameRef.current = false;
                               }, 0);
+                              restoreLayerFocus(el.id);
                             }
                           }}
                           placeholder={typeLabel}
                           className="w-full px-1.5 py-0.5 rounded bg-slate-950 border border-sky-500 text-xs text-slate-100 focus:outline-none"
                         />
-                      ) : (
-                        <span className="text-xs font-semibold text-slate-200 truncate" title={`${displayName} (double-click to rename)`}>
+                      </div>
+                    ) : (
+                      <button
+                        ref={(node) => {
+                          if (node) layerButtonRefs.current.set(el.id, node);
+                          else layerButtonRefs.current.delete(el.id);
+                        }}
+                        type="button"
+                        onClick={(e) => {
+                          if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                            setSelectedElementIds((prev) =>
+                              prev.includes(el.id)
+                                ? prev.filter((id) => id !== el.id)
+                                : [...prev, el.id]
+                            );
+                          } else {
+                            setSelectedElementIds([el.id]);
+                          }
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          setEditingLayerId(el.id);
+                          setEditingLayerTitle(el.properties?.tooltip?.title || '');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'F2') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setEditingLayerId(el.id);
+                            setEditingLayerTitle(el.properties?.tooltip?.title || '');
+                          }
+                        }}
+                        aria-pressed={isSelected}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer rounded"
+                      >
+                        <span className="text-slate-400 hover:text-slate-200 select-none shrink-0">
+                          <Icon name="grip-vertical" className="w-3.5 h-3.5" />
+                        </span>
+                        {renderPreview()}
+                        <span className="text-xs font-semibold text-slate-200 truncate" title={`${displayName} (double-click or press F2 to rename)`}>
                           {displayName}
                         </span>
-                      )}
-                    </div>
+                      </button>
+                    )}
 
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingLayerId(el.id);
+                          setEditingLayerTitle(el.properties?.tooltip?.title || '');
+                        }}
+                        aria-label={`Rename ${displayName}`}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer"
+                        title="Rename layer"
+                        draggable="false"
+                      >
+                        <Icon name="pencil" className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -417,7 +454,7 @@ export default function RightSidebar({
                         }`}
                         title={
                           isLockedByOther
-                            ? 'In use by another person'
+                            ? `${lockHolder?.name || 'Someone'} is editing`
                             : el.properties?.locked
                             ? 'Unlock on board'
                             : 'Lock on board'
@@ -561,11 +598,13 @@ export default function RightSidebar({
 
   return (
     <aside
+      inert={!showRightSidebar}
+      aria-hidden={!showRightSidebar}
       aria-label="Inspector and Layers"
       className={`group fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showRightSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
-          : 'opacity-0 translate-x-10 scale-95 pointer-events-none'
+          : 'opacity-0 translate-x-10 scale-95 pointer-events-none invisible'
       } ${
         rightPanelCollapsed ? 'translate-x-[calc(100%-24px)] opacity-80 hover:opacity-100 hover:border-sky-500/50' : 'translate-x-0'
       }`}
@@ -585,6 +624,11 @@ export default function RightSidebar({
         </button>
       )}
 
+      <div
+        inert={rightPanelCollapsed}
+        aria-hidden={rightPanelCollapsed}
+        className="flex flex-col flex-1 min-h-0"
+      >
       {/* Header */}
       <div className="flex items-center justify-between mb-4 shrink-0 border-b border-slate-800/85 pb-2">
         <h2 className="text-sm font-bold text-slate-200 uppercase tracking-widest">
@@ -636,6 +680,7 @@ export default function RightSidebar({
             {renderElementsAndLocks()}
           </div>
         )}
+      </div>
       </div>
     </aside>
   );

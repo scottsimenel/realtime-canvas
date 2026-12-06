@@ -14,7 +14,7 @@ export function registerTabHandlers(io, socket, roomManager) {
   socket.on(EVENTS.TAB_CREATE, (data, callback) => {
     const { tabId, name } = data || {};
     if (!tabId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Tab ID is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Board ID is required.' });
       return;
     }
     const { room, registry } = getRoomContext();
@@ -32,7 +32,7 @@ export function registerTabHandlers(io, socket, roomManager) {
   socket.on(EVENTS.TAB_DELETE, (data, callback) => {
     const { tabId } = data || {};
     if (!tabId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Tab ID is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Board ID is required.' });
       return;
     }
     const { room, registry } = getRoomContext();
@@ -52,7 +52,7 @@ export function registerTabHandlers(io, socket, roomManager) {
         });
       }
     } else {
-      if (typeof callback === 'function') callback({ success: false, error: 'Cannot delete tab' });
+      if (typeof callback === 'function') callback({ success: false, error: "Couldn't delete that board." });
     }
   });
 
@@ -62,7 +62,7 @@ export function registerTabHandlers(io, socket, roomManager) {
   socket.on(EVENTS.TAB_RENAME, (data, callback) => {
     const { tabId, name } = data || {};
     if (!tabId || !name) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Tab ID and Name are required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Please enter a board name.' });
       return;
     }
     const { room, registry } = getRoomContext();
@@ -71,7 +71,7 @@ export function registerTabHandlers(io, socket, roomManager) {
       socket.to(room).emit(EVENTS.TAB_RENAMED, { tabId, name });
       if (typeof callback === 'function') callback({ success: true });
     } else {
-      if (typeof callback === 'function') callback({ success: false, error: 'Tab not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That board could not be found.' });
     }
   });
 
@@ -81,7 +81,7 @@ export function registerTabHandlers(io, socket, roomManager) {
   socket.on(EVENTS.TAB_SWITCH, (data, callback) => {
     const { tabId } = data || {};
     if (!tabId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Tab ID is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Board ID is required.' });
       return;
     }
     const { room, registry } = getRoomContext();
@@ -100,7 +100,7 @@ export function registerTabHandlers(io, socket, roomManager) {
       socket.to(room).emit(EVENTS.TAB_SWITCHED, { userId: socket.id, tabId });
       if (typeof callback === 'function') callback({ success: true, user });
     } else {
-      if (typeof callback === 'function') callback({ success: false, error: 'User or tab not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'User or board could not be found.' });
     }
   });
 }

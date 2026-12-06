@@ -6,7 +6,7 @@ export default function DieIcon({ type, value, size = 'w-12 h-12', className = '
   if (isDiscarded) {
     fillClass = 'fill-slate-950/20';
     strokeClass = 'stroke-slate-900';
-    textClass = 'fill-slate-600 line-through';
+    textClass = 'fill-slate-400 line-through';
   } else if (isKept) {
     if (userColor) {
       fillClass = 'fill-slate-950/70';

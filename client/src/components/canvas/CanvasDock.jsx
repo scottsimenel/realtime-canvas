@@ -30,10 +30,10 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
   ).length;
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 max-w-[calc(100vw-1rem)] select-none">
+    <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5 sm:gap-2 max-w-[calc(100vw-1rem)] select-none">
       {/* Slide-out sub-toolbar when Pen Tool is active */}
       {activeTool === 'pen' && (
-        <div className="backdrop-blur-md bg-slate-900/80 border border-slate-800 rounded-2xl px-3 sm:px-4 py-2 shadow-2xl flex items-center gap-2 sm:gap-4 max-w-full overflow-x-auto no-scrollbar transition-all duration-300 animate-in fade-in slide-in-from-top-2">
+        <div className="backdrop-blur-md bg-slate-900/90 border border-slate-800 rounded-2xl px-2.5 sm:px-4 py-1.5 sm:py-2 shadow-2xl flex items-center gap-2 sm:gap-4 max-w-full overflow-x-auto custom-scrollbar sm:no-scrollbar transition-all duration-300 animate-in fade-in slide-in-from-top-2">
           {/* Pen Color presets */}
           <div className="flex items-center gap-1.5">
             {['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ffffff'].map((color) => (
@@ -53,7 +53,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
             ))}
             {/* Custom color picker */}
             <div
-              className="relative w-6 h-6 rounded-full overflow-hidden border border-slate-600 cursor-pointer flex items-center justify-center"
+              className="relative w-6 h-6 rounded-full overflow-hidden border border-slate-600 cursor-pointer flex items-center justify-center focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950"
               title="Custom pen color"
             >
               <input
@@ -93,7 +93,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
 
       {/* Slide-out sub-toolbar when Eraser Tool is active */}
       {activeTool === 'eraser' && (
-        <div className="backdrop-blur-md bg-slate-900/80 border border-slate-800 rounded-2xl px-3 sm:px-4 py-2 shadow-2xl flex items-center gap-4 max-w-full overflow-x-auto no-scrollbar transition-all duration-300 animate-in fade-in slide-in-from-top-2">
+        <div className="backdrop-blur-md bg-slate-900/90 border border-slate-800 rounded-2xl px-2.5 sm:px-4 py-1.5 sm:py-2 shadow-2xl flex items-center gap-4 max-w-full overflow-x-auto custom-scrollbar sm:no-scrollbar transition-all duration-300 animate-in fade-in slide-in-from-top-2">
           <div className="flex items-center gap-2">
             <label htmlFor="dock-eraser-size" className="text-[10px] font-mono text-slate-300 select-none">
               Size
@@ -116,7 +116,7 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
       )}
 
       {/* Main Dock bar */}
-      <div className="backdrop-blur-lg bg-slate-950/85 border border-slate-800/80 rounded-2xl p-1 sm:p-1.5 shadow-2xl flex items-center gap-1 sm:gap-1.5 max-w-full overflow-x-auto no-scrollbar">
+      <div className="backdrop-blur-lg bg-slate-950/85 border border-slate-800/80 rounded-2xl p-1 sm:p-1.5 shadow-2xl flex items-center gap-1 sm:gap-1.5 max-w-full overflow-x-auto custom-scrollbar sm:no-scrollbar">
         {/* 1. Tool Selectors */}
         <button
           type="button"
@@ -135,14 +135,14 @@ export default function CanvasDock({ handleDeleteSelected, handleClearDrawings }
         <button
           type="button"
           onClick={() => setActiveTool('pan')}
-          aria-label="Pan (H or Hold Space)"
+          aria-label="Pan (H or hold Space)"
           aria-pressed={activeTool === 'pan'}
           className={`p-2 sm:p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
             activeTool === 'pan'
               ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }`}
-          title="Pan (H or Hold Space)"
+          title="Pan (H or hold Space)"
         >
           <Icon name="hand" className="w-5 h-5" />
         </button>

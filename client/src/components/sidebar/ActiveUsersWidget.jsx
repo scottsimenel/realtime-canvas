@@ -28,7 +28,7 @@ export default function ActiveUsersWidget({
             <div className="flex items-center gap-2.5 min-w-0">
               {isMe ? (
                 <div
-                  className="relative w-6 h-6 rounded-full border border-white/25 cursor-pointer overflow-hidden hover:scale-110 active:scale-95 transition shrink-0 shadow-sm"
+                  className="relative w-6 h-6 rounded-full border border-white/25 cursor-pointer overflow-hidden hover:scale-110 active:scale-95 focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950 transition shrink-0 shadow-sm"
                   style={{ backgroundColor: user.color }}
                   title="Cursor color"
                 >

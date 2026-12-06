@@ -59,6 +59,16 @@ export function UploadProvider({ children }) {
     });
   }, []);
 
+  const restoreAllHiddenAssets = useCallback(() => {
+    setHiddenAssetUrls([]);
+    setShowHiddenMode(false);
+    try {
+      localStorage.setItem('canvas_hidden_assets', '[]');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleImageUpload = useCallback(async (files, targetRoomId, targetFolderId = null) => {
     if (!files || files.length === 0) return;
 
@@ -159,43 +169,54 @@ export function UploadProvider({ children }) {
 
   const handleRenameAsset = useCallback((assetId, newName) => {
     if (!newName || !newName.trim()) return;
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
     const trimmed = newName.trim();
     const previousAssets = assets;
     setAssets((prev) => prev.map((a) => (a.id === assetId ? { ...a, name: trimmed } : a)));
 
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.ASSET_RENAME, { assetId, name: trimmed }, (res) => {
-        if (res && res.success && res.asset) {
-          setAssets((prev) => prev.map((a) => (a.id === assetId ? res.asset : a)));
-        } else {
-          setAssets(previousAssets);
-          notify({ type: 'error', message: res?.error || "Couldn't rename that image." });
-        }
-      });
-    }
+    socket.emit(EVENTS.ASSET_RENAME, { assetId, name: trimmed }, (res) => {
+      if (res && res.success && res.asset) {
+        setAssets((prev) => prev.map((a) => (a.id === assetId ? res.asset : a)));
+      } else {
+        setAssets(previousAssets);
+        notify({ type: 'error', message: res?.error || "Couldn't rename that image." });
+      }
+    });
   }, [assets, notify]);
 
   const handleDeleteAsset = useCallback((assetId) => {
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
     const previousAssets = assets;
     setAssets((prev) => prev.filter((a) => a.id !== assetId));
 
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.ASSET_DELETE, { assetId }, (res) => {
-        if (res && res.success) {
-          notify({ type: 'info', message: 'Image deleted.', duration: 2500 });
-        } else {
-          setAssets(previousAssets);
-          notify({ type: 'error', message: res?.error || "Couldn't delete that image." });
-        }
-      });
-    }
+    socket.emit(EVENTS.ASSET_DELETE, { assetId }, (res) => {
+      if (res && res.success) {
+        notify({ type: 'info', message: 'Image deleted.', duration: 2500 });
+      } else {
+        setAssets(previousAssets);
+        notify({ type: 'error', message: res?.error || "Couldn't delete that image." });
+      }
+    });
   }, [assets, notify]);
 
   const handleCreateFolder = useCallback((name, parentId = null) => {
     const trimmed = name ? name.trim() : '';
     if (!trimmed) return;
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const safeParentId = parentId || null;
 
     if (safeParentId) {
@@ -216,31 +237,33 @@ export function UploadProvider({ children }) {
     }
     setUploadError('');
 
-    const socket = getSocket();
     const folderId = newFolderId();
     const newFolder = { id: folderId, name: trimmed, parentId: safeParentId };
 
     // Optimistic update
     setFolders((prev) => [...prev.filter((f) => f.id !== folderId), newFolder]);
 
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.FOLDER_CREATE, { folder: newFolder }, (res) => {
-        if (res && res.success && res.folder) {
-          setFolders((prev) => [...prev.filter((f) => f.id !== res.folder.id), res.folder]);
-        } else {
-          // Rollback on failure
-          setFolders((prev) => prev.filter((f) => f.id !== folderId));
-          const msg = res?.error || "Couldn't create that folder.";
-          setUploadError(msg);
-          notify({ type: 'error', message: msg });
-        }
-      });
-    }
+    socket.emit(EVENTS.FOLDER_CREATE, { folder: newFolder }, (res) => {
+      if (res && res.success && res.folder) {
+        setFolders((prev) => [...prev.filter((f) => f.id !== res.folder.id), res.folder]);
+      } else {
+        // Rollback on failure
+        setFolders((prev) => prev.filter((f) => f.id !== folderId));
+        const msg = res?.error || "Couldn't create that folder.";
+        setUploadError(msg);
+        notify({ type: 'error', message: msg });
+      }
+    });
   }, [folders, notify]);
 
   const handleRenameFolder = useCallback((folderId, name) => {
     const trimmed = name ? name.trim() : '';
     if (!trimmed) return;
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const current = folders.find((f) => f.id === folderId);
     if (!current || current.name === trimmed) return;
 
@@ -257,23 +280,25 @@ export function UploadProvider({ children }) {
     // Optimistic update
     setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, name: trimmed } : f)));
 
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.FOLDER_RENAME, { folderId, name: trimmed }, (res) => {
-        if (res && res.success && res.folder) {
-          setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, ...res.folder } : f)));
-        } else {
-          // Rollback on failure
-          setFolders(previousFolders);
-          const msg = res?.error || "Couldn't rename that folder.";
-          setUploadError(msg);
-          notify({ type: 'error', message: msg });
-        }
-      });
-    }
+    socket.emit(EVENTS.FOLDER_RENAME, { folderId, name: trimmed }, (res) => {
+      if (res && res.success && res.folder) {
+        setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, ...res.folder } : f)));
+      } else {
+        // Rollback on failure
+        setFolders(previousFolders);
+        const msg = res?.error || "Couldn't rename that folder.";
+        setUploadError(msg);
+        notify({ type: 'error', message: msg });
+      }
+    });
   }, [folders, notify]);
 
   const handleMoveFolder = useCallback((folderId, targetParentId = null) => {
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const safeTargetParentId = targetParentId || null;
     const validation = canMoveFolder(folderId, safeTargetParentId, folders);
     if (!validation.valid) {
@@ -291,25 +316,27 @@ export function UploadProvider({ children }) {
       prev.map((f) => (f.id === folderId ? { ...f, parentId: safeTargetParentId } : f))
     );
 
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.FOLDER_MOVE, { folderId, parentId: safeTargetParentId }, (res) => {
-        if (res && res.success && res.folder) {
-          setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, ...res.folder } : f)));
-        } else {
-          // Rollback on failure
-          setFolders(previousFolders);
-          const msg = res?.error || "Couldn't move that folder.";
-          setUploadError(msg);
-          notify({ type: 'error', message: msg });
-        }
-      });
-    }
+    socket.emit(EVENTS.FOLDER_MOVE, { folderId, parentId: safeTargetParentId }, (res) => {
+      if (res && res.success && res.folder) {
+        setFolders((prev) => prev.map((f) => (f.id === folderId ? { ...f, ...res.folder } : f)));
+      } else {
+        // Rollback on failure
+        setFolders(previousFolders);
+        const msg = res?.error || "Couldn't move that folder.";
+        setUploadError(msg);
+        notify({ type: 'error', message: msg });
+      }
+    });
   }, [folders, notify]);
 
   const handleDeleteFolder = useCallback((folderId) => {
     const target = folders.find((f) => f.id === folderId);
     if (!target) return;
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const fallbackParentId = target.parentId || null;
 
     const previousFolders = folders;
@@ -339,49 +366,48 @@ export function UploadProvider({ children }) {
       prev.map((a) => (a.folderId === folderId ? { ...a, folderId: fallbackParentId } : a))
     );
 
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.FOLDER_DELETE, { folderId }, (res) => {
-        if (res && res.success) {
-          if (Array.isArray(res.promotedFolders)) {
-            setFolders((prev) => {
-              const promotedMap = new Map(res.promotedFolders.map((p) => [p.id, p]));
-              return prev.map((f) => promotedMap.get(f.id) || f);
-            });
-          }
-          notify({ type: 'info', message: `Deleted folder "${target.name}".`, duration: 2500 });
-        } else {
-          // Rollback on failure
-          setFolders(previousFolders);
-          setAssets(previousAssets);
-          const msg = res?.error || "Couldn't delete that folder.";
-          setUploadError(msg);
-          notify({ type: 'error', message: msg });
+    socket.emit(EVENTS.FOLDER_DELETE, { folderId }, (res) => {
+      if (res && res.success) {
+        if (Array.isArray(res.promotedFolders)) {
+          setFolders((prev) => {
+            const promotedMap = new Map(res.promotedFolders.map((p) => [p.id, p]));
+            return prev.map((f) => promotedMap.get(f.id) || f);
+          });
         }
-      });
-    }
+        notify({ type: 'info', message: `Deleted folder "${target.name}".`, duration: 2500 });
+      } else {
+        // Rollback on failure
+        setFolders(previousFolders);
+        setAssets(previousAssets);
+        const msg = res?.error || "Couldn't delete that folder.";
+        setUploadError(msg);
+        notify({ type: 'error', message: msg });
+      }
+    });
   }, [folders, assets, notify]);
 
   const handleMoveAsset = useCallback((assetId, folderId) => {
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     const previousAssets = assets;
     const safeFolderId = folderId || null;
     setAssets((prev) =>
       prev.map((a) => (a.id === assetId ? { ...a, folderId: safeFolderId } : a))
     );
 
-    const socket = getSocket();
-    if (socket && socket.connected) {
-      socket.emit(EVENTS.ASSET_MOVE, { assetId, folderId: safeFolderId }, (res) => {
-        if (res && res.success && res.asset) {
-          setAssets((prev) =>
-            prev.map((a) => (a.id === assetId ? { ...a, folderId: res.asset.folderId } : a))
-          );
-        } else {
-          setAssets(previousAssets);
-          notify({ type: 'error', message: res?.error || "Couldn't move that image." });
-        }
-      });
-    }
+    socket.emit(EVENTS.ASSET_MOVE, { assetId, folderId: safeFolderId }, (res) => {
+      if (res && res.success && res.asset) {
+        setAssets((prev) =>
+          prev.map((a) => (a.id === assetId ? { ...a, folderId: res.asset.folderId } : a))
+        );
+      } else {
+        setAssets(previousAssets);
+        notify({ type: 'error', message: res?.error || "Couldn't move that image." });
+      }
+    });
   }, [assets, notify]);
 
   const allImageAssets = useMemo(() => {
@@ -474,6 +500,7 @@ export function UploadProvider({ children }) {
     uploadError,
     setUploadError,
     toggleHideAsset,
+    restoreAllHiddenAssets,
     handleImageUpload,
     allImageAssets,
     visibleAssets,
@@ -503,6 +530,7 @@ export function UploadProvider({ children }) {
     isUploading,
     uploadError,
     toggleHideAsset,
+    restoreAllHiddenAssets,
     handleImageUpload,
     allImageAssets,
     visibleAssets,

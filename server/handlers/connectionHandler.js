@@ -161,17 +161,17 @@ export function registerConnectionHandlers(io, socket, roomManager) {
   socket.on(EVENTS.USER_RECOLOR, (data, callback) => {
     const { color } = data || {};
     if (!color || typeof color !== 'string' || !color.trim()) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Color is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Please choose a color.' });
       return;
     }
     if (!socket.roomId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room' });
+      if (typeof callback === 'function') callback({ success: false, error: 'You are not in a room.' });
       return;
     }
 
     const registry = roomManager.getRoom(socket.roomId);
     if (!registry) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Room not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'This room could not be found.' });
       return;
     }
 
@@ -181,7 +181,7 @@ export function registerConnectionHandlers(io, socket, roomManager) {
       io.emit(EVENTS.ROOMS_UPDATED, roomManager.listRooms());
       if (typeof callback === 'function') callback({ success: true, user: updatedUser });
     } else {
-      if (typeof callback === 'function') callback({ success: false, error: 'User not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not update your color.' });
     }
   });
 

@@ -61,7 +61,12 @@ export function ClipboardProvider({
     });
 
     if (unlockedIds.length === 0) {
-      notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+      notify({
+        type: 'warning',
+        message: selectedElementIds.length === 1
+          ? 'This item is locked — unlock it in Layers first.'
+          : 'Selected items are locked — unlock them in Layers first.',
+      });
       return;
     }
 
@@ -88,7 +93,12 @@ export function ClipboardProvider({
           duration: 2200,
         });
       } else {
-        notify({ type: 'error', message: "Couldn't cut the selected items." });
+        notify({
+          type: 'error',
+          message: unlockedIds.length === 1
+            ? "Couldn't cut the selected item."
+            : "Couldn't cut the selected items.",
+        });
       }
     });
   }, [selectedElementIds, elements, locks, pushHistoryAction, setElements, setSelectedElementIds, activeTabId, notify]);

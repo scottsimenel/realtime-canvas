@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import TabButton from '../common/TabButton.jsx';
 import Icon from '../common/Icon.jsx';
 import { useUiStore } from '../../state/uiStore.js';
@@ -16,18 +17,48 @@ export default function CanvasTabsBar({
 }) {
   const { showTabsBar } = useUiStore();
   const { tabs, activeTabId } = useCanvasStore();
+  const tablistRef = useRef(null);
+
+  const handleTablistKeyDown = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const container = tablistRef.current;
+    if (!container) return;
+    const tabButtons = Array.from(container.querySelectorAll('[role="tab"]'));
+    if (tabButtons.length === 0) return;
+
+    const currentIndex = tabButtons.indexOf(document.activeElement);
+    if (currentIndex === -1) return;
+
+    let nextIndex = currentIndex;
+    if (e.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % tabButtons.length;
+    } else if (e.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = tabButtons.length - 1;
+    }
+
+    e.preventDefault();
+    tabButtons[nextIndex]?.focus();
+  };
 
   return (
     <div
+      inert={!showTabsBar}
+      aria-hidden={!showTabsBar}
       className={`flex items-center justify-between backdrop-blur-md bg-slate-900/30 border border-slate-800/80 rounded-xl p-1.5 shadow-lg z-20 overflow-hidden transition-all duration-300 ease-in-out ${
         showTabsBar
-          ? 'max-h-16 opacity-100 mb-3 sm:mb-4'
-          : 'max-h-0 opacity-0 mb-0 p-0 border-0 pointer-events-none'
+          ? 'max-h-16 opacity-100 mb-3 sm:mb-4 pointer-events-auto'
+          : 'max-h-0 opacity-0 mb-0 p-0 border-0 pointer-events-none invisible'
       }`}
     >
       <div
+        ref={tablistRef}
         role="tablist"
         aria-label="Boards"
+        onKeyDown={handleTablistKeyDown}
         className="flex items-center gap-2 overflow-x-auto flex-1 mr-3 py-0.5 no-scrollbar"
       >
         {tabs.map((tab) => {

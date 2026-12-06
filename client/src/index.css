@@ -115,7 +115,10 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-shake-success,
-  .animate-shake-fail {
-    animation: none;
+  .animate-shake-fail,
+  .animate-spin,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
   }
 }

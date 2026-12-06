@@ -25,6 +25,7 @@ export default function ConfirmDialog() {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         resolveConfirm(false);
         return;
       }

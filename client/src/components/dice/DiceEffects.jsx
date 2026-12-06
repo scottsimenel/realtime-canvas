@@ -226,9 +226,13 @@ export default function DiceEffects({ activeRolls, onCriticalRoll, diceSizeMulti
     sceneDiceRef.current = [...sceneDiceRef.current, ...newMeshes];
   }, [diceSizeMultiplier]);
 
-  // 1. Listen for new rolls
+  // 1. Listen for new rolls (respect prefers-reduced-motion)
   useEffect(() => {
     if (!activeRolls || activeRolls.length === 0) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      activeRolls.forEach((r) => processedRollIds.current.add(r.rollId));
+      return;
+    }
     
     const unprocessed = activeRolls.filter((r) => !processedRollIds.current.has(r.rollId));
     if (unprocessed.length === 0) return;

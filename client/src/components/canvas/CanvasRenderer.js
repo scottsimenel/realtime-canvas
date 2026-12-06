@@ -3,6 +3,7 @@
  * Draws backgrounds, square/hexagon grids, elements (rectangles, circles, custom paths, images),
  * transform overlays, selections, and local pointer feedback.
  */
+import { getContrastingTextColor } from '../../lib/dom.js';
 
 // Draw background image
 export const drawBackground = (ctx, showBackground, backgroundImageUrl, getOrLoadImage, virtualWidth, virtualHeight) => {
@@ -333,7 +334,7 @@ export const drawElements = (ctx, elements, locks, users, currentUser, getOrLoad
           20 / scale
         );
 
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = getContrastingTextColor(lockColor);
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(labelText, -w / 2, -h / 2 - 20 / scale);
@@ -430,38 +431,40 @@ export const drawSelectionOutlines = (ctx, selectedElementIds, elements, getGrou
       ctx.lineWidth = 1.5 / scale;
       ctx.strokeRect(-w / 2 - 4 / scale, -h / 2 - 4 / scale, w + 8 / scale, h + 8 / scale);
 
-      ctx.strokeStyle = outlineColor;
-      ctx.lineWidth = 1 / scale;
-      ctx.beginPath();
-      ctx.moveTo(0, -h / 2 - 4 / scale);
-      ctx.lineTo(0, -h / 2 - 24 / scale);
-      ctx.stroke();
+      if (!element.properties?.locked) {
+        ctx.strokeStyle = outlineColor;
+        ctx.lineWidth = 1 / scale;
+        ctx.beginPath();
+        ctx.moveTo(0, -h / 2 - 4 / scale);
+        ctx.lineTo(0, -h / 2 - 24 / scale);
+        ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = outlineColor;
-      ctx.lineWidth = 1.5 / scale;
-      ctx.beginPath();
-      ctx.arc(0, -h / 2 - 24 / scale, 6 / scale, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = outlineColor;
+        ctx.lineWidth = 1.5 / scale;
+        ctx.beginPath();
+        ctx.arc(0, -h / 2 - 24 / scale, 6 / scale, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.stroke();
 
-      const handleSize = 8.5 / scale;
-      const offset = 4 / scale;
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = outlineColor;
-      ctx.lineWidth = 1.5 / scale;
+        const handleSize = 8.5 / scale;
+        const offset = 4 / scale;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = outlineColor;
+        ctx.lineWidth = 1.5 / scale;
 
-      ctx.fillRect(-w / 2 - offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(-w / 2 - offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(-w / 2 - offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(-w / 2 - offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
 
-      ctx.fillRect(w / 2 + offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(w / 2 + offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(w / 2 + offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(w / 2 + offset - handleSize / 2, -h / 2 - offset - handleSize / 2, handleSize, handleSize);
 
-      ctx.fillRect(w / 2 + offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(w / 2 + offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(w / 2 + offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(w / 2 + offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
 
-      ctx.fillRect(-w / 2 - offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
-      ctx.strokeRect(-w / 2 - offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
+        ctx.fillRect(-w / 2 - offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(-w / 2 - offset - handleSize / 2, h / 2 + offset - handleSize / 2, handleSize, handleSize);
+      }
     } else {
       ctx.strokeRect(-w / 2 - 2 / scale, -h / 2 - 2 / scale, w + 4 / scale, h + 4 / scale);
     }

@@ -28,15 +28,15 @@ export function useKeyboardShortcuts() {
   } = useUiStore();
   const { elements, setTabs, activeTabId, locks } = useCanvasStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
-  const { notify } = useNotificationStore();
+  const { notify, confirmDialog } = useNotificationStore();
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
+      if (confirmDialog || showShortcutsModal || showSavesModal) {
         return;
       }
 
-      if (showShortcutsModal || showSavesModal) {
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
         return;
       }
 
@@ -124,7 +124,12 @@ export function useKeyboardShortcuts() {
           return !lockHolderId || lockHolderId === socket.id;
         });
         if (unlockedIds.length === 0) {
-          notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+          notify({
+            type: 'warning',
+            message: selectedElementIds.length === 1
+              ? 'This item is locked — unlock it in Layers first.'
+              : 'Selected items are locked — unlock them in Layers first.',
+          });
           return;
         }
         const elementsToDelete = unlockedIds
@@ -148,7 +153,12 @@ export function useKeyboardShortcuts() {
             setSelectedElementIds((prev) => prev.filter((id) => !unlockedIds.includes(id)));
             pushHistoryAction({ type: 'delete', elements: elementsToDelete, tabId: activeTabId });
           } else {
-            notify({ type: 'error', message: "Couldn't delete the selected items." });
+            notify({
+              type: 'error',
+              message: unlockedIds.length === 1
+                ? "Couldn't delete the selected item."
+                : "Couldn't delete the selected items.",
+            });
           }
         });
         return;
@@ -170,7 +180,12 @@ export function useKeyboardShortcuts() {
           return !holder || holder === socket.id;
         });
         if (movableIds.length === 0) {
-          notify({ type: 'warning', message: 'Selected items are locked.' });
+          notify({
+            type: 'warning',
+            message: selectedElementIds.length === 1
+              ? 'This item is locked.'
+              : 'Selected items are locked.',
+          });
           return;
         }
 
@@ -268,6 +283,7 @@ export function useKeyboardShortcuts() {
     locks,
     selectedElementIds,
     setSelectedElementIds,
+    confirmDialog,
     notify,
   ]);
 }

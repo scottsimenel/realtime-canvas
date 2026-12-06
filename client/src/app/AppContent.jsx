@@ -103,7 +103,7 @@ export default function AppContent({
     handleOverwriteSave,
     handleLoadSave,
     handleDeleteSave
-  } = useSaveEvents();
+  } = useSaveEvents({ setUsers });
 
   useSocketConnection({
     joined,
@@ -317,8 +317,8 @@ export default function AppContent({
   }, [currentUser, setCurrentUser, setUsers, setActiveRolls, setRollHistory, socketRef, notify]);
 
 
-  const handleRollDice = useCallback(() => {
-    storeRollDice(currentUser?.color);
+  const handleRollDice = useCallback((modifierOverride) => {
+    storeRollDice(currentUser?.color, modifierOverride);
   }, [storeRollDice, currentUser]);
 
   const handleReroll = useCallback((roll) => {

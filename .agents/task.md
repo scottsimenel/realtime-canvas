@@ -246,3 +246,29 @@
 - `[x]` 31.1 Create `client/src/lib/dice.js` + unit tests; extend `shared/protocol.js`, `server/handlers/diceHandler.js` (+ `diceHandler.test.js`), `diceStore.js`, and `AppContent.jsx` with clamped `[-99, 99]` integer roll modifiers included in `totalSum`.
 - `[x]` 31.2 Overhaul `DiceRollerWidget.jsx`, `ActiveRollsIndicator.jsx`, and `DieIcon.jsx` (ARIA dialog/roles, Escape & click-outside dismiss, Enter to roll, 1-click re-roll, mobile inline breakdown, dismissible roll toast, `clampPopoverPosition`, Glossary copy).
 - `[x]` 31.3 Fix `useRoomReset.js` / `useKeyboardShortcuts.js` relative imports, document new modules in `STRUCTURE.md`, pass full lint/test/build/syntax checks, sync artifacts, and push Pass 1.
+
+## 📦 WS32 — Pass 2: Server Copy, Save-Load Sync, History Safety & State Hygiene
+- `[x]` 32.1 Sanitize `/api/rooms` error response in `server/server.js` and align server socket error strings (`connectionHandler.js`, `tabHandler.js`, `elementHandler.js`) with canonical glossary.
+- `[x]` 32.2 Reassign stale `user.activeTabId` on `registry.loadState` (+ `roomManager.test.js` coverage), broadcast `users` in `ROOM_STATE_LOADED`, sync `users` in `useSaveEvents.js`, and update load toast wording.
+- `[x]` 32.3 Sync profile edits back to Lobby inputs on `handleLeaveRoom` (`App.jsx`), reset `canvasStore` (`resetCanvasState`) & `isInspectorFocused` in `useRoomReset.js`, and clear `useDiceEvents` timers on unmount.
+- `[x]` 32.4 Add `pruneTabHistory`, target-board validation, `prevActiveTabId` error restore, and full ack rollback branches in `historyStore.js` (+ `useTabEvents.js`, `useTabs.js`, `historyStore.test.js`).
+- `[x]` 32.5 Add offline guards to `uploadStore.js` asset/folder mutations, persist `restoreAllHiddenAssets` to `localStorage`, and lift `useElementActions.js` side-effects out of `setElements` updaters.
+
+## 📦 WS33 — Pass 2: Lock Enforcement, Undo Grouping, Escape Cancels & Canvas Polish
+- `[x]` 33.1 Enforce `properties.locked` across `CanvasRenderer.js` (suppress handles), `Canvas.jsx` (single/group drag & resize guards), `useSelectionActions.js`, and `InspectorWidget.jsx` (banner + disabled controls).
+- `[x]` 33.2 Fix `InspectorWidget` slider pointer-up lock leak, async `TooltipInspector` undo history via `elementsRef`, ack rollback on `ELEMENT_UPDATE`, Escape-blur commits (`InspectorWidget`, `TooltipInspector`, `LeftSidebar`), distance unit snapback, and `role="checkbox"` on mixed multi-select toggles.
+- `[x]` 33.3 Dedupe in-flight `getOrLoadImage` loads, track eraser `elementsRef` splits for accurate `elementsAfter`, guard Space panning on ARIA controls, and fix singular/plural item messages & canonical copy.
+
+## 📦 WS34 — Pass 2: Modal/Shortcut Isolation, Inert Hidden UI, Focus Rings & Reduced Motion
+- `[x]` 34.1 Isolate `Escape` and focus traps between `ConfirmDialog` and `SavesModal`, block global shortcuts (`useKeyboardShortcuts`, `useZenModeShortcut`) when any modal is open, and remove redundant `Auto` pill beside `'Auto-save'`.
+- `[x]` 34.2 Mark closed sidebars, collapsed drawer bodies, and Focus-mode Header/Tabs with `inert`, `aria-hidden`, and `invisible`.
+- `[x]` 34.3 Add `focus-within` rings to all `opacity-0` color/file controls, keep `ToastContainer` `aria-live="polite"` mounted permanently, and disable 3D dice / spin / pulse motion under `prefers-reduced-motion`.
+
+## 📦 WS35 — Pass 2: Semantic Controls, Touch Layout, Luminance Contrast & Mobile Polish
+- `[x]` 35.1 Add `getContrastingTextColor` (+ tests) for user-colored badges/avatars/cursors across `Canvas`, `CanvasRenderer`, `TabButton`, and `Lobby`; fix `DieIcon` and `ShortcutsModal` contrast.
+- `[x]` 35.2 Replace clickable `<div>` containers wrapping nested buttons in `Lobby`, `TabButton`/`CanvasTabsBar` (+ arrow-key tablist nav), `RightSidebar` layers (+ `F2`/Pencil rename button), `LeftSidebar` folders, and `DiceRollerWidget` roll rows, with focus restoration after inline edits.
+- `[x]` 35.3 Move coarse/touch image card controls below thumbnails in `LeftSidebar`, add `"No matching images."` + `"Clear filters"` empty state, fix `< 430px` `Header` and `< 400px` `ActiveRollsIndicator` overflow, and pass clamped `modifierOverride` on `DiceRollerWidget` `Enter`/Roll.
+
+## 📦 WS36 — Pass 2 Verification, Git Push & Pass 3 Re-Audit
+- `[x]` 36.1 Pass ESLint (0 errors), Vitest (19/19 files, 126/126 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
+- `[x]` 36.2 Sync artifacts, commit & push Pass 2, and run Pass 3 3-way re-audits.

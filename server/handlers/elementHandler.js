@@ -65,7 +65,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     }
 
     if (!elementId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Element ID is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Item not specified.' });
       return;
     }
 
@@ -82,7 +82,7 @@ export function registerElementHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') {
         callback({
           success: false,
-          error: 'Element is locked by another user',
+          error: 'This item is being edited by another user.',
           lockedBy: currentHolder
         });
       }
@@ -111,7 +111,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     }
 
     if (!elementId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Element ID is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Item not specified.' });
       return;
     }
 
@@ -123,7 +123,7 @@ export function registerElementHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') callback({ success: true });
     } else {
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'You do not hold the lock for this element' });
+        callback({ success: false, error: 'You do not hold the lock for this item.' });
       }
     }
   });
@@ -157,7 +157,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     }
 
     if (!elementId || !updates) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Missing parameters' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Missing update details.' });
       return;
     }
 
@@ -176,7 +176,7 @@ export function registerElementHandlers(io, socket, roomManager) {
       }
     } else {
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'Update denied: Element locked by another user or not found' });
+        callback({ success: false, error: 'Could not update item: it may be locked or deleted.' });
       }
     }
   });
@@ -190,13 +190,13 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { room, registry } = getRoomContext();
     const targetTabId = tabId || 'tab-default';
     if (!element || !element.id || !element.type) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Invalid element schema' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not add that item.' });
       return;
     }
 
     const createdElement = registry.createElement(targetTabId, element);
     if (!createdElement) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Failed to create element' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not add that item to the board.' });
       return;
     }
 
@@ -219,7 +219,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { asset } = data || {};
     const { room, registry } = getRoomContext();
     if (!asset || !asset.id || !asset.url) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Invalid asset schema' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not add that image.' });
       return;
     }
 
@@ -243,13 +243,13 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { assetId } = data || {};
     const { room, registry } = getRoomContext();
     if (!assetId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'No assetId provided' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Image not specified.' });
       return;
     }
 
     const deletedAsset = registry.deleteAsset(assetId);
     if (!deletedAsset) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Asset not found in registry' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That image could not be found.' });
       return;
     }
 
@@ -425,13 +425,13 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { assetId, folderId } = data || {};
     const { room, registry } = getRoomContext();
     if (!assetId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'assetId is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Image not specified.' });
       return;
     }
 
     const updatedAsset = registry.moveAsset(assetId, folderId);
     if (!updatedAsset) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Asset not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That image could not be found.' });
       return;
     }
 
@@ -468,7 +468,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     }
 
     if (!elementId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Element ID is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Item not specified.' });
       return;
     }
 
@@ -480,7 +480,7 @@ export function registerElementHandlers(io, socket, roomManager) {
       if (typeof callback === 'function') callback({ success: true });
     } else {
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'Delete denied: Element locked by another user or not found' });
+        callback({ success: false, error: 'Could not delete item: it may be locked or deleted.' });
       }
     }
   });
@@ -493,7 +493,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { room, registry } = getRoomContext();
     const targetTabId = tabId || 'tab-default';
     if (!orderedIds || !Array.isArray(orderedIds)) {
-      if (typeof callback === 'function') callback({ success: false, error: 'orderedIds array is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Layer order list is required.' });
       return;
     }
 
@@ -517,7 +517,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     const updatedSettings = registry.updateRoomSettings(targetTabId, updates || {});
 
     if (!updatedSettings) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Tab not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That board could not be found.' });
       return;
     }
 

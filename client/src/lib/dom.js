@@ -200,3 +200,26 @@ export function degToRad(degrees) {
   const safe = Number.isFinite(degrees) ? degrees : 0;
   return ((safe % 360) * Math.PI) / 180;
 }
+
+/**
+ * Returns '#0f172a' (dark slate) or '#ffffff' depending on WCAG relative luminance
+ * of the given hex background color so text overlays maintain legible contrast.
+ * @param {string} hexColor
+ * @returns {'#0f172a'|'#ffffff'}
+ */
+export function getContrastingTextColor(hexColor) {
+  if (typeof hexColor !== 'string') return '#ffffff';
+  const cleaned = hexColor.trim().replace(/^#/, '');
+  const full = cleaned.length === 3
+    ? cleaned.split('').map((c) => c + c).join('')
+    : cleaned;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#ffffff';
+
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+
+  const linearize = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+  return luminance > 0.35 ? '#0f172a' : '#ffffff';
+}

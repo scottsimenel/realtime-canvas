@@ -11,7 +11,7 @@ import { useNotificationStore } from '../../state/notificationStore.js';
 /**
  * Hook to manage collaborative room save list operations and state loading events.
  */
-export function useSaveEvents() {
+export function useSaveEvents({ setUsers } = {}) {
   const { setTabs, setActiveTabId } = useCanvasStore();
   const { setAssets, setFolders } = useUploadStore();
   const { setSelectedElementIds } = useSelectionStore();
@@ -165,7 +165,7 @@ export function useSaveEvents() {
   useEffect(() => {
     const s = getSocket();
 
-    const onRoomStateLoaded = ({ tabs, assets, folders }) => {
+    const onRoomStateLoaded = ({ tabs, assets, folders, users }) => {
       const formattedTabs = (tabs || []).map((tab) => ({
         ...tab,
         locks: locksArrayToMap(tab.locks),
@@ -173,6 +173,9 @@ export function useSaveEvents() {
       setTabs(formattedTabs);
       setAssets(assets || []);
       setFolders(folders || []);
+      if (Array.isArray(users) && typeof setUsers === 'function') {
+        setUsers(users);
+      }
 
       setActiveTabId((prev) => {
         if (formattedTabs.some((t) => t.id === prev)) {
@@ -186,7 +189,7 @@ export function useSaveEvents() {
       setSelectedElementIds([]);
       notify({
         type: 'info',
-        message: 'Save loaded — board updated for everyone in this room.',
+        message: 'Save loaded — room updated for everyone in this room.',
         duration: 3500,
       });
     };
@@ -196,7 +199,7 @@ export function useSaveEvents() {
     return () => {
       s.off(EVENTS.ROOM_STATE_LOADED, onRoomStateLoaded);
     };
-  }, [setTabs, setAssets, setFolders, setActiveTabId, setHistory, setRedoStack, setSelectedElementIds, notify]);
+  }, [setTabs, setAssets, setFolders, setActiveTabId, setHistory, setRedoStack, setSelectedElementIds, setUsers, notify]);
 
   return {
     saves,

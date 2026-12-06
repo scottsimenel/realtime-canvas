@@ -60,7 +60,7 @@ export function DiceProvider({ children }) {
     }
   }, []);
 
-  const handleRollDice = useCallback((currentUserColor) => {
+  const handleRollDice = useCallback((currentUserColor, modifierOverride) => {
     const socket = getSocket();
     if (!socket || !socket.connected) {
       notify({ type: 'warning', message: 'Offline — cannot roll dice while reconnecting.' });
@@ -74,7 +74,8 @@ export function DiceProvider({ children }) {
       }))
       .filter((g) => g.count > 0);
 
-    const parsedMod = parseInt(modifier, 10);
+    const rawMod = modifierOverride !== undefined ? modifierOverride : modifier;
+    const parsedMod = parseInt(rawMod, 10);
     const safeModifier = Number.isFinite(parsedMod) ? Math.max(-99, Math.min(99, parsedMod)) : 0;
 
     socket.emit(EVENTS.DICE_ROLL, {

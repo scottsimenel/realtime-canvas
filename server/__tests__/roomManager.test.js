@@ -233,4 +233,24 @@ describe('RoomManager & Multi-Room Isolation Tests', () => {
     assert.strictEqual(reg.folders.get('p-1').parentId, null);
     assert.strictEqual(reg.folders.get('c-1').parentId, 'p-1');
   });
+
+  it('reassigns users whose activeTabId is absent after loadState', () => {
+    const manager = new RoomManager();
+    const reg = manager.getOrCreateRoom(testRoomA);
+
+    const saveRes = reg.saveState('Baseline Save');
+    assert.ok(saveRes.id);
+
+    reg.createTab('temp-board', 'Temp Board');
+    const userState = reg.joinRoom('sock-load-test', 'Loader', '#3b82f6');
+    reg.switchUserTab('sock-load-test', 'temp-board');
+    assert.strictEqual(reg.users.get('sock-load-test').activeTabId, 'temp-board');
+
+    const loaded = reg.loadState(saveRes.id);
+    assert.strictEqual(loaded, true);
+    assert.strictEqual(reg.tabs.has('temp-board'), false);
+    const firstLoadedTabId = reg.tabs.keys().next().value;
+    assert.strictEqual(reg.users.get('sock-load-test').activeTabId, firstLoadedTabId);
+    assert.ok(userState);
+  });
 });

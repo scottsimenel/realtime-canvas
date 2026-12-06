@@ -114,6 +114,9 @@ export default function App() {
 
   const handleLeaveRoom = useCallback(() => {
     const clearUrlAndReset = () => {
+      const latest = loadSavedProfile(nameInput, colorInput);
+      setNameInput(latest.name);
+      setColorInput(latest.color);
       resetRoomState();
       setJoined(false);
       try {
@@ -132,7 +135,7 @@ export default function App() {
     } else {
       clearUrlAndReset();
     }
-  }, [resetRoomState]);
+  }, [resetRoomState, nameInput, colorInput]);
 
   if (!joined) {
     return (

@@ -53,6 +53,7 @@ export default function LeftSidebar({
     activeFilter,
     setActiveFilter,
     setUploadError,
+    restoreAllHiddenAssets,
     handleRenameAsset,
     handleDeleteAsset,
     folders,
@@ -117,6 +118,23 @@ export default function LeftSidebar({
   const [prevGridLineWidth, setPrevGridLineWidth] = useState(roomSettings?.gridLineWidth);
   const sliderThrottleRef = useRef(0);
   const pendingSliderTimeoutRef = useRef(null);
+  const boardDimensionEscapeRef = useRef(false);
+  const folderButtonRefs = useRef(new Map());
+  const folderNameEscapeRef = useRef(false);
+  const scaleUnitEscapeRef = useRef(false);
+
+  const [scaleUnitDraft, setScaleUnitDraft] = useState(roomSettings?.gridScaleUnit ?? 'ft');
+  const [prevScaleUnit, setPrevScaleUnit] = useState(roomSettings?.gridScaleUnit);
+  if (roomSettings?.gridScaleUnit !== prevScaleUnit) {
+    setPrevScaleUnit(roomSettings?.gridScaleUnit);
+    setScaleUnitDraft(roomSettings?.gridScaleUnit ?? 'ft');
+  }
+
+  const restoreFolderFocus = (folderId) => {
+    setTimeout(() => {
+      folderButtonRefs.current.get(folderId)?.focus();
+    }, 0);
+  };
 
   if (roomSettings?.gridSize !== prevGridSize) {
     setPrevGridSize(roomSettings?.gridSize);
@@ -197,6 +215,12 @@ export default function LeftSidebar({
   };
 
   const saveFolderRename = (folderId) => {
+    if (folderNameEscapeRef.current) {
+      folderNameEscapeRef.current = false;
+      setEditingFolderId(null);
+      setEditingFolderName('');
+      return;
+    }
     if (editingFolderId !== folderId) return;
     const trimmed = editingFolderName.trim();
     const current = (folders || []).find((f) => f.id === folderId);
@@ -398,110 +422,189 @@ export default function LeftSidebar({
         e.dataTransfer.setData('application/json', JSON.stringify(payload));
         e.dataTransfer.effectAllowed = 'copyMove';
       }}
-      className="group relative h-24 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition cursor-grab active:cursor-grabbing"
+      className="group relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition cursor-grab active:cursor-grabbing flex flex-col"
     >
-      {/* Primary clickable spawn thumbnail (sibling to overlay controls, no nested buttons) */}
-      <button
-        type="button"
-        onClick={() => handleSpawnImage(img.url)}
-        aria-label={`Add ${img.name} to board`}
-        className="w-full h-full text-left p-0 bg-transparent border-0 cursor-pointer block"
-      >
-        <img
-          src={getFullUrl(img.url)}
-          alt={img.name}
-          className="w-full h-full object-cover opacity-65 group-hover:opacity-90 transition duration-300 pointer-events-none"
-        />
-      </button>
-
-      {/* Bottom Label & Inline Rename */}
-      {editingAssetId === img.id ? (
-        <div className="absolute inset-x-0 bottom-0 bg-slate-950/95 p-1 z-30 flex gap-1 pointer-events-auto">
-          <input
-            type="text"
-            aria-label="Image name"
-            maxLength={40}
-            value={editingAssetName}
-            onChange={(e) => setEditingAssetName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                saveAssetRename(img.id);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setEditingAssetId(null);
-                setEditingAssetName('');
-              }
-            }}
-            onBlur={() => saveAssetRename(img.id)}
-            autoFocus
-            className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500"
-            onClick={(e) => e.stopPropagation()}
+      <div className="relative h-24 w-full">
+        {/* Primary clickable spawn thumbnail (sibling to overlay controls, no nested buttons) */}
+        <button
+          type="button"
+          onClick={() => handleSpawnImage(img.url)}
+          aria-label={`Add ${img.name} to board`}
+          className="w-full h-full text-left p-0 bg-transparent border-0 cursor-pointer block"
+        >
+          <img
+            src={getFullUrl(img.url)}
+            alt={img.name}
+            className="w-full h-full object-cover opacity-65 group-hover:opacity-90 transition duration-300 pointer-events-none"
           />
-        </div>
-      ) : (
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent flex items-end justify-between p-1.5 pointer-events-none">
-          <span className="text-[10px] font-bold text-slate-200 group-hover:text-white transition truncate max-w-[75%]">
-            {img.name}
-          </span>
+        </button>
+
+        {/* Bottom Label & Inline Rename */}
+        {editingAssetId === img.id ? (
+          <div className="absolute inset-x-0 bottom-0 bg-slate-950/95 p-1 z-30 flex gap-1 pointer-events-auto">
+            <input
+              type="text"
+              aria-label="Image name"
+              maxLength={40}
+              value={editingAssetName}
+              onChange={(e) => setEditingAssetName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  saveAssetRename(img.id);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setEditingAssetId(null);
+                  setEditingAssetName('');
+                }
+              }}
+              onBlur={() => saveAssetRename(img.id)}
+              autoFocus
+              className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        ) : (
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent flex items-end justify-between p-1.5 pointer-events-none">
+            <span className="text-[10px] font-bold text-slate-200 group-hover:text-white transition truncate max-w-[75%]">
+              {img.name}
+            </span>
+            {!img.isPreset && (
+              <button
+                type="button"
+                onClick={(e) => startEditingAsset(e, img)}
+                aria-label={`Rename ${img.name}`}
+                className="hidden [@media(hover:hover)]:flex pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 w-6 h-6 rounded items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer ml-1 z-20"
+                title="Rename image"
+              >
+                <Icon name="pencil" className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Desktop hover Overlay Controls (hidden on coarse touch screens to keep thumbnail clear) */}
+        <button
+          type="button"
+          onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: img.url, showBackground: true })}
+          aria-label={`Set ${img.name} as board background`}
+          className={`hidden [@media(hover:hover)]:flex absolute top-1.5 left-1.5 w-6 h-6 rounded-lg border text-slate-300 items-center justify-center active:scale-95 transition cursor-pointer z-10 ${
+            roomSettings.backgroundImageUrl === img.url
+              ? 'opacity-100 bg-sky-500 border-sky-400 text-white shadow-sm'
+              : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto bg-slate-900/90 border-slate-700 hover:bg-slate-800 hover:text-sky-400'
+          }`}
+          title="Set as board background"
+        >
+          <Icon name="image" className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleHideAsset(img.url)}
+          aria-label={`Hide ${img.name}`}
+          className="hidden [@media(hover:hover)]:flex absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
+          title="Hide image"
+        >
+          <Icon name="eye-off" className="w-3.5 h-3.5" />
+        </button>
+
+        {!img.isPreset && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              confirmPermanentAssetDelete(img);
+            }}
+            aria-label={`Delete ${img.name} permanently`}
+            className="hidden [@media(hover:hover)]:flex absolute top-1.5 right-8 w-6 h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
+            title="Delete permanently"
+          >
+            <Icon name="trash" className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {/* Quick folder selector (Desktop hover) */}
+        {!img.isPreset && folders && folders.length > 0 && editingAssetId !== img.id && (
+          <div className="hidden [@media(hover:hover)]:block absolute bottom-7 right-1.5 z-20 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition">
+            <select
+              aria-label={`Move ${img.name} to folder`}
+              value={img.folderId || ''}
+              onChange={(e) => {
+                e.stopPropagation();
+                const target = e.target.value || null;
+                if (target !== (img.folderId || null)) {
+                  handleMoveAsset(img.id, target);
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-0.5 max-w-[96px] cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400"
+              title="Move to folder"
+            >
+              <option value="">Main library</option>
+              {flattenedFolders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.indentPrefix}{f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Touch-friendly compact action strip below thumbnail on coarse/no-hover devices */}
+      <div className="flex [@media(hover:hover)]:hidden items-center justify-between gap-1 px-1.5 py-1 bg-slate-900/80 border-t border-slate-800/80">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: img.url, showBackground: true })}
+            aria-label={`Set ${img.name} as board background`}
+            className={`w-6 h-6 rounded flex items-center justify-center border cursor-pointer ${
+              roomSettings.backgroundImageUrl === img.url
+                ? 'bg-sky-500 border-sky-400 text-white'
+                : 'bg-slate-950 border-slate-800 text-slate-300'
+            }`}
+            title="Set as board background"
+          >
+            <Icon name="image" className="w-3 h-3" />
+          </button>
           {!img.isPreset && (
             <button
               type="button"
               onClick={(e) => startEditingAsset(e, img)}
               aria-label={`Rename ${img.name}`}
-              className="pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch-visible w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer ml-1 z-20"
+              className="w-6 h-6 rounded flex items-center justify-center bg-slate-950 border border-slate-800 text-slate-300 cursor-pointer"
               title="Rename image"
             >
               <Icon name="pencil" className="w-3 h-3" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => toggleHideAsset(img.url)}
+            aria-label={`Hide ${img.name}`}
+            className="w-6 h-6 rounded flex items-center justify-center bg-slate-950 border border-slate-800 text-slate-300 cursor-pointer"
+            title="Hide image"
+          >
+            <Icon name="eye-off" className="w-3 h-3" />
+          </button>
+          {!img.isPreset && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                confirmPermanentAssetDelete(img);
+              }}
+              aria-label={`Delete ${img.name} permanently`}
+              className="w-6 h-6 rounded flex items-center justify-center bg-slate-950 border border-slate-800 text-rose-300 cursor-pointer"
+              title="Delete permanently"
+            >
+              <Icon name="trash" className="w-3 h-3" />
+            </button>
+          )}
         </div>
-      )}
-
-      {/* Top Overlay Controls */}
-      <button
-        type="button"
-        onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: img.url, showBackground: true })}
-        aria-label={`Set ${img.name} as board background`}
-        className={`absolute top-1.5 left-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg border text-slate-300 flex items-center justify-center active:scale-95 transition cursor-pointer z-10 ${
-          roomSettings.backgroundImageUrl === img.url
-            ? 'opacity-100 bg-sky-500 border-sky-400 text-white shadow-sm'
-            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible bg-slate-900/90 border-slate-700 hover:bg-slate-800 hover:text-sky-400'
-        }`}
-        title="Set as board background"
-      >
-        <Icon name="image" className="w-3.5 h-3.5" />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => toggleHideAsset(img.url)}
-        aria-label={`Hide ${img.name}`}
-        className="absolute top-1.5 right-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible flex items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
-        title="Hide image"
-      >
-        <Icon name="eye-off" className="w-3.5 h-3.5" />
-      </button>
-
-      {!img.isPreset && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            confirmPermanentAssetDelete(img);
-          }}
-          aria-label={`Delete ${img.name} permanently`}
-          className="absolute top-1.5 right-9 sm:right-8 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible flex items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
-          title="Delete permanently"
-        >
-          <Icon name="trash" className="w-3.5 h-3.5" />
-        </button>
-      )}
-
-      {/* Quick folder selector */}
-      {!img.isPreset && folders && folders.length > 0 && editingAssetId !== img.id && (
-        <div className="absolute bottom-7 right-1.5 z-20 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible transition">
+        {!img.isPreset && folders && folders.length > 0 && editingAssetId !== img.id && (
           <select
             aria-label={`Move ${img.name} to folder`}
             value={img.folderId || ''}
@@ -512,9 +615,7 @@ export default function LeftSidebar({
                 handleMoveAsset(img.id, target);
               }
             }}
-            onClick={(e) => e.stopPropagation()}
-            className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-0.5 max-w-[96px] cursor-pointer focus:outline-none"
-            title="Move to folder"
+            className="text-[10px] bg-slate-950 border border-slate-800 text-slate-200 rounded px-1 py-0.5 max-w-[74px]"
           >
             <option value="">Main library</option>
             {flattenedFolders.map((f) => (
@@ -523,8 +624,8 @@ export default function LeftSidebar({
               </option>
             ))}
           </select>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 
@@ -559,9 +660,6 @@ export default function LeftSidebar({
       >
         {/* Folder Header */}
         <div
-          role="button"
-          tabIndex={0}
-          aria-expanded={!isCollapsed}
           draggable="true"
           onDragStart={(e) => {
             e.stopPropagation();
@@ -574,37 +672,35 @@ export default function LeftSidebar({
             e.dataTransfer.setData('application/json', JSON.stringify(payload));
             e.dataTransfer.effectAllowed = 'move';
           }}
-          onClick={() => toggleFolderCollapsed(folder.id)}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget || editingFolderId === folder.id) return;
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              toggleFolderCollapsed(folder.id);
-            }
-          }}
-          className="flex items-center justify-between p-2 bg-slate-950/40 hover:bg-slate-950/70 transition cursor-pointer select-none border-b border-slate-900/40"
+          className="flex items-center justify-between p-2 bg-slate-950/40 hover:bg-slate-950/70 transition select-none border-b border-slate-900/40 gap-1"
         >
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <Icon
-              name={isCollapsed ? 'chevron-right' : 'chevron-down'}
-              className="w-3.5 h-3.5 text-slate-400 shrink-0"
-            />
-            <Icon name="folder" className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            {editingFolderId === folder.id ? (
+          {editingFolderId === folder.id ? (
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <Icon
+                name={isCollapsed ? 'chevron-right' : 'chevron-down'}
+                className="w-3.5 h-3.5 text-slate-400 shrink-0"
+              />
+              <Icon name="folder" className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <input
                 type="text"
                 aria-label="Folder name"
                 maxLength={40}
                 value={editingFolderName}
+                onFocus={() => {
+                  folderNameEscapeRef.current = false;
+                }}
                 onChange={(e) => setEditingFolderName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     saveFolderRename(folder.id);
+                    restoreFolderFocus(folder.id);
                   } else if (e.key === 'Escape') {
                     e.preventDefault();
+                    folderNameEscapeRef.current = true;
                     setEditingFolderId(null);
                     setEditingFolderName('');
+                    restoreFolderFocus(folder.id);
                   }
                 }}
                 onBlur={() => saveFolderRename(folder.id)}
@@ -612,19 +708,35 @@ export default function LeftSidebar({
                 className="text-xs bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500 max-w-[120px]"
                 onClick={(e) => e.stopPropagation()}
               />
-            ) : (
+            </div>
+          ) : (
+            <button
+              ref={(node) => {
+                if (node) folderButtonRefs.current.set(folder.id, node);
+                else folderButtonRefs.current.delete(folder.id);
+              }}
+              type="button"
+              aria-expanded={!isCollapsed}
+              onClick={() => toggleFolderCollapsed(folder.id)}
+              className="flex items-center gap-1.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer rounded"
+            >
+              <Icon
+                name={isCollapsed ? 'chevron-right' : 'chevron-down'}
+                className="w-3.5 h-3.5 text-slate-400 shrink-0"
+              />
+              <Icon name="folder" className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <span className="text-xs font-bold text-slate-200 truncate max-w-[120px]" title={folder.name}>
                 {folder.name}
               </span>
-            )}
-            <span className="text-[10px] text-slate-400 font-bold shrink-0">
-              {isCollapsed && folder.children && folder.children.length > 0
-                ? `(${folderAssets.length} · ${subtreeAssetIds.length})`
-                : `(${folderAssets.length})`}
-            </span>
-          </div>
+              <span className="text-[10px] text-slate-400 font-bold shrink-0">
+                {isCollapsed && folder.children && folder.children.length > 0
+                  ? `(${folderAssets.length} · ${subtreeAssetIds.length})`
+                  : `(${folderAssets.length})`}
+              </span>
+            </button>
+          )}
 
-          <div className="flex items-center gap-0.5 pointer-events-auto">
+          <div className="flex items-center gap-0.5 pointer-events-auto shrink-0">
             {!isAtMaxDepth && (
               <button
                 type="button"
@@ -782,11 +894,13 @@ export default function LeftSidebar({
 
   return (
     <aside
+      inert={!showLeftSidebar}
+      aria-hidden={!showLeftSidebar}
       aria-label="Library"
       className={`group fixed left-3 right-3 sm:left-6 sm:right-auto sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showLeftSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
-          : 'opacity-0 -translate-x-10 scale-95 pointer-events-none'
+          : 'opacity-0 -translate-x-10 scale-95 pointer-events-none invisible'
       } ${
         leftPanelCollapsed ? '-translate-x-[calc(100%-24px)] opacity-80 hover:opacity-100 hover:border-sky-500/50' : 'translate-x-0'
       }`}
@@ -806,6 +920,11 @@ export default function LeftSidebar({
         </button>
       )}
 
+      <div
+        inert={leftPanelCollapsed}
+        aria-hidden={leftPanelCollapsed}
+        className="flex flex-col flex-1 min-h-0"
+      >
       {/* Header */}
       <div className="flex items-center justify-between mb-4 shrink-0">
         <h2 className="text-sm font-bold text-slate-200 uppercase tracking-widest">
@@ -942,7 +1061,7 @@ export default function LeftSidebar({
                     />
                   ))}
                   <div
-                    className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center"
+                    className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950"
                     title="Custom fill color"
                   >
                     <input
@@ -1009,7 +1128,7 @@ export default function LeftSidebar({
                         />
                       ))}
                       <div
-                        className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center"
+                        className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950"
                         title="Custom outline color"
                       >
                         <input
@@ -1139,7 +1258,7 @@ export default function LeftSidebar({
                   type="button"
                   onClick={() => setUploadError('')}
                   aria-label="Dismiss error"
-                  className="w-5 h-5 flex items-center justify-center rounded text-rose-300 hover:text-white hover:bg-rose-500/20 shrink-0 cursor-pointer"
+                  className="w-6 h-6 flex items-center justify-center rounded text-rose-300 hover:text-white hover:bg-rose-500/20 shrink-0 cursor-pointer"
                 >
                   <Icon name="x" className="w-3 h-3" />
                 </button>
@@ -1180,7 +1299,7 @@ export default function LeftSidebar({
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="Clear image search"
-                      className="absolute right-2 top-1.5 w-5 h-5 flex items-center justify-center rounded text-slate-300 hover:text-white cursor-pointer"
+                      className="absolute right-1.5 top-1 w-6 h-6 flex items-center justify-center rounded text-slate-300 hover:text-white cursor-pointer"
                     >
                       <Icon name="x" className="w-3 h-3" />
                     </button>
@@ -1404,7 +1523,21 @@ export default function LeftSidebar({
                         }`}
                       >
                         {rootAssets.length === 0 ? (
-                          folders.length > 0 ? (
+                          searchQuery.trim() || activeFilter !== 'all' ? (
+                            <div className="text-xs text-slate-300 text-center py-5 px-3 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl space-y-2">
+                              <p>No matching images.</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSearchQuery('');
+                                  setActiveFilter('all');
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-semibold cursor-pointer transition"
+                              >
+                                Clear filters
+                              </button>
+                            </div>
+                          ) : folders.length > 0 ? (
                             <p className="text-[11px] text-slate-400 text-center py-2.5 italic">
                               No images outside folders
                             </p>
@@ -1440,8 +1573,12 @@ export default function LeftSidebar({
                     <button
                       type="button"
                       onClick={() => {
-                        setHiddenAssetUrls([]);
-                        setShowHiddenMode(false);
+                        if (typeof restoreAllHiddenAssets === 'function') {
+                          restoreAllHiddenAssets();
+                        } else {
+                          setHiddenAssetUrls([]);
+                          setShowHiddenMode(false);
+                        }
                       }}
                       className="text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer"
                     >
@@ -1475,7 +1612,7 @@ export default function LeftSidebar({
                     handleImageUpload(e.dataTransfer.files);
                   }
                 }}
-                className={`group relative border border-dashed rounded-xl p-4.5 text-center transition cursor-pointer flex flex-col items-center justify-center min-h-[100px] ${
+                className={`group relative border border-dashed rounded-xl p-4.5 text-center transition cursor-pointer flex flex-col items-center justify-center min-h-[100px] focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950 ${
                   isOverUploadDropzone
                     ? 'border-blue-500/80 bg-blue-500/10'
                     : 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
@@ -1633,12 +1770,23 @@ export default function LeftSidebar({
                           max="10000"
                           placeholder={activeVirtualDimensions.width}
                           value={boardWidthDraft}
+                          onFocus={() => {
+                            boardDimensionEscapeRef.current = false;
+                          }}
                           onChange={(e) => setBoardWidthDraft(e.target.value)}
-                          onBlur={() => commitBoardDimension('customBackgroundWidth', boardWidthDraft)}
+                          onBlur={() => {
+                            if (boardDimensionEscapeRef.current) {
+                              boardDimensionEscapeRef.current = false;
+                              setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+                            } else {
+                              commitBoardDimension('customBackgroundWidth', boardWidthDraft);
+                            }
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.currentTarget.blur();
                             } else if (e.key === 'Escape') {
+                              boardDimensionEscapeRef.current = true;
                               setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
                               e.currentTarget.blur();
                             }
@@ -1655,12 +1803,23 @@ export default function LeftSidebar({
                           max="10000"
                           placeholder={activeVirtualDimensions.height}
                           value={boardHeightDraft}
+                          onFocus={() => {
+                            boardDimensionEscapeRef.current = false;
+                          }}
                           onChange={(e) => setBoardHeightDraft(e.target.value)}
-                          onBlur={() => commitBoardDimension('customBackgroundHeight', boardHeightDraft)}
+                          onBlur={() => {
+                            if (boardDimensionEscapeRef.current) {
+                              boardDimensionEscapeRef.current = false;
+                              setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+                            } else {
+                              commitBoardDimension('customBackgroundHeight', boardHeightDraft);
+                            }
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.currentTarget.blur();
                             } else if (e.key === 'Escape') {
+                              boardDimensionEscapeRef.current = true;
                               setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
                               e.currentTarget.blur();
                             }
@@ -1831,7 +1990,7 @@ export default function LeftSidebar({
                         />
                       ))}
                       <div
-                        className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center hover:scale-110 active:scale-95 transition-all"
+                        className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center hover:scale-110 active:scale-95 focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950 transition-all"
                         title="Custom color"
                       >
                         <input
@@ -1849,7 +2008,7 @@ export default function LeftSidebar({
                   <div className="space-y-1.5 border-t border-slate-800/40 pt-3">
                     <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Measurement scale</span>
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 flex items-center gap-1.5 rounded-xl bg-slate-950/60 px-3 py-2 border border-slate-800/80">
+                      <div className="flex-1 flex items-center gap-1.5 rounded-xl bg-slate-950/60 px-3 py-2 border border-slate-800/80 focus-within:border-sky-500">
                         <span className="text-slate-300 text-xs select-none">{gridCellLabel}</span>
                         <input
                           type="text"
@@ -1866,17 +2025,41 @@ export default function LeftSidebar({
                               handleUpdateRoomSettings({ gridScaleNumber: 5 });
                             }
                           }}
-                          className="w-12 bg-transparent text-white text-xs font-medium focus:outline-none"
+                          className="w-12 bg-transparent text-white text-xs font-medium focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 rounded px-0.5"
                           placeholder="5"
                         />
                       </div>
-                      <div className="w-20 rounded-xl bg-slate-950/60 px-3 py-2 border border-slate-800/80">
+                      <div className="w-20 rounded-xl bg-slate-950/60 px-3 py-2 border border-slate-800/80 focus-within:border-sky-500">
                         <input
                           type="text"
                           aria-label="Distance unit"
-                          value={roomSettings.gridScaleUnit || 'ft'}
-                          onChange={(e) => handleUpdateRoomSettings({ gridScaleUnit: e.target.value })}
-                          className="w-full bg-transparent text-white text-xs font-medium focus:outline-none"
+                          value={scaleUnitDraft}
+                          onFocus={() => {
+                            scaleUnitEscapeRef.current = false;
+                          }}
+                          onChange={(e) => setScaleUnitDraft(e.target.value)}
+                          onBlur={() => {
+                            if (scaleUnitEscapeRef.current) {
+                              scaleUnitEscapeRef.current = false;
+                              setScaleUnitDraft(roomSettings?.gridScaleUnit ?? 'ft');
+                              return;
+                            }
+                            const nextUnit = scaleUnitDraft.trim() || 'ft';
+                            setScaleUnitDraft(nextUnit);
+                            if (nextUnit !== roomSettings?.gridScaleUnit) {
+                              handleUpdateRoomSettings({ gridScaleUnit: nextUnit });
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            } else if (e.key === 'Escape') {
+                              scaleUnitEscapeRef.current = true;
+                              setScaleUnitDraft(roomSettings?.gridScaleUnit ?? 'ft');
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          className="w-full bg-transparent text-white text-xs font-medium focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 rounded px-0.5"
                           placeholder="ft"
                           maxLength={10}
                         />
@@ -1925,6 +2108,7 @@ export default function LeftSidebar({
             />
           </div>
         )}
+      </div>
       </div>
     </aside>
   );

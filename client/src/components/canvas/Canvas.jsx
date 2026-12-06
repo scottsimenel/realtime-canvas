@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
-import { isEditableTarget } from '../../lib/dom.js';
+import { isEditableTarget, getContrastingTextColor } from '../../lib/dom.js';
 import { useUiStore } from '../../state/uiStore.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
 import {
@@ -410,12 +410,13 @@ export default function Canvas({
     return `${socketUrl}${path}`;
   }, []);
 
-  // Get image from cache or load it (allows retrying failed loads after 10s)
+  // Get image from cache or load it (dedupes in-flight loads and retries failed loads after 10s)
   const getOrLoadImage = useCallback((rawUrl) => {
     if (!rawUrl) return null;
     const url = getFullUrl(rawUrl);
     const cached = imageCache.current[url];
     if (cached) {
+      if (cached.loading) return null;
       if (cached.failedAt && Date.now() - cached.failedAt > 10000) {
         delete imageCache.current[url];
       } else {
@@ -423,6 +424,7 @@ export default function Canvas({
       }
     }
     const img = new Image();
+    imageCache.current[url] = { loading: true, img };
     img.src = url;
     img.onload = () => {
       imageCache.current[url] = img;
@@ -562,10 +564,14 @@ export default function Canvas({
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.code === 'Space') {
+        const activeEl = document.activeElement;
+        const activeRole = activeEl?.getAttribute?.('role');
         if (
           isEditableTarget(e.target) ||
-          isEditableTarget(document.activeElement) ||
-          document.activeElement?.tagName === 'BUTTON'
+          isEditableTarget(activeEl) ||
+          activeEl?.tagName === 'BUTTON' ||
+          activeEl?.tagName === 'A' ||
+          ['button', 'tab', 'switch', 'checkbox', 'menuitem'].includes(activeRole)
         ) {
           return;
         }
@@ -656,7 +662,7 @@ export default function Canvas({
           if (activeElement && !activeElement.properties?.locked) {
             const lockHolderId = locks[activeElement.id];
             const isLockedBySomeoneElse = lockHolderId && lockHolderId !== currentUser?.id;
-            if (!isLockedBySomeoneElse) {
+            if (!activeElement.properties?.locked && !isLockedBySomeoneElse) {
               const handle = getHandleAtCoords(coords.x, coords.y, activeElement, scale);
               if (handle) {
                 handleMouseDown(e);
@@ -1373,6 +1379,15 @@ export default function Canvas({
       if (bbox) {
         const handle = getGroupHandleAtCoords(coords.x, coords.y, bbox, scale);
         if (handle) {
+          const targetIds = selectedElementIds.filter((id) => {
+            const item = elements.find((el) => el.id === id);
+            return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
+          });
+          if (targetIds.length === 0) {
+            notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+            return;
+          }
+
           setDragState({
             mode: handle === 'rotate' ? 'group-rotate' : 'group-resize',
             handleType: handle,
@@ -1381,13 +1396,12 @@ export default function Canvas({
             initialMouseY: coords.y,
             initialElements: elements.map(el => ({ ...el, properties: { ...el.properties } })),
             lockedIds: [],
-            originalElements: selectedElementIds
+            originalElements: targetIds
               .map((id) => elements.find((el) => el.id === id))
               .filter(Boolean)
               .map((el) => JSON.parse(JSON.stringify(el))),
           });
 
-          const targetIds = selectedElementIds.filter(id => !locks[id] || locks[id] === currentUser?.id);
           socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
             if (response && response.success && response.lockedIds) {
               if (dragStateRef.current) {
@@ -1413,7 +1427,7 @@ export default function Canvas({
         const lockHolderId = locks[activeElement.id];
         const isLockedBySomeoneElse = lockHolderId && lockHolderId !== currentUser?.id;
 
-        if (!isLockedBySomeoneElse) {
+        if (!activeElement.properties?.locked && !isLockedBySomeoneElse) {
           const handle = getHandleAtCoords(coords.x, coords.y, activeElement, scale);
           if (handle) {
             setDragState({
@@ -1484,6 +1498,14 @@ export default function Canvas({
       }
 
       if (selectedElementIds.includes(element.id) && selectedElementIds.length > 1) {
+        const targetIds = selectedElementIds.filter((id) => {
+          const item = elements.find((el) => el.id === id);
+          return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
+        });
+        if (targetIds.length === 0) {
+          notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+          return;
+        }
         adjustElementsToFront?.(selectedElementIds);
         const bbox = getGroupBoundingBox(selectedElementIds, elements);
         if (bbox) {
@@ -1495,13 +1517,12 @@ export default function Canvas({
             offsetY: coords.y,
             initialElements: elements.map(el => ({ ...el, properties: { ...el.properties } })),
             lockedIds: [],
-            originalElements: selectedElementIds
+            originalElements: targetIds
               .map((id) => elements.find((el) => el.id === id))
               .filter(Boolean)
               .map((el) => JSON.parse(JSON.stringify(el))),
           });
 
-          const targetIds = selectedElementIds.filter(id => !locks[id] || locks[id] === currentUser?.id);
           socket.emit(EVENTS.ELEMENT_LOCK, { elementIds: targetIds, tabId }, (response) => {
             if (response && response.success && response.lockedIds) {
               if (dragStateRef.current) {
@@ -1604,7 +1625,8 @@ export default function Canvas({
       if (drag.mode === 'erase') {
         const socket = socketRef.current;
         const eraserRad = eraserSize / 2;
-        const elementsToErase = elements.filter(
+        const currentEls = elementsRef.current || [];
+        const elementsToErase = currentEls.filter(
           (el) => el.type === 'path' && checkEraserIntersectsPath(coords.x, coords.y, eraserRad, el)
         );
 
@@ -1626,10 +1648,12 @@ export default function Canvas({
             });
 
             if (toDeleteIds.length > 0) {
-              setElements((prev) => [
-                ...prev.filter((el) => !toDeleteIds.includes(el.id)),
+              const nextEls = [
+                ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
                 ...toCreateElements,
-              ]);
+              ];
+              elementsRef.current = nextEls;
+              setElements(nextEls);
               setSelectedElementIds((prev) =>
                 prev.filter((id) => !toDeleteIds.includes(id))
               );
@@ -1684,7 +1708,10 @@ export default function Canvas({
 
         const activeIds = drag.lockedIds.length > 0
           ? drag.lockedIds
-          : selectedElementIds.filter(id => !locks[id] || locks[id] === currentUser?.id);
+          : selectedElementIds.filter((id) => {
+              const item = drag.initialElements.find((el) => el.id === id);
+              return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
+            });
 
         updatesBatch = activeIds.map((id) => {
           const initEl = drag.initialElements.find(item => item.id === id);
@@ -1707,7 +1734,10 @@ export default function Canvas({
 
         const activeIds = drag.lockedIds.length > 0
           ? drag.lockedIds
-          : selectedElementIds.filter(id => !locks[id] || locks[id] === currentUser?.id);
+          : selectedElementIds.filter((id) => {
+              const item = drag.initialElements.find((el) => el.id === id);
+              return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
+            });
 
         updatesBatch = activeIds.map((id) => {
           const initEl = drag.initialElements.find(item => item.id === id);
@@ -1765,7 +1795,10 @@ export default function Canvas({
 
         const activeIds = drag.lockedIds.length > 0
           ? drag.lockedIds
-          : selectedElementIds.filter(id => !locks[id] || locks[id] === currentUser?.id);
+          : selectedElementIds.filter((id) => {
+              const item = drag.initialElements.find((el) => el.id === id);
+              return item && !item.properties?.locked && (!locks[id] || locks[id] === currentUser?.id);
+            });
 
         updatesBatch = activeIds.map((id) => {
           const initEl = drag.initialElements.find(item => item.id === id);
@@ -1995,7 +2028,8 @@ export default function Canvas({
       if (drag.mode === 'erase') {
         if (drag.deletedIds && drag.deletedIds.length === 0 && drag.startX !== undefined) {
           const eraserRad = eraserSize / 2;
-          const elementsToErase = elements.filter(
+          const currentEls = elementsRef.current || [];
+          const elementsToErase = currentEls.filter(
             (el) => el.type === 'path' && checkEraserIntersectsPath(drag.startX, drag.startY, eraserRad, el)
           );
 
@@ -2017,10 +2051,12 @@ export default function Canvas({
               });
 
               if (toDeleteIds.length > 0) {
-                setElements((prev) => [
-                  ...prev.filter((el) => !toDeleteIds.includes(el.id)),
+                const nextEls = [
+                  ...currentEls.filter((el) => !toDeleteIds.includes(el.id)),
                   ...toCreateElements,
-                ]);
+                ];
+                elementsRef.current = nextEls;
+                setElements(nextEls);
                 setSelectedElementIds((prev) =>
                   prev.filter((id) => !toDeleteIds.includes(id))
                 );
@@ -2041,11 +2077,12 @@ export default function Canvas({
         }
 
         if (pushHistoryAction && drag.deletedIds && drag.deletedIds.length > 0) {
+          const latestEls = elementsRef.current || [];
           const elementsBefore = drag.deletedIds
             .map((id) => drag.originalElementsMap.get(id))
             .filter(Boolean);
           const elementsAfter = drag.createdElements.filter((el) =>
-            elements.some((currentEl) => currentEl.id === el.id)
+            latestEls.some((currentEl) => currentEl.id === el.id)
           );
           pushHistoryAction({
             type: 'erase',
@@ -2275,7 +2312,7 @@ export default function Canvas({
                     <div className="flex justify-between items-center text-[10px] font-bold text-slate-300">
                       <span className="uppercase tracking-wider truncate max-w-[120px]">{tracker.label}</span>
                       <span className="font-mono text-slate-200">
-                        {val} <span className="text-slate-500">/</span> {max}
+                        {val} <span className="text-slate-400">/</span> {max}
                       </span>
                     </div>
                     <div className="w-full h-2 rounded bg-slate-900 overflow-hidden border border-slate-800/40">
@@ -2348,15 +2385,19 @@ export default function Canvas({
                   strokeLinejoin="round"
                 />
               </svg>
-              {showCursorNames && (
-                <div
-                  style={{ backgroundColor: user.color || '#f43f5e' }}
-                  className="ml-4 mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold text-white whitespace-nowrap shadow-md border border-white/20 flex items-center gap-1"
-                >
-                  <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>
-                  <span>{user.name}</span>
-                </div>
-              )}
+              {showCursorNames && (() => {
+                const bg = user.color || '#f43f5e';
+                const fg = getContrastingTextColor(bg);
+                return (
+                  <div
+                    style={{ backgroundColor: bg, color: fg }}
+                    className="ml-4 mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shadow-md border border-white/20 flex items-center gap-1"
+                  >
+                    <span style={{ backgroundColor: fg }} className="w-1.5 h-1.5 rounded-full animate-pulse"></span>
+                    <span>{user.name}</span>
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -2380,8 +2421,8 @@ export default function Canvas({
               }`}
               title={
                 isTabletopMode
-                  ? 'Tabletop mode: On — drag multiple pieces with touch (pinch zoom off)'
-                  : 'Tabletop mode — enable multi-touch piece dragging'
+                  ? 'Tabletop mode: On — drag multiple items with touch (pinch zoom off)'
+                  : 'Tabletop mode — enable multi-touch item dragging'
               }
             >
               <Icon name="touchscreen" className="w-4 h-4" />

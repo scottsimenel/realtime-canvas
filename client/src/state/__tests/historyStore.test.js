@@ -168,6 +168,10 @@ describe('historyStore behavioral unit tests', () => {
   });
 
   test('active tab switches when action tabId does not match current tabId', () => {
+    currentTabs = [
+      { id: 'tab-default', elements: [] },
+      { id: 'tab-custom', name: 'Board 2', elements: [] },
+    ];
     const store = getStoreInstance();
     store.pushHistoryAction({ type: 'create', tabId: 'tab-custom', elements: [{ id: 'el1' }] });
     
@@ -176,6 +180,17 @@ describe('historyStore behavioral unit tests', () => {
 
     expect(mockSetActiveTabId).toHaveBeenCalledWith('tab-custom');
     expect(mockSocket.emit).toHaveBeenCalledWith('tab-switch', { tabId: 'tab-custom' });
+  });
+
+  test('handleUndo skips and prunes entries whose target board no longer exists', () => {
+    const store = getStoreInstance();
+    store.pushHistoryAction({ type: 'create', tabId: 'tab-deleted', elements: [{ id: 'el1' }] });
+
+    const updatedStore = getStoreInstance();
+    updatedStore.handleUndo();
+
+    expect(mockSetActiveTabId).not.toHaveBeenCalled();
+    expect(mockSocket.emit).not.toHaveBeenCalled();
   });
 
   test('undo and redo round-trip for "create" action', () => {

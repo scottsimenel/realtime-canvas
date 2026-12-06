@@ -9,6 +9,7 @@ import {
   clampIntRange,
   radToDeg,
   degToRad,
+  getContrastingTextColor,
 } from '../dom.js';
 
 describe('dom helpers', () => {
@@ -50,5 +51,13 @@ describe('dom helpers', () => {
     expect(radToDeg(Math.PI)).toBe(180);
     expect(radToDeg(-Math.PI / 2)).toBe(270);
     expect(degToRad(180)).toBeCloseTo(Math.PI, 5);
+  });
+
+  test('getContrastingTextColor selects readable ink for light and dark hex colors', () => {
+    expect(getContrastingTextColor('#ffffff')).toBe('#0f172a');
+    expect(getContrastingTextColor('#f59e0b')).toBe('#0f172a');
+    expect(getContrastingTextColor('#1e293b')).toBe('#ffffff');
+    expect(getContrastingTextColor('#3b82f6')).toBe('#ffffff');
+    expect(getContrastingTextColor('invalid')).toBe('#ffffff');
   });
 });

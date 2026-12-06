@@ -1,4 +1,4 @@
-import { useState, useId } from 'react';
+import { useState, useId, useRef } from 'react';
 import Icon from '../common/Icon.jsx';
 import {
   newTrackerId,
@@ -25,6 +25,7 @@ function TrackerRow({
   const [maxDraft, setMaxDraft] = useState(
     tracker.max === undefined || tracker.max === null ? '' : String(tracker.max)
   );
+  const cancelOnBlurRef = useRef(false);
 
   const [prevTracker, setPrevTracker] = useState(tracker);
   if (
@@ -58,10 +59,16 @@ function TrackerRow({
           type="text"
           aria-label="Bar label"
           value={labelDraft}
-          onFocus={() => onStartTransform?.()}
+          onFocus={() => {
+            cancelOnBlurRef.current = false;
+            onStartTransform?.();
+          }}
           onChange={(e) => setLabelDraft(e.target.value)}
           onBlur={() => {
-            if (labelDraft !== tracker.label) {
+            if (cancelOnBlurRef.current) {
+              cancelOnBlurRef.current = false;
+              setLabelDraft(tracker.label || '');
+            } else if (labelDraft !== tracker.label) {
               onUpdate(tracker.id, { label: labelDraft });
             }
             onEndTransform?.();
@@ -70,6 +77,7 @@ function TrackerRow({
             if (e.key === 'Enter') {
               e.currentTarget.blur();
             } else if (e.key === 'Escape') {
+              cancelOnBlurRef.current = true;
               setLabelDraft(tracker.label || '');
               e.currentTarget.blur();
             }
@@ -82,21 +90,30 @@ function TrackerRow({
             type="number"
             aria-label={`${tracker.label || 'Bar'} current value`}
             value={valueDraft}
-            onFocus={() => onStartTransform?.()}
+            onFocus={() => {
+              cancelOnBlurRef.current = false;
+              onStartTransform?.();
+            }}
             onChange={(e) => setValueDraft(e.target.value)}
             onBlur={() => {
-              const parsed = parseInt(valueDraft, 10);
-              const nextVal = Number.isFinite(parsed) ? parsed : 0;
-              if (nextVal !== tracker.value) {
-                onUpdate(tracker.id, { value: nextVal });
+              if (cancelOnBlurRef.current) {
+                cancelOnBlurRef.current = false;
+                setValueDraft(String(tracker.value ?? 0));
+              } else {
+                const parsed = parseInt(valueDraft, 10);
+                const nextVal = Number.isFinite(parsed) ? parsed : 0;
+                if (nextVal !== tracker.value) {
+                  onUpdate(tracker.id, { value: nextVal });
+                }
+                setValueDraft(String(nextVal));
               }
-              setValueDraft(String(nextVal));
               onEndTransform?.();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.currentTarget.blur();
               } else if (e.key === 'Escape') {
+                cancelOnBlurRef.current = true;
                 setValueDraft(String(tracker.value ?? 0));
                 e.currentTarget.blur();
               }
@@ -109,21 +126,30 @@ function TrackerRow({
             type="number"
             aria-label={`${tracker.label || 'Bar'} maximum`}
             value={maxDraft}
-            onFocus={() => onStartTransform?.()}
+            onFocus={() => {
+              cancelOnBlurRef.current = false;
+              onStartTransform?.();
+            }}
             onChange={(e) => setMaxDraft(e.target.value)}
             onBlur={() => {
-              const parsed = parseInt(maxDraft, 10);
-              const nextMax = Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
-              if (nextMax !== tracker.max) {
-                onUpdate(tracker.id, { max: nextMax });
+              if (cancelOnBlurRef.current) {
+                cancelOnBlurRef.current = false;
+                setMaxDraft(String(tracker.max ?? 10));
+              } else {
+                const parsed = parseInt(maxDraft, 10);
+                const nextMax = Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
+                if (nextMax !== tracker.max) {
+                  onUpdate(tracker.id, { max: nextMax });
+                }
+                setMaxDraft(String(nextMax));
               }
-              setMaxDraft(String(nextMax));
               onEndTransform?.();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.currentTarget.blur();
               } else if (e.key === 'Escape') {
+                cancelOnBlurRef.current = true;
                 setMaxDraft(String(tracker.max ?? 10));
                 e.currentTarget.blur();
               }
@@ -154,7 +180,7 @@ function TrackerRow({
                 aria-label={`${label} bar color`}
                 aria-pressed={tracker.color === c}
                 onClick={() => onUpdate(tracker.id, { color: c })}
-                className={`w-4 h-4 rounded-full ${colorMap[c]} border transition cursor-pointer hover:scale-110 ${
+                className={`w-6 h-6 rounded-full ${colorMap[c]} border transition cursor-pointer hover:scale-110 ${
                   tracker.color === c ? 'border-white ring-1 ring-white/60 scale-110' : 'border-transparent'
                 }`}
                 title={label}
@@ -240,6 +266,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
   const [labelDraft, setLabelDraft] = useState(stat.label || '');
   const [valueDraft, setValueDraft] = useState(stat.value || '');
   const [prevStat, setPrevStat] = useState(stat);
+  const cancelOnBlurRef = useRef(false);
 
   if (stat.label !== prevStat.label || stat.value !== prevStat.value) {
     setPrevStat(stat);
@@ -253,10 +280,16 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
         type="text"
         aria-label="Stat label"
         value={labelDraft}
-        onFocus={() => onStartTransform?.()}
+        onFocus={() => {
+          cancelOnBlurRef.current = false;
+          onStartTransform?.();
+        }}
         onChange={(e) => setLabelDraft(e.target.value)}
         onBlur={() => {
-          if (labelDraft !== stat.label) {
+          if (cancelOnBlurRef.current) {
+            cancelOnBlurRef.current = false;
+            setLabelDraft(stat.label || '');
+          } else if (labelDraft !== stat.label) {
             onUpdate(stat.id, { label: labelDraft });
           }
           onEndTransform?.();
@@ -265,6 +298,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
           if (e.key === 'Enter') {
             e.currentTarget.blur();
           } else if (e.key === 'Escape') {
+            cancelOnBlurRef.current = true;
             setLabelDraft(stat.label || '');
             e.currentTarget.blur();
           }
@@ -276,10 +310,16 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
         type="text"
         aria-label="Stat value"
         value={valueDraft}
-        onFocus={() => onStartTransform?.()}
+        onFocus={() => {
+          cancelOnBlurRef.current = false;
+          onStartTransform?.();
+        }}
         onChange={(e) => setValueDraft(e.target.value)}
         onBlur={() => {
-          if (valueDraft !== stat.value) {
+          if (cancelOnBlurRef.current) {
+            cancelOnBlurRef.current = false;
+            setValueDraft(stat.value || '');
+          } else if (valueDraft !== stat.value) {
             onUpdate(stat.id, { value: valueDraft });
           }
           onEndTransform?.();
@@ -288,6 +328,7 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
           if (e.key === 'Enter') {
             e.currentTarget.blur();
           } else if (e.key === 'Escape') {
+            cancelOnBlurRef.current = true;
             setValueDraft(stat.value || '');
             e.currentTarget.blur();
           }
@@ -310,11 +351,13 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
 
 export default function TooltipInspector({
   element,
+  disabled = false,
   onChange,
   onStartTransform,
   onEndTransform,
 }) {
   const titleId = useId();
+  const titleCancelRef = useRef(false);
   const tooltip = element.properties?.tooltip || {
     enabled: false,
     title: '',
@@ -348,7 +391,10 @@ export default function TooltipInspector({
   };
 
   const handleTitleBlur = () => {
-    if (localTitle !== tooltip.title) {
+    if (titleCancelRef.current) {
+      titleCancelRef.current = false;
+      setLocalTitle(tooltip.title || '');
+    } else if (localTitle !== tooltip.title) {
       updateTooltip({ title: localTitle });
     }
     onEndTransform?.();
@@ -436,10 +482,13 @@ export default function TooltipInspector({
         <button
           type="button"
           role="switch"
+          disabled={disabled}
           aria-checked={!!tooltip.enabled}
           aria-label="Enable info card"
           onClick={() => updateTooltip({ enabled: !tooltip.enabled })}
-          className={`w-9 h-5 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
+          className={`w-9 h-5 rounded-full p-0.5 border transition-colors duration-200 flex items-center ${
+            disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+          } ${
             tooltip.enabled
               ? 'bg-sky-500 border-sky-600 justify-end'
               : 'bg-slate-950/80 border-slate-700 justify-start'
@@ -450,7 +499,7 @@ export default function TooltipInspector({
       </div>
 
       {tooltip.enabled && (
-        <div className="space-y-4">
+        <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
           <div>
             <label htmlFor={titleId} className="block text-[10px] font-semibold text-slate-300 uppercase tracking-wider mb-1 select-none">
               Title
@@ -459,13 +508,18 @@ export default function TooltipInspector({
               id={titleId}
               type="text"
               value={localTitle}
-              onFocus={() => onStartTransform?.()}
+              disabled={disabled}
+              onFocus={() => {
+                titleCancelRef.current = false;
+                onStartTransform?.();
+              }}
               onChange={(e) => setLocalTitle(e.target.value)}
               onBlur={handleTitleBlur}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  titleCancelRef.current = true;
                   setLocalTitle(tooltip.title || '');
                   e.currentTarget.blur();
                 }
@@ -552,7 +606,7 @@ export default function TooltipInspector({
               </div>
             )}
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   );

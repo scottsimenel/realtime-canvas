@@ -23,6 +23,12 @@ export function HistoryProvider({ children }) {
     setRedoStack([]);
   }, []);
 
+  const pruneTabHistory = useCallback((tabId) => {
+    if (!tabId) return;
+    setHistory((prev) => prev.filter((item) => (item.tabId || 'tab-default') !== tabId));
+    setRedoStack((prev) => prev.filter((item) => (item.tabId || 'tab-default') !== tabId));
+  }, []);
+
   const pushHistoryAction = useCallback((action) => {
     setHistory((prev) => {
       const next = [action, ...prev];
@@ -44,19 +50,30 @@ export function HistoryProvider({ children }) {
     }
 
     const targetTabId = action.tabId || 'tab-default';
+    const targetTab = (tabs || []).find((t) => t.id === targetTabId);
+    if (!targetTab) {
+      pruneTabHistory(targetTabId);
+      notify({ type: 'info', message: 'Cannot undo — that board no longer exists.', duration: 2800 });
+      return;
+    }
 
+    const prevActiveTabId = activeTabId;
     if (activeTabId !== targetTabId) {
       setActiveTabId(targetTabId);
       socket.emit(EVENTS.TAB_SWITCH, { tabId: targetTabId });
-      const targetTab = (tabs || []).find((t) => t.id === targetTabId);
-      if (targetTab) {
-        notify({ type: 'info', message: `Switched to "${targetTab.name}" to undo.`, duration: 2200 });
-      }
+      notify({ type: 'info', message: `Switched to "${targetTab.name}" to undo.`, duration: 2200 });
     }
 
+    let didFail = false;
     const restoreOnError = () => {
+      if (didFail) return;
+      didFail = true;
       setRedoStack((prev) => prev.filter((item) => item !== action));
       setHistory((prev) => [action, ...prev]);
+      if (prevActiveTabId && prevActiveTabId !== targetTabId && (tabs || []).some((t) => t.id === prevActiveTabId)) {
+        setActiveTabId(prevActiveTabId);
+        socket.emit(EVENTS.TAB_SWITCH, { tabId: prevActiveTabId });
+      }
       notify({ type: 'error', message: "Couldn't undo that action." });
     };
 
@@ -124,6 +141,8 @@ export function HistoryProvider({ children }) {
                   });
                 }, 50);
               }
+            } else {
+              restoreOnError();
             }
           });
         });
@@ -211,9 +230,13 @@ export function HistoryProvider({ children }) {
                       };
                     })
                   );
+                } else {
+                  restoreOnError();
                 }
               });
             });
+          } else {
+            restoreOnError();
           }
         });
         break;
@@ -254,7 +277,7 @@ export function HistoryProvider({ children }) {
 
     setRedoStack((prev) => [action, ...prev]);
     setHistory((prev) => prev.slice(1));
-  }, [history, tabs, activeTabId, setActiveTabId, setTabs, setSelectedElementIds, notify]);
+  }, [history, tabs, activeTabId, setActiveTabId, setTabs, setSelectedElementIds, pruneTabHistory, notify]);
 
   const handleRedo = useCallback(() => {
     if (redoStack.length === 0) return;
@@ -266,19 +289,30 @@ export function HistoryProvider({ children }) {
     }
 
     const targetTabId = action.tabId || 'tab-default';
+    const targetTab = (tabs || []).find((t) => t.id === targetTabId);
+    if (!targetTab) {
+      pruneTabHistory(targetTabId);
+      notify({ type: 'info', message: 'Cannot redo — that board no longer exists.', duration: 2800 });
+      return;
+    }
 
+    const prevActiveTabId = activeTabId;
     if (activeTabId !== targetTabId) {
       setActiveTabId(targetTabId);
       socket.emit(EVENTS.TAB_SWITCH, { tabId: targetTabId });
-      const targetTab = (tabs || []).find((t) => t.id === targetTabId);
-      if (targetTab) {
-        notify({ type: 'info', message: `Switched to "${targetTab.name}" to redo.`, duration: 2200 });
-      }
+      notify({ type: 'info', message: `Switched to "${targetTab.name}" to redo.`, duration: 2200 });
     }
 
+    let didFail = false;
     const restoreRedoOnError = () => {
+      if (didFail) return;
+      didFail = true;
       setHistory((prev) => prev.filter((item) => item !== action));
       setRedoStack((prev) => [action, ...prev]);
+      if (prevActiveTabId && prevActiveTabId !== targetTabId && (tabs || []).some((t) => t.id === prevActiveTabId)) {
+        setActiveTabId(prevActiveTabId);
+        socket.emit(EVENTS.TAB_SWITCH, { tabId: prevActiveTabId });
+      }
       notify({ type: 'error', message: "Couldn't redo that action." });
     };
 
@@ -364,6 +398,8 @@ export function HistoryProvider({ children }) {
                   : t
               )
             );
+          } else {
+            restoreRedoOnError();
           }
         });
         break;
@@ -397,9 +433,13 @@ export function HistoryProvider({ children }) {
                         : t
                     )
                   );
+                } else {
+                  restoreRedoOnError();
                 }
               });
             });
+          } else {
+            restoreRedoOnError();
           }
         });
         break;
@@ -440,7 +480,7 @@ export function HistoryProvider({ children }) {
 
     setHistory((prev) => [action, ...prev]);
     setRedoStack((prev) => prev.slice(1));
-  }, [redoStack, tabs, activeTabId, setActiveTabId, setTabs, setSelectedElementIds, notify]);
+  }, [redoStack, tabs, activeTabId, setActiveTabId, setTabs, setSelectedElementIds, pruneTabHistory, notify]);
 
   const value = {
     history,
@@ -450,7 +490,8 @@ export function HistoryProvider({ children }) {
     pushHistoryAction,
     handleUndo,
     handleRedo,
-    clearHistory
+    clearHistory,
+    pruneTabHistory
   };
 
   return createElement(HistoryContext.Provider, { value }, children);

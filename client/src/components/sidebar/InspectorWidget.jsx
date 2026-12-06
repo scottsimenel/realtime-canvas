@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import TooltipInspector from './TooltipInspector.jsx';
 import Icon from '../common/Icon.jsx';
 import { formatPercent, clampIntRange, radToDeg, degToRad } from '../../lib/dom.js';
@@ -38,8 +38,10 @@ function InspectorWidgetContent({
   const heightId = useId();
   const rotationId = useId();
   const shapeId = useId();
+  const escapeCancelRef = useRef(false);
 
   const selectedElements = elements.filter((el) => selectedElementIds.includes(el.id));
+  const allBoardLocked = selectedElements.length > 0 && selectedElements.every((el) => el.properties?.locked);
   const shapesSelected = selectedElements.filter(
     (el) => ['rectangle', 'circle', 'triangle', 'star', 'hexagon'].includes(el.type)
   );
@@ -144,6 +146,15 @@ function InspectorWidgetContent({
           </span>
         </div>
 
+        {allBoardLocked && (
+          <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
+            <Icon name="lock" className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>Locked on board — unlock in Layers to edit.</span>
+          </div>
+        )}
+
+        <fieldset disabled={allBoardLocked} className="space-y-4 disabled:opacity-60">
+
         {/* Width & Height Inputs */}
         <div className="grid grid-cols-2 gap-3.5">
           <div>
@@ -157,26 +168,29 @@ function InspectorWidgetContent({
               max="2000"
               value={inputWidth}
               placeholder={selectedElementIds.length > 1 && inputWidth === '' ? 'Mixed' : 'Width'}
-              onFocus={handleStartInspectorTransform}
+              onFocus={() => {
+                escapeCancelRef.current = false;
+                handleStartInspectorTransform();
+              }}
               onBlur={() => {
-                commitWidth();
+                if (escapeCancelRef.current) {
+                  escapeCancelRef.current = false;
+                  syncWidthInput();
+                } else {
+                  commitWidth();
+                }
                 handleEndInspectorTransform();
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  escapeCancelRef.current = true;
                   syncWidthInput();
                   e.currentTarget.blur();
                 }
               }}
-              onChange={(e) => {
-                setInputWidth(e.target.value);
-                const val = parseInt(e.target.value, 10);
-                if (Number.isFinite(val) && val >= 10 && val <= 2000) {
-                  handleInspectorChange({ width: val });
-                }
-              }}
+              onChange={(e) => setInputWidth(e.target.value)}
               className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
             />
           </div>
@@ -191,26 +205,29 @@ function InspectorWidgetContent({
               max="2000"
               value={inputHeight}
               placeholder={selectedElementIds.length > 1 && inputHeight === '' ? 'Mixed' : 'Height'}
-              onFocus={handleStartInspectorTransform}
+              onFocus={() => {
+                escapeCancelRef.current = false;
+                handleStartInspectorTransform();
+              }}
               onBlur={() => {
-                commitHeight();
+                if (escapeCancelRef.current) {
+                  escapeCancelRef.current = false;
+                  syncHeightInput();
+                } else {
+                  commitHeight();
+                }
                 handleEndInspectorTransform();
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  escapeCancelRef.current = true;
                   syncHeightInput();
                   e.currentTarget.blur();
                 }
               }}
-              onChange={(e) => {
-                setInputHeight(e.target.value);
-                const val = parseInt(e.target.value, 10);
-                if (Number.isFinite(val) && val >= 10 && val <= 2000) {
-                  handleInspectorChange({ height: val });
-                }
-              }}
+              onChange={(e) => setInputHeight(e.target.value)}
               className="w-full px-3 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
             />
           </div>
@@ -233,8 +250,7 @@ function InspectorWidgetContent({
               min="0"
               max="360"
               value={currentRotationDeg}
-              onMouseDown={handleStartInspectorTransform}
-              onTouchStart={handleStartInspectorTransform}
+              onPointerDown={() => handleStartInspectorTransform({ isSlider: true })}
               onMouseUp={handleEndInspectorTransform}
               onTouchEnd={handleEndInspectorTransform}
               onChange={(e) => {
@@ -257,32 +273,29 @@ function InspectorWidgetContent({
               max="360"
               value={inputRotation}
               placeholder={selectedElementIds.length > 1 && inputRotation === '' ? 'Mixed' : '0'}
-              onFocus={handleStartInspectorTransform}
+              onFocus={() => {
+                escapeCancelRef.current = false;
+                handleStartInspectorTransform();
+              }}
               onBlur={() => {
-                commitRotation();
+                if (escapeCancelRef.current) {
+                  escapeCancelRef.current = false;
+                  syncRotationInput();
+                } else {
+                  commitRotation();
+                }
                 handleEndInspectorTransform();
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Escape') {
+                  escapeCancelRef.current = true;
                   syncRotationInput();
                   e.currentTarget.blur();
                 }
               }}
-              onChange={(e) => {
-                setInputRotation(e.target.value);
-                const val = parseInt(e.target.value, 10);
-                if (Number.isFinite(val) && val >= 0 && val <= 360) {
-                  const rad = degToRad(val);
-                  handleInspectorChange((el) => ({
-                    properties: {
-                      ...(el.properties || {}),
-                      rotation: rad,
-                    },
-                  }));
-                }
-              }}
+              onChange={(e) => setInputRotation(e.target.value)}
               className="w-16 px-2 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-center text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
             />
           </div>
@@ -300,7 +313,7 @@ function InspectorWidgetContent({
           </div>
           <button
             type="button"
-            role="switch"
+            role="checkbox"
             aria-checked={snapCheckedState}
             aria-label="Toggle grid snapping"
             onClick={() => {
@@ -430,7 +443,7 @@ function InspectorWidgetContent({
                   />
                 ))}
                 <div
-                  className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center"
+                  className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950"
                   title="Custom fill color"
                 >
                   <input
@@ -475,7 +488,7 @@ function InspectorWidgetContent({
                 </span>
                 <button
                   type="button"
-                  role="switch"
+                  role="checkbox"
                   aria-checked={strokeCheckedState}
                   aria-label="Toggle outline"
                   onClick={() => {
@@ -512,7 +525,7 @@ function InspectorWidgetContent({
                       />
                     ))}
                     <div
-                      className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center"
+                      className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-1 focus-within:ring-offset-slate-950"
                       title="Custom outline color"
                     >
                       <input
@@ -602,7 +615,13 @@ function InspectorWidgetContent({
           type="button"
           disabled={deletableCount === 0}
           onClick={handleDeleteSelected}
-          title={deletableCount === 0 ? 'Selected items are locked — unlock in Layers to delete' : 'Delete selected items'}
+          title={
+            deletableCount === 0
+              ? (selectedElementIds.length === 1
+                  ? 'Selected item is locked — unlock in Layers to delete'
+                  : 'Selected items are locked — unlock in Layers to delete')
+              : (selectedElementIds.length === 1 ? 'Delete selected item' : 'Delete selected items')
+          }
           className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
             deletableCount === 0
               ? 'bg-slate-900/40 border-slate-800 text-slate-500 cursor-not-allowed opacity-50'
@@ -616,11 +635,13 @@ function InspectorWidgetContent({
               : `Delete ${selectedElementIds.length} items`}
           </span>
         </button>
+        </fieldset>
       </div>
 
       {selectedElementIds.length === 1 && selectedEl && ['rectangle', 'circle', 'triangle', 'star', 'hexagon', 'image'].includes(selectedEl.type) && (
         <TooltipInspector
           element={selectedEl}
+          disabled={allBoardLocked}
           onChange={handleInspectorChange}
           onStartTransform={handleStartInspectorTransform}
           onEndTransform={handleEndInspectorTransform}

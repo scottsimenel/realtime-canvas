@@ -953,7 +953,15 @@ export class CanvasRegistry {
           }
         }
       }
-      
+
+      // Reassign any user whose activeTabId is absent from loaded tabs
+      const fallbackTabId = this.tabs.keys().next().value || null;
+      for (const user of this.users.values()) {
+        if (!this.tabs.has(user.activeTabId)) {
+          user.activeTabId = fallbackTabId;
+        }
+      }
+
       return true;
     } catch (err) {
       console.error(`Error loading save ${saveId}:`, err);

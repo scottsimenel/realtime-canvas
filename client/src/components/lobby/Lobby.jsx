@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PRESET_COLORS, RANDOM_NAMES, generateRandomRoomId } from '../../constants.js';
 import { SOCKET_URL, getSocket } from '../../lib/socket.js';
-import { sanitizeRoomCodeInput, formatRelativeTime, pickRandomItem } from '../../lib/dom.js';
+import { sanitizeRoomCodeInput, formatRelativeTime, pickRandomItem, getContrastingTextColor } from '../../lib/dom.js';
 import { useNotificationStore } from '../../state/notificationStore.js';
 import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
@@ -536,16 +536,8 @@ export default function Lobby({
                   return (
                     <div
                       key={room.id}
-                      role="button"
-                      tabIndex={0}
                       onClick={() => setRoomIdInput(room.id)}
                       onDoubleClick={() => handle1ClickJoin(room.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setRoomIdInput(room.id);
-                        }
-                      }}
                       className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer ${
                         isSelected
                           ? 'bg-blue-950/30 border-blue-500/70 shadow-lg shadow-blue-500/10'
@@ -604,8 +596,8 @@ export default function Lobby({
                                 <div
                                   key={u.id}
                                   title={u.name}
-                                  style={{ backgroundColor: u.color }}
-                                  className="w-4 h-4 rounded-full border border-slate-900 flex items-center justify-center text-[8px] font-bold text-white shadow-sm"
+                                  style={{ backgroundColor: u.color, color: getContrastingTextColor(u.color) }}
+                                  className="w-4 h-4 rounded-full border border-slate-900 flex items-center justify-center text-[8px] font-bold shadow-sm"
                                 >
                                   {u.name ? u.name.charAt(0).toUpperCase() : '?'}
                                 </div>

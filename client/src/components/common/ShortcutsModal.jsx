@@ -134,7 +134,7 @@ export default function ShortcutsModal({ onClose }) {
                     <div className="flex items-center gap-1 shrink-0">
                       {item.keys.map((k, idx) => (
                         <span key={idx} className="inline-flex items-center gap-1">
-                          {idx > 0 && <span className="text-slate-500 text-[10px]">+</span>}
+                          {idx > 0 && <span className="text-slate-400 text-[10px]">+</span>}
                           <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-200">
                             {k}
                           </kbd>

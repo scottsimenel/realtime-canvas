@@ -75,7 +75,8 @@ export function registerSaveHandlers(io, socket, roomManager) {
         io.to(room).emit(EVENTS.ROOM_STATE_LOADED, {
           tabs: tabsList,
           assets: assetsList,
-          folders: Array.from(registry.folders.values())
+          folders: Array.from(registry.folders.values()),
+          users: Array.from(registry.users.values())
         });
         
         io.emit(EVENTS.ROOMS_UPDATED, roomManager.listRooms());

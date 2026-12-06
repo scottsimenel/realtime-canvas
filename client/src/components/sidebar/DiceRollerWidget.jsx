@@ -49,11 +49,18 @@ export default function DiceRollerWidget({
   useEffect(() => {
     if (!showDiceRoller) return undefined;
 
+    const closeRoller = () => {
+      setShowDiceRoller(false);
+      setHoveredRoll(null);
+      setTimeout(() => {
+        document.querySelector('[data-dice-toggle="true"]')?.focus();
+      }, 0);
+    };
+
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setShowDiceRoller(false);
-        setHoveredRoll(null);
+        closeRoller();
         return;
       }
 
@@ -68,8 +75,10 @@ export default function DiceRollerWidget({
               const clamped = clampDiceModifier(modifierInput);
               setModifier(clamped);
               setModifierInput(String(clamped));
+              handleRollDice(clamped);
+            } else {
+              handleRollDice();
             }
-            handleRollDice();
           }
         }
       }
@@ -130,6 +139,9 @@ export default function DiceRollerWidget({
           onClick={() => {
             setShowDiceRoller(false);
             setHoveredRoll(null);
+            setTimeout(() => {
+              document.querySelector('[data-dice-toggle="true"]')?.focus();
+            }, 0);
           }}
           aria-label="Close dice roller"
           className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center"
@@ -373,8 +385,10 @@ export default function DiceRollerWidget({
       <button
         type="button"
         onClick={() => {
-          commitModifierInput(modifierInput);
-          handleRollDice();
+          const clamped = clampDiceModifier(modifierInput);
+          setModifier(clamped);
+          setModifierInput(String(clamped));
+          handleRollDice(clamped);
         }}
         disabled={isDisabled}
         className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm rounded-xl shadow-xl shadow-indigo-950/40 hover:shadow-indigo-600/10 border border-indigo-500/30 transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer active:scale-97 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:from-indigo-600 disabled:hover:to-violet-600"
@@ -432,48 +446,52 @@ export default function DiceRollerWidget({
                     setHoveredRoll({ ...roll, clientTop: rect.top });
                   }}
                   onMouseLeave={() => setHoveredRoll(null)}
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setHoveredRoll((prev) =>
-                      prev?.rollId === roll.rollId ? null : { ...roll, clientTop: rect.top }
-                    );
-                    setExpandedRollId((prev) => (prev === roll.rollId ? null : roll.rollId));
-                  }}
-                  className="text-xs p-3 rounded-xl bg-slate-900 border border-slate-800/60 hover:bg-slate-850 hover:border-slate-700 flex flex-col gap-2 transition duration-150 cursor-pointer"
+                  className="text-xs p-3 rounded-xl bg-slate-900 border border-slate-800/60 hover:bg-slate-850 hover:border-slate-700 flex flex-col gap-2 transition duration-150"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-bold min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full border border-white/10 shrink-0"
-                        style={{ backgroundColor: roll.userColor }}
-                      />
-                      <span className="text-slate-200 truncate max-w-[130px] font-black text-xs">
-                        {roll.userName}
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={(e) => {
+                        const cardRect = e.currentTarget.closest('div.rounded-xl')?.getBoundingClientRect();
+                        setHoveredRoll((prev) =>
+                          prev?.rollId === roll.rollId ? null : { ...roll, clientTop: cardRect?.top || 200 }
+                        );
+                        setExpandedRollId((prev) => (prev === roll.rollId ? null : roll.rollId));
+                      }}
+                      className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left bg-transparent border-0 p-0 cursor-pointer rounded"
+                    >
+                      <span className="flex items-center gap-2 font-bold min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/10 shrink-0"
+                          style={{ backgroundColor: roll.userColor }}
+                        />
+                        <span className="text-slate-200 truncate max-w-[130px] font-black text-xs">
+                          {roll.userName}
+                        </span>
                       </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-slate-400 text-[10px]">
+                      <span className="text-slate-400 text-[10px] shrink-0">
                         {new Date(roll.timestamp).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',
                           second: '2-digit',
                         })}
                       </span>
-                      {handleReroll && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleReroll(roll);
-                          }}
-                          aria-label={`Roll ${form} again`}
-                          title="Roll again"
-                          className="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 hover:text-indigo-300 hover:border-indigo-500/40 transition cursor-pointer"
-                        >
-                          <Icon name="refresh" className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
+                    </button>
+                    {handleReroll && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReroll(roll);
+                        }}
+                        aria-label={`Roll ${form} again`}
+                        title="Roll again"
+                        className="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 hover:text-indigo-300 hover:border-indigo-500/40 transition cursor-pointer shrink-0"
+                      >
+                        <Icon name="refresh" className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 mt-0.5">

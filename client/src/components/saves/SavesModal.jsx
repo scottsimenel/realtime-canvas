@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import Icon from '../common/Icon.jsx';
+import { useNotificationStore } from '../../state/notificationStore.js';
 
 export default function SavesModal({
   saves,
@@ -14,6 +15,7 @@ export default function SavesModal({
   onLoadSave,
   onDeleteSave,
 }) {
+  const { confirmDialog } = useNotificationStore();
   const [saveName, setSaveName] = useState('');
   const modalRef = useRef(null);
   const inputRef = useRef(null);
@@ -24,6 +26,17 @@ export default function SavesModal({
     const focusTimer = setTimeout(() => {
       inputRef.current?.focus();
     }, 0);
+
+    return () => {
+      clearTimeout(focusTimer);
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (confirmDialog) return undefined;
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -51,13 +64,9 @@ export default function SavesModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
-      }
     };
-  }, [onClose]);
+  }, [onClose, confirmDialog]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -187,16 +196,9 @@ export default function SavesModal({
                     className="flex items-center justify-between p-3 rounded-xl bg-slate-950/50 border border-slate-800/80 hover:bg-slate-950/80 transition group"
                   >
                     <div className="flex flex-col gap-0.5 text-left overflow-hidden mr-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-slate-100 line-clamp-1">
-                          {save.name}
-                        </span>
-                        {isAutosave && (
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-semibold text-indigo-300 shrink-0">
-                            Auto
-                          </span>
-                        )}
-                      </div>
+                      <span className="text-xs font-semibold text-slate-100 line-clamp-1">
+                        {save.name}
+                      </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         {formatDate(save.timestamp)}
                       </span>

@@ -31,16 +31,14 @@ const TOAST_STYLES = {
 export default function ToastContainer() {
   const { toasts, dismissToast, pauseToast, resumeToast } = useNotificationStore();
 
-  if (!toasts || toasts.length === 0) return null;
-
   return (
     <div
       role="region"
       aria-label="Notifications"
       aria-live="polite"
-      className="fixed bottom-24 left-1/2 -translate-x-1/2 sm:bottom-6 sm:left-6 sm:translate-x-0 z-[60] pointer-events-none flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)]"
+      className="fixed bottom-32 left-1/2 -translate-x-1/2 sm:bottom-6 sm:left-6 sm:translate-x-0 z-[60] pointer-events-none flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)]"
     >
-      {toasts.map((toast) => {
+      {(toasts || []).map((toast) => {
         const style = TOAST_STYLES[toast.type] || TOAST_STYLES.info;
         return (
           <div

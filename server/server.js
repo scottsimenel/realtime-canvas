@@ -113,7 +113,7 @@ app.get('/api/rooms', (req, res) => {
     const rooms = roomManager.listRooms();
     res.status(200).json({ success: true, rooms });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: 'Could not load rooms.' });
   }
 });
 
