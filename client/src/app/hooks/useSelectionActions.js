@@ -352,11 +352,14 @@ export function useSelectionActions(currentUser) {
             .map((el) => JSON.parse(JSON.stringify(el)))
         : null;
 
-      const batch = activeIds.map((id) => {
-        const el = currentEls.find((item) => item.id === id);
-        const updates = typeof updatesMap === 'function' ? updatesMap(el) : updatesMap;
-        return { elementId: id, updates };
-      });
+      const batch = activeIds
+        .map((id) => {
+          const el = currentEls.find((item) => item.id === id);
+          const updates = typeof updatesMap === 'function' ? updatesMap(el) : updatesMap;
+          return updates && Object.keys(updates).length > 0 ? { elementId: id, updates } : null;
+        })
+        .filter(Boolean);
+      if (batch.length === 0) return false;
 
       const nextElements = currentEls.map((el) => {
         const match = batch.find((b) => b.elementId === el.id);
@@ -498,15 +501,21 @@ export function useSelectionActions(currentUser) {
       return;
     }
 
-    const el = elements.find((item) => item.id === elementId);
+    const currentEls = elementsRef.current || [];
+    const el = currentEls.find((item) => item.id === elementId);
     if (!el) return;
 
     const currentlyLocked = !!el.properties?.locked;
     const nextLocked = !currentlyLocked;
+    const targetTabId = activeTabId;
+
+    elementsRef.current = currentEls.map((item) =>
+      item.id === elementId ? mergeElement(item, { properties: { locked: nextLocked } }) : item
+    );
 
     setTabs((prev) =>
       prev.map((t) => {
-        if (t.id !== activeTabId) return t;
+        if (t.id !== targetTabId) return t;
         return {
           ...t,
           elements: t.elements.map((item) =>
@@ -524,19 +533,25 @@ export function useSelectionActions(currentUser) {
 
     const updates = {
       properties: {
-        ...(el.properties || {}),
         locked: nextLocked,
       },
     };
     emitSocketRequest(
       socket,
       EVENTS.ELEMENT_UPDATE,
-      { batch: [{ elementId, updates }], tabId: activeTabId },
+      { batch: [{ elementId, updates }], tabId: targetTabId },
       (res) => {
         if (!res || res.success === false) {
+          if (activeTabIdRef.current === targetTabId && Array.isArray(elementsRef.current)) {
+            elementsRef.current = elementsRef.current.map((item) =>
+              item.id === elementId
+                ? mergeElement(item, { properties: { locked: currentlyLocked } })
+                : item
+            );
+          }
           setTabs((prev) =>
             prev.map((t) => {
-              if (t.id !== activeTabId) return t;
+              if (t.id !== targetTabId) return t;
               return {
                 ...t,
                 elements: t.elements.map((item) =>
@@ -555,7 +570,7 @@ export function useSelectionActions(currentUser) {
         }
       }
     );
-  }, [elements, locks, currentUser, setSelectedElementIds, setTabs, activeTabId, notify]);
+  }, [locks, currentUser, setSelectedElementIds, setTabs, activeTabId, notify]);
 
   const handleDeleteSelected = useCallback(() => {
     const socket = getSocket();

@@ -355,6 +355,14 @@ function StatRow({ stat, onUpdate, onRemove, onStartTransform, onEndTransform })
   );
 }
 
+const getBaseTooltip = (el) =>
+  el?.properties?.tooltip || {
+    enabled: false,
+    title: '',
+    trackers: [],
+    stats: [],
+  };
+
 export default function TooltipInspector({
   element,
   disabled = false,
@@ -364,12 +372,7 @@ export default function TooltipInspector({
 }) {
   const titleId = useId();
   const titleCancelRef = useRef(false);
-  const tooltip = element.properties?.tooltip || {
-    enabled: false,
-    title: '',
-    trackers: [],
-    stats: [],
-  };
+  const tooltip = getBaseTooltip(element);
 
   const [prevElementId, setPrevElementId] = useState(element.id);
   const [prevTitle, setPrevTitle] = useState(tooltip.title);
@@ -383,18 +386,20 @@ export default function TooltipInspector({
 
   const [quickAdjustValues, setQuickAdjustValues] = useState({});
 
-  const updateTooltip = (updatedFields) => {
-    const newTooltip = {
-      ...tooltip,
-      ...updatedFields,
-    };
-    return onChange({
-      properties: {
-        ...element.properties,
-        tooltip: newTooltip,
-      },
+  const updateTooltip = (updater) =>
+    onChange((el) => {
+      const currentTooltip = getBaseTooltip(el);
+      const patch = typeof updater === 'function' ? updater(currentTooltip) : updater;
+      if (!patch) return null;
+      return {
+        properties: {
+          tooltip: {
+            ...currentTooltip,
+            ...patch,
+          },
+        },
+      };
     });
-  };
 
   const handleTitleBlur = () => {
     if (titleCancelRef.current) {
@@ -417,42 +422,55 @@ export default function TooltipInspector({
       color: 'red',
       showOnCanvas: true,
     };
-    updateTooltip({
-      trackers: [...(tooltip.trackers || []), newTracker],
-    });
+    updateTooltip((curr) => ({
+      trackers: [...(curr.trackers || []), newTracker],
+    }));
   };
 
-  const handleUpdateTracker = (trackerId, updates) => {
-    const updatedTrackers = (tooltip.trackers || []).map((t) =>
-      t.id === trackerId ? { ...t, ...updates } : t
-    );
-    return updateTooltip({ trackers: updatedTrackers });
-  };
+  const handleUpdateTracker = (trackerId, updates) =>
+    updateTooltip((curr) => ({
+      trackers: (curr.trackers || []).map((t) =>
+        t.id === trackerId ? { ...t, ...updates } : t
+      ),
+    }));
 
   const handleRemoveTracker = (trackerId) => {
-    const updatedTrackers = (tooltip.trackers || []).filter((t) => t.id !== trackerId);
-    updateTooltip({ trackers: updatedTrackers });
+    updateTooltip((curr) => ({
+      trackers: (curr.trackers || []).filter((t) => t.id !== trackerId),
+    }));
   };
 
   const handleQuickAdjust = (trackerId, type) => {
     const adjustVal = parseInt(quickAdjustValues[trackerId] || '', 10);
     if (!Number.isFinite(adjustVal) || adjustVal <= 0) return;
 
-    const tracker = (tooltip.trackers || []).find((t) => t.id === trackerId);
-    if (!tracker) return;
-
     const delta = type === 'subtract' ? -adjustVal : adjustVal;
-    const newValue = adjustTrackerValue(tracker.value, delta, tracker.max);
-    if (handleUpdateTracker(trackerId, { value: newValue }) !== false) {
+    const ok = updateTooltip((curr) => {
+      const tracker = (curr.trackers || []).find((t) => t.id === trackerId);
+      if (!tracker) return null;
+      const newValue = adjustTrackerValue(tracker.value, delta, tracker.max);
+      return {
+        trackers: (curr.trackers || []).map((t) =>
+          t.id === trackerId ? { ...t, value: newValue } : t
+        ),
+      };
+    });
+    if (ok !== false) {
       setQuickAdjustValues((prev) => ({ ...prev, [trackerId]: '' }));
     }
   };
 
   const handleStepAdjust = (trackerId, delta) => {
-    const tracker = (tooltip.trackers || []).find((t) => t.id === trackerId);
-    if (!tracker) return;
-    const newValue = adjustTrackerValue(tracker.value, delta, tracker.max);
-    handleUpdateTracker(trackerId, { value: newValue });
+    updateTooltip((curr) => {
+      const tracker = (curr.trackers || []).find((t) => t.id === trackerId);
+      if (!tracker) return null;
+      const newValue = adjustTrackerValue(tracker.value, delta, tracker.max);
+      return {
+        trackers: (curr.trackers || []).map((t) =>
+          t.id === trackerId ? { ...t, value: newValue } : t
+        ),
+      };
+    });
   };
 
   const handleAddStat = () => {
@@ -461,21 +479,22 @@ export default function TooltipInspector({
       label: 'AC',
       value: '10',
     };
-    updateTooltip({
-      stats: [...(tooltip.stats || []), newStat],
-    });
+    updateTooltip((curr) => ({
+      stats: [...(curr.stats || []), newStat],
+    }));
   };
 
-  const handleUpdateStat = (statId, updates) => {
-    const updatedStats = (tooltip.stats || []).map((s) =>
-      s.id === statId ? { ...s, ...updates } : s
-    );
-    return updateTooltip({ stats: updatedStats });
-  };
+  const handleUpdateStat = (statId, updates) =>
+    updateTooltip((curr) => ({
+      stats: (curr.stats || []).map((s) =>
+        s.id === statId ? { ...s, ...updates } : s
+      ),
+    }));
 
   const handleRemoveStat = (statId) => {
-    const updatedStats = (tooltip.stats || []).filter((s) => s.id !== statId);
-    updateTooltip({ stats: updatedStats });
+    updateTooltip((curr) => ({
+      stats: (curr.stats || []).filter((s) => s.id !== statId),
+    }));
   };
 
   const trackers = tooltip.trackers || [];
@@ -494,7 +513,7 @@ export default function TooltipInspector({
           disabled={disabled}
           aria-checked={!!tooltip.enabled}
           aria-label="Enable info card"
-          onClick={() => updateTooltip({ enabled: !tooltip.enabled })}
+          onClick={() => updateTooltip((curr) => ({ enabled: !curr.enabled }))}
           className={`w-10 h-6 rounded-full p-0.5 border transition-colors duration-200 flex items-center ${
             disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
           } ${

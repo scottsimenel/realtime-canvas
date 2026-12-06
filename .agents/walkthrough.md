@@ -1450,3 +1450,18 @@ Pass 28 three-way audits on `f73d5ed` returned **UX Usability = `0 FINDINGS`**, 
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.94s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 29 Remediation: Functional Tooltip Updaters & Minimal Lock/Rename Deltas
+
+Pass 29 three-way audits on `b921357` returned **UX Usability = `0 FINDINGS`**, **AI Copy = `0 FINDINGS`**, and **UX Friction = 2 findings**:
+1. **Functional `TooltipInspector` Updaters ([TooltipInspector.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/TooltipInspector.jsx), [useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js))**: Switched `updateTooltip` and all Info card tracker/stat/toggle callbacks to functional `(el) => ...` updaters reading fresh `elementsRef.current`, preventing immediate button taps after input blur from overwriting just-committed Title, Bar, or Stat edits.
+2. **Minimal Lock & Rename Deltas ([useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js), [RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx))**: Updated `handleToggleSelectionLock` to read `elementsRef.current` synchronously and emit `{ properties: { locked } }`, and updated `commitLayerRename` to merge fresh tooltip state and emit `{ properties: { tooltip } }`, eliminating blur-to-lock property clobbers.
+
+### Verification Suite (Pass 29)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 159/159 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 18/18 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.94s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

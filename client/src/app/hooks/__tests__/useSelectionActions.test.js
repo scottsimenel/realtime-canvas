@@ -405,4 +405,62 @@ describe('useSelectionActions', () => {
       message: 'Offline — waiting to reconnect.',
     });
   });
+
+  test('sequential functional updates and immediate handleToggleSelectionLock preserve fresh properties without stale overwrites', () => {
+    mockTabs = [
+      {
+        id: 'tab-1',
+        name: 'Main',
+        elements: [
+          {
+            id: 'el-1',
+            type: 'rectangle',
+            width: 100,
+            height: 100,
+            properties: {
+              fill: '#3b82f6',
+              tooltip: { enabled: true, title: 'Old Name', trackers: [{ id: 't1', label: 'HP', value: 10, max: 10 }], stats: [] },
+            },
+          },
+        ],
+        locks: {},
+      },
+    ];
+    mockActiveTabId = 'tab-1';
+    mockSelectedElementIds = ['el-1'];
+    mockSocket.emit.mockImplementation((_evt, _payload, ack) => ack?.({ success: true }));
+
+    beginHookRender();
+    const actions = useSelectionActions({ id: 'user-1' });
+    flushHookEffects();
+
+    // Two functional updates fired in the same render task before React re-renders
+    actions.handleInspectorChange((el) => ({
+      properties: { tooltip: { ...(el.properties?.tooltip || {}), title: 'Boss Token' } },
+    }));
+    actions.handleInspectorChange((el) => ({
+      properties: {
+        tooltip: {
+          ...(el.properties?.tooltip || {}),
+          trackers: (el.properties?.tooltip?.trackers || []).map((t) =>
+            t.id === 't1' ? { ...t, value: t.value - 1 } : t
+          ),
+        },
+      },
+    }));
+
+    // Lock immediately before React re-renders with updated `elements`
+    mockSocket.emit.mockClear();
+    actions.handleToggleSelectionLock('el-1');
+
+    const lockCall = mockSocket.emit.mock.calls.find(([evt]) => evt === EVENTS.ELEMENT_UPDATE);
+    expect(lockCall[1].batch).toEqual([
+      { elementId: 'el-1', updates: { properties: { locked: true } } },
+    ]);
+
+    const updatedEl = mockTabs[0].elements[0];
+    expect(updatedEl.properties.tooltip.title).toBe('Boss Token');
+    expect(updatedEl.properties.tooltip.trackers[0].value).toBe(9);
+    expect(updatedEl.properties.locked).toBe(true);
+  });
 });

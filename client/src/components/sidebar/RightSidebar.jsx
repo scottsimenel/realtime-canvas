@@ -160,15 +160,16 @@ export default function RightSidebar({
 
       const targetTabId = activeTabId || 'tab-default';
       const beforeSnapshot = JSON.parse(JSON.stringify(el));
+      const nextTooltip = {
+        enabled: el.properties?.tooltip?.enabled ?? false,
+        trackers: el.properties?.tooltip?.trackers || [],
+        stats: el.properties?.tooltip?.stats || [],
+        ...(el.properties?.tooltip || {}),
+        title: trimmed,
+      };
       const nextProperties = {
         ...(el.properties || {}),
-        tooltip: {
-          enabled: el.properties?.tooltip?.enabled ?? false,
-          trackers: el.properties?.tooltip?.trackers || [],
-          stats: el.properties?.tooltip?.stats || [],
-          ...(el.properties?.tooltip || {}),
-          title: trimmed,
-        },
+        tooltip: nextTooltip,
       };
 
       setTabs((prev) =>
@@ -177,7 +178,21 @@ export default function RightSidebar({
             ? {
                 ...tab,
                 elements: (tab.elements || []).map((item) =>
-                  item.id === el.id ? { ...item, properties: nextProperties } : item
+                  item.id === el.id
+                    ? {
+                        ...item,
+                        properties: {
+                          ...(item.properties || {}),
+                          tooltip: {
+                            enabled: item.properties?.tooltip?.enabled ?? false,
+                            trackers: item.properties?.tooltip?.trackers || [],
+                            stats: item.properties?.tooltip?.stats || [],
+                            ...(item.properties?.tooltip || {}),
+                            title: trimmed,
+                          },
+                        },
+                      }
+                    : item
                 ),
               }
             : tab
@@ -187,7 +202,7 @@ export default function RightSidebar({
       emitLayerRequest(
         socket,
         EVENTS.ELEMENT_UPDATE,
-        { batch: [{ elementId: el.id, updates: { properties: nextProperties } }], tabId: targetTabId },
+        { batch: [{ elementId: el.id, updates: { properties: { tooltip: nextTooltip } } }], tabId: targetTabId },
         (res) => {
           const updatedOk = Boolean(
             res && res.success && (!Array.isArray(res.elements) || res.elements.length > 0)
