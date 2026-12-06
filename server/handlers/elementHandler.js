@@ -284,13 +284,13 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { assetId, name } = data || {};
     const { room, registry } = getRoomContext();
     if (!assetId || !name) {
-      if (typeof callback === 'function') callback({ success: false, error: 'assetId and name are required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Please enter an image name.' });
       return;
     }
 
     const updatedAsset = registry.renameAsset(assetId, name);
     if (!updatedAsset) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Asset not found in registry' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That image could not be found.' });
       return;
     }
 
@@ -312,7 +312,7 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { folder } = data || {};
     const { room, registry } = getRoomContext();
     if (!folder || !folder.id || !folder.name) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Invalid folder schema' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Please enter a folder name.' });
       return;
     }
 
@@ -335,13 +335,13 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { folderId, name } = data || {};
     const { room, registry } = getRoomContext();
     if (!folderId || !name) {
-      if (typeof callback === 'function') callback({ success: false, error: 'folderId and name are required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Please enter a folder name.' });
       return;
     }
 
     const updatedFolder = registry.renameFolder(folderId, name);
     if (!updatedFolder) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Folder not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That folder could not be found.' });
       return;
     }
 
@@ -362,14 +362,14 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { folderId, parentId } = data || {};
     const { room, registry } = getRoomContext();
     if (!folderId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'folderId is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not move that folder.' });
       return;
     }
 
     const updatedFolder = registry.moveFolder(folderId, parentId || null);
     if (!updatedFolder) {
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'Cannot move folder: invalid destination, cycle, or exceeds depth limit' });
+        callback({ success: false, error: 'Could not move that folder here.' });
       }
       return;
     }
@@ -391,13 +391,13 @@ export function registerElementHandlers(io, socket, roomManager) {
     const { folderId } = data || {};
     const { room, registry } = getRoomContext();
     if (!folderId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'folderId is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not delete that folder.' });
       return;
     }
 
     const res = registry.deleteFolder(folderId);
     if (!res || !res.success) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Folder not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'That folder could not be found.' });
       return;
     }
 

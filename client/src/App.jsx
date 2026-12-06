@@ -4,8 +4,11 @@ import AppContent from './app/AppContent.jsx';
 import { RANDOM_NAMES, PRESET_COLORS } from './constants.js';
 import { getSocket } from './lib/socket.js';
 import { locksArrayToMap } from './lib/locks.js';
-import { useZenModeShortcut } from './app/hooks/useZenModeShortcut.js';
+import { loadSavedProfile, saveProfile, sanitizeRoomCodeInput } from './lib/dom.js';
 import { useCanvasStore } from './state/canvasStore.js';
+import { useUploadStore } from './state/uploadStore.js';
+import { useNotificationStore } from './state/notificationStore.js';
+import { useRoomReset } from './app/hooks/useRoomReset.js';
 import { EVENTS } from '../../shared/protocol.js';
 
 export default function App() {
@@ -14,16 +17,9 @@ export default function App() {
   const [joined, setJoined] = useState(false);
   const socketRef = useRef(null);
 
-  // Register Zen Mode global shortcut
-  useZenModeShortcut();
-
-  // Lobby Inputs
-  const [nameInput, setNameInput] = useState(() => {
-    return RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
-  });
-  const [colorInput, setColorInput] = useState(() => {
-    return PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)];
-  });
+  // Lobby Inputs (persisted in localStorage)
+  const [nameInput, setNameInput] = useState(() => loadSavedProfile(RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)], PRESET_COLORS[0]).name);
+  const [colorInput, setColorInput] = useState(() => loadSavedProfile(RANDOM_NAMES[0], PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)]).color);
   const [roomIdInput, setRoomIdInput] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -40,27 +36,20 @@ export default function App() {
   const [users, setUsers] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
 
-  const {
-    activeTabId,
-    setActiveTabId,
-    setTabs
-  } = useCanvasStore();
+  const { activeTabId, setActiveTabId, setTabs } = useCanvasStore();
+  const { setAssets, setFolders } = useUploadStore();
+  const { notify } = useNotificationStore();
+  const resetRoomState = useRoomReset();
 
   // Connect socket and keep connection state updated for Lobby
   useEffect(() => {
     const s = getSocket();
     socketRef.current = s;
-
     const onConnect = () => setConnected(true);
     const onDisconnect = () => setConnected(false);
-
     s.on(EVENTS.CONNECT, onConnect);
     s.on(EVENTS.DISCONNECT, onDisconnect);
-
-    return () => {
-      s.off(EVENTS.CONNECT, onConnect);
-      s.off(EVENTS.DISCONNECT, onDisconnect);
-    };
+    return () => { s.off(EVENTS.CONNECT, onConnect); s.off(EVENTS.DISCONNECT, onDisconnect); };
   }, []);
 
   const handleJoin = useCallback(
@@ -68,26 +57,27 @@ export default function App() {
       if (e?.preventDefault) e.preventDefault();
       if (!nameInput.trim()) return;
 
-      const targetRoom = (overrideRoomId || roomIdInput || 'canvas-default').trim();
+      const rawTarget = (overrideRoomId || roomIdInput || 'canvas-default').trim();
+      const targetRoom = sanitizeRoomCodeInput(rawTarget) || 'canvas-default';
       setRoomIdInput(targetRoom);
+      saveProfile(nameInput, colorInput);
 
       const socket = socketRef.current;
       if (socket && socket.connected) {
         socket.emit(
           EVENTS.JOIN_ROOM,
-          {
-            name: nameInput,
-            color: colorInput,
-            roomId: targetRoom,
-          },
+          { name: nameInput.trim(), color: colorInput, roomId: targetRoom },
           (res) => {
             if (res && res.success) {
+              resetRoomState();
               const formattedTabs = (res.tabs || []).map((tab) => ({
                 ...tab,
                 locks: locksArrayToMap(tab.locks),
               }));
               setTabs(formattedTabs);
               setUsers(res.users || []);
+              setAssets(res.assets || []);
+              setFolders(res.folders || []);
 
               let targetTabId = activeTabId;
               if (!formattedTabs.some((t) => t.id === targetTabId)) {
@@ -99,50 +89,50 @@ export default function App() {
                 socket.emit(EVENTS.TAB_SWITCH, { tabId: targetTabId });
               }
 
-              setCurrentUser({
-                id: socket.id,
-                name: nameInput,
-                color: colorInput,
-              });
+              setCurrentUser({ id: socket.id, name: nameInput.trim(), color: colorInput });
               setJoined(true);
 
-              // Reflect active room in URL without page refresh
               try {
                 const url = new URL(window.location.href);
+                url.searchParams.delete('roomId');
                 url.searchParams.set('room', targetRoom);
                 window.history.replaceState({}, '', url.toString());
               } catch {
                 // Ignore URL history errors
               }
             } else {
-              alert('Failed to join room.');
+              notify({ type: 'error', message: "Couldn't join this room. Check your connection and try again." });
             }
           }
         );
       } else {
-        alert('Socket server not connected. Please check if backend is running.');
+        notify({ type: 'error', message: 'Not connected to the server yet. Wait a moment and try again.' });
       }
     },
-    [nameInput, colorInput, roomIdInput, activeTabId, setTabs, setActiveTabId]
+    [nameInput, colorInput, roomIdInput, activeTabId, setTabs, setAssets, setFolders, setActiveTabId, resetRoomState, notify]
   );
 
   const handleLeaveRoom = useCallback(() => {
+    const clearUrlAndReset = () => {
+      resetRoomState();
+      setJoined(false);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('room');
+        url.searchParams.delete('roomId');
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // Ignore
+      }
+    };
+
     const socket = socketRef.current;
     if (socket && socket.connected) {
-      socket.emit(EVENTS.LEAVE_ROOM, () => {
-        setJoined(false);
-        try {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('room');
-          window.history.replaceState({}, '', url.toString());
-        } catch {
-          // Ignore
-        }
-      });
+      socket.emit(EVENTS.LEAVE_ROOM, clearUrlAndReset);
     } else {
-      setJoined(false);
+      clearUrlAndReset();
     }
-  }, []);
+  }, [resetRoomState]);
 
   if (!joined) {
     return (

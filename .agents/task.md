@@ -215,3 +215,34 @@
 - `[x]` 25.5 Automated unit tests: Add tests in `CanvasSelection.test.js`, `stores.test.js`, and `Icon.test.jsx`.
 - `[x]` 25.6 Verification loop: Run ESLint, client Vitest test suite, server Node test suite, and Vite production build.
 - `[x]` 25.7 Documentation & Git: Update `STRUCTURE.md` and `walkthrough.md`, sync artifacts (`task.md`, `walkthrough.md`, `implementation_plan.md`), commit, and push.
+
+
+## 📦 WS26 — UX Audit Remediation Pass 1: Core Foundations & Accessibility
+- `[x]` 26.1 Create `client/src/state/notificationStore.js`, `ToastContainer.jsx`, `ConfirmDialog.jsx`, and `ShortcutsModal.jsx`, and wrap `AppProviders.jsx`.
+- `[x]` 26.2 Add `dom.js` (`isEditableTarget`, `copyTextToClipboard`, profile storage, room code sanitization, viewport popover clamping, relative time, math helpers) and `tooltipMath.js` + unit tests.
+- `[x]` 26.3 Add required status/action vector icons in `Icon.jsx` and enhance `index.css` (`:focus-visible`, Firefox `.custom-scrollbar`, `.touch-visible`, reduced-motion overrides).
+
+## 📦 WS27 — UX Audit Remediation Pass 1: State Hygiene, Rollbacks & Server Copy
+- `[x]` 27.1 Create `useRoomReset.js`, fix duplicate initial `JOIN_ROOM` in `useSocketConnection.js`, persist user profile cleanly across join/leave/rejoin in `App.jsx` & `AppContent.jsx`, and display non-blocking offline banner.
+- `[x]` 27.2 Add optimistic rollback + toast feedback across `clipboardStore.js`, `historyStore.js`, `uploadStore.js`, `useSaveEvents.js`, `useTabs.js`, `useSelectionActions.js`, `useElementActions.js`, and `AppContent.jsx`.
+- `[x]` 27.3 Eliminate all native `alert()` / `confirm()` browser dialogs across client hooks/components in favor of `notify()` and `confirm()`.
+- `[x]` 27.4 Align server/shared user-facing copy (`server.js`, `roomManager.js`, `registry.js`, `connectionHandler.js`, `saveHandler.js`, `elementHandler.js`, `folderTree.js`) with canonical Product Glossary.
+
+## 📦 WS28 — UX Audit Remediation Pass 1: Lobby, Header, Board Tabs & SavesModal
+- `[x]` 28.1 Overhaul `Lobby.jsx` (Glossary copy, zero `Math.*`, inline validation, Retry state, Clear filters, keyboard-accessible cards, AA contrast).
+- `[x]` 28.2 Overhaul `Header.jsx` (click-only Online Users popover with `Escape`/outside dismiss, async invite link toast, Shortcuts `?` button, accessible profile editor, mobile responsiveness).
+- `[x]` 28.3 Overhaul `CanvasTabsBar.jsx`, `TabButton.jsx` (synced rename draft, `maxLength`, `role="tab"`, `F2` rename, `.touch-visible`), and `SavesModal.jsx` (ARIA modal, focus trap, loading/error/retry, `Auto` badge, `Overwrite` button).
+
+## 📦 WS29 — UX Audit Remediation Pass 1: Canvas, Dock, Shortcuts & Renderer
+- `[x]` 29.1 Expand `CanvasSelection.js` (point-in-element, locked hit-testing, multiplicative zoom, arrow nudging, canvas card layout helpers) + tests.
+- `[x]` 29.2 Overhaul `useKeyboardShortcuts.js` (`V/H/P/E/R`, `Ctrl+A/D`, `Delete`/`Backspace`, Arrow nudging, `0`/`+`/`-`, `?`, `Escape`, `isEditableTarget`) and `useZenModeShortcut.js`.
+- `[x]` 29.3 Update `uiStore.js`, `CanvasDock.jsx`, `CanvasRenderer.js` (`"{name} is editing"`, scaled fallback text, clean ruler units), and `Canvas.jsx` (per-tab viewport memory, empty-board hint, locked-item toast, failed-image retry, responsive zoom/tabletop bar, zero `Math.*` in JSX).
+
+## 📦 WS30 — UX Audit Remediation Pass 1: Sidebars, Inspector & Info Card
+- `[x]` 30.1 Update `ActiveUsersWidget.jsx`, `TooltipInspector.jsx` (Info card, quick-adjust `-1`/`+1`, draft focus/blur undo locks, zero `Math.*`), and `InspectorWidget.jsx` (shell/content split, draft dimensions, mixed multi-select ARIA, disabled locked delete, zero `Math.*`).
+- `[x]` 30.2 Overhaul `RightSidebar.jsx` & `LeftSidebar.jsx` (fixed nested `<button>`, `.touch-visible`, pin/collapse accessibility, `uploadError` banner, draft Board size inputs, throttled grid sliders, Glossary copy, AA contrast).
+
+## 📦 WS31 — UX Audit Remediation Pass 1: Dice Roller, Server Modifier, Docs & Verification
+- `[x]` 31.1 Create `client/src/lib/dice.js` + unit tests; extend `shared/protocol.js`, `server/handlers/diceHandler.js` (+ `diceHandler.test.js`), `diceStore.js`, and `AppContent.jsx` with clamped `[-99, 99]` integer roll modifiers included in `totalSum`.
+- `[x]` 31.2 Overhaul `DiceRollerWidget.jsx`, `ActiveRollsIndicator.jsx`, and `DieIcon.jsx` (ARIA dialog/roles, Escape & click-outside dismiss, Enter to roll, 1-click re-roll, mobile inline breakdown, dismissible roll toast, `clampPopoverPosition`, Glossary copy).
+- `[x]` 31.3 Fix `useRoomReset.js` / `useKeyboardShortcuts.js` relative imports, document new modules in `STRUCTURE.md`, pass full lint/test/build/syntax checks, sync artifacts, and push Pass 1.

@@ -82,8 +82,10 @@ export function useSocketConnection({
     s.on(EVENTS.CONNECT, onConnect);
     s.on(EVENTS.DISCONNECT, onDisconnect);
 
+    // Do not emit a duplicate JOIN_ROOM on initial mount when already connected;
+    // App.jsx already joined and populated initial state. Only sync connected state.
     if (s.connected) {
-      onConnect();
+      setConnected(true);
     }
 
     return () => {

@@ -58,6 +58,26 @@ export function UiProvider({ children }) {
     }
   }, [isTabletopMode]);
 
+  const [isLeftPanelPinned, setIsLeftPanelPinned] = useState(() => {
+    try {
+      const saved = localStorage.getItem('canvas_left_panel_pinned');
+      return saved !== null ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('canvas_left_panel_pinned', JSON.stringify(isLeftPanelPinned));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [isLeftPanelPinned]);
+
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [viewportActionTrigger, setViewportActionTrigger] = useState(null);
+
   const handleToggleTabletopMode = useCallback(() => {
     setIsTabletopMode((prev) => !prev);
   }, []);
@@ -81,9 +101,9 @@ export function UiProvider({ children }) {
       if (showLeftSidebar) setShowLeftSidebar(false);
       if (showRightSidebar) setShowRightSidebar(false);
     } else {
-      if (showLeftSidebar) setLeftPanelCollapsed(true);
+      if (showLeftSidebar && !isLeftPanelPinned) setLeftPanelCollapsed(true);
     }
-  }, [showLeftSidebar, showRightSidebar]);
+  }, [showLeftSidebar, showRightSidebar, isLeftPanelPinned]);
 
   const [locateElementTrigger, setLocateElementTrigger] = useState(null);
 
@@ -125,7 +145,13 @@ export function UiProvider({ children }) {
     setIsTabletopMode,
     handleToggleTabletopMode,
     locateElementTrigger,
-    setLocateElementTrigger
+    setLocateElementTrigger,
+    isLeftPanelPinned,
+    setIsLeftPanelPinned,
+    showShortcutsModal,
+    setShowShortcutsModal,
+    viewportActionTrigger,
+    setViewportActionTrigger
   };
 
   return createElement(UiContext.Provider, { value }, children);

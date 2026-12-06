@@ -2,6 +2,7 @@ import { EVENTS } from '../../../shared/protocol.js';
 import { createContext, useContext, useState, useEffect, useCallback, createElement } from 'react';
 import { getSocket } from '../lib/socket.js';
 import { useDiceTick } from '../app/hooks/useDiceTick.js';
+import { useNotificationStore } from './notificationStore.js';
 
 const DiceContext = createContext(null);
 
@@ -10,9 +11,11 @@ const DiceContext = createContext(null);
  * Manages dice selection, roll histories, WebGL overlays, and roll execution.
  */
 export function DiceProvider({ children }) {
+  const { notify } = useNotificationStore();
   const [mixedDice, setMixedDice] = useState({ d4: 0, d6: 0, d8: 0, d10: 0, d12: 0, d100: 0 });
   const [d20Count, setD20Count] = useState(1);
   const [d20Mode, setD20Mode] = useState('normal');
+  const [modifier, setModifier] = useState(0);
   const [activeRolls, setActiveRolls] = useState([]);
   const [rollHistory, setRollHistory] = useState([]);
   const [enable3dDice, setEnable3dDice] = useState(true);
@@ -38,6 +41,13 @@ export function DiceProvider({ children }) {
     }
   }, [diceSizeMultiplier]);
 
+  const clearDiceState = useCallback(() => {
+    setActiveRolls([]);
+    setRollHistory([]);
+    setHoveredRoll(null);
+    setShakeClass('');
+  }, []);
+
   const handleCriticalRoll = useCallback(({ type, value }) => {
     if (type === 20) {
       if (value === 20) {
@@ -52,7 +62,10 @@ export function DiceProvider({ children }) {
 
   const handleRollDice = useCallback((currentUserColor) => {
     const socket = getSocket();
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — cannot roll dice while reconnecting.' });
+      return;
+    }
 
     const diceGroups = Object.entries(mixedDice)
       .map(([key, val]) => ({
@@ -61,15 +74,42 @@ export function DiceProvider({ children }) {
       }))
       .filter((g) => g.count > 0);
 
+    const parsedMod = parseInt(modifier, 10);
+    const safeModifier = Number.isFinite(parsedMod) ? Math.max(-99, Math.min(99, parsedMod)) : 0;
+
     socket.emit(EVENTS.DICE_ROLL, {
       d20: {
         count: d20Count,
         mode: d20Mode
       },
       dice: diceGroups,
+      modifier: safeModifier,
       userColor: currentUserColor
     });
-  }, [mixedDice, d20Count, d20Mode]);
+  }, [mixedDice, d20Count, d20Mode, modifier, notify]);
+
+  const handleReroll = useCallback((roll, currentUserColor) => {
+    if (!roll) return;
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — cannot roll dice while reconnecting.' });
+      return;
+    }
+
+    const diceGroups = Array.isArray(roll.dice)
+      ? roll.dice.map((g) => ({ type: g.type, count: g.count })).filter((g) => g.count > 0)
+      : [];
+
+    socket.emit(EVENTS.DICE_ROLL, {
+      d20: {
+        count: roll.d20?.count || 0,
+        mode: roll.d20?.mode || 'normal',
+      },
+      dice: diceGroups,
+      modifier: typeof roll.modifier === 'number' ? roll.modifier : 0,
+      userColor: currentUserColor,
+    });
+  }, [notify]);
 
   const value = {
     mixedDice,
@@ -78,6 +118,8 @@ export function DiceProvider({ children }) {
     setD20Count,
     d20Mode,
     setD20Mode,
+    modifier,
+    setModifier,
     activeRolls,
     setActiveRolls,
     rollHistory,
@@ -92,7 +134,9 @@ export function DiceProvider({ children }) {
     diceSizeMultiplier,
     setDiceSizeMultiplier,
     handleCriticalRoll,
-    handleRollDice
+    handleRollDice,
+    handleReroll,
+    clearDiceState
   };
 
   return createElement(DiceContext.Provider, { value }, children);

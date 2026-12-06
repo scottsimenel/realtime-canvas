@@ -16,6 +16,11 @@ import {
   getSnappedCenter,
   canStartPointerTokenDrag,
   calculateSnappedDragPosition,
+  getLockedElementAtCoords,
+  calculateMultiplicativeZoom,
+  formatZoomPercentage,
+  calculateNudgedPosition,
+  calculateTooltipLayout,
 } from '../CanvasSelection.js';
 
 describe('CanvasSelection math', () => {
@@ -546,6 +551,44 @@ describe('CanvasSelection math', () => {
         { gridSnapping: true, showGrid: true, gridType: 'square', gridSize: 40 }
       );
       expect(overridePos).toEqual({ x: 183, y: 217 });
+    });
+  });
+
+  describe('Pass 1 UX helpers (locks, multiplicative zoom, nudge, tooltip layout)', () => {
+    test('getLockedElementAtCoords returns top-most board-locked element', () => {
+      const elements = [
+        { id: 'unlocked', type: 'rectangle', x: 0, y: 0, width: 100, height: 100, properties: {} },
+        { id: 'locked-1', type: 'rectangle', x: 50, y: 50, width: 100, height: 100, properties: { locked: true } },
+      ];
+      expect(getLockedElementAtCoords(75, 75, elements)?.id).toBe('locked-1');
+      expect(getLockedElementAtCoords(10, 10, elements)).toBeNull();
+      expect(getLockedElementAtCoords(300, 300, elements)).toBeNull();
+    });
+
+    test('calculateMultiplicativeZoom scales multiplicatively and clamps', () => {
+      expect(calculateMultiplicativeZoom(1, 'in')).toBe(1.25);
+      expect(calculateMultiplicativeZoom(1, 'out')).toBe(0.8);
+      expect(calculateMultiplicativeZoom(7.5, 'in')).toBe(8);
+      expect(calculateMultiplicativeZoom(0.28, 'out')).toBe(0.25);
+    });
+
+    test('formatZoomPercentage formats zoom ratio cleanly', () => {
+      expect(formatZoomPercentage(1)).toBe('100%');
+      expect(formatZoomPercentage(1.256)).toBe('126%');
+    });
+
+    test('calculateNudgedPosition offsets coordinates cleanly', () => {
+      expect(calculateNudgedPosition({ x: 40, y: 80 }, -10, 1)).toEqual({ x: 30, y: 81 });
+    });
+
+    test('calculateTooltipLayout clamps left coordinate and flips near top edge', () => {
+      const nearTop = calculateTooltipLayout({ x: 10, y: 10, width: 100, height: 100 }, 0, 0, 1, 800);
+      expect(nearTop.isFlipped).toBe(true);
+      expect(nearTop.left).toBe(136);
+
+      const normal = calculateTooltipLayout({ x: 400, y: 300, width: 100, height: 100 }, 0, 0, 1, 800);
+      expect(normal.isFlipped).toBe(false);
+      expect(normal.left).toBe(450);
     });
   });
 });

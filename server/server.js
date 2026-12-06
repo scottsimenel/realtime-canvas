@@ -60,7 +60,7 @@ const upload = multer({
     if (extname && mimetype) {
       return cb(null, true);
     }
-    cb(new Error('Only image files (JPEG, JPG, PNG, GIF, WEBP) are allowed!'));
+    cb(new Error('Only PNG, JPG, GIF, and WebP images are supported.'));
   }
 });
 
@@ -68,7 +68,7 @@ const upload = multer({
 app.post('/api/upload', upload.array('image', 50), (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
-      return res.status(400).json({ success: false, error: 'No files uploaded' });
+      return res.status(400).json({ success: false, error: 'No images were uploaded.' });
     }
     const rawRoom = req.query.roomId || req.body?.roomId || 'canvas-default';
     const safeRoom = sanitizeRoomId(rawRoom);
@@ -84,7 +84,8 @@ app.post('/api/upload', upload.array('image', 50), (req, res) => {
       files: filesData
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    console.error('Error handling image upload:', error);
+    res.status(500).json({ success: false, error: 'Could not upload images. Please try again.' });
   }
 });
 
@@ -92,11 +93,11 @@ app.post('/api/upload', upload.array('image', 50), (req, res) => {
 app.use('/api/upload', (err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({ success: false, error: 'File size limit exceeded (max 5MB)' });
+      return res.status(400).json({ success: false, error: 'Each image must be 20 MB or smaller.' });
     }
-    return res.status(400).json({ success: false, error: err.message });
+    return res.status(400).json({ success: false, error: 'Could not upload images. Please try again.' });
   } else if (err) {
-    return res.status(400).json({ success: false, error: err.message });
+    return res.status(400).json({ success: false, error: err.message || 'Could not upload images. Please try again.' });
   }
   next();
 });

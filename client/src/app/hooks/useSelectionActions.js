@@ -5,6 +5,7 @@ import { mergeElement } from '../../lib/mergeElement.js';
 import { useCanvasStore } from '../../state/canvasStore.js';
 import { useSelectionStore } from '../../state/selectionStore.js';
 import { useHistoryStore } from '../../state/historyStore.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
 
 /**
  * Hook to manage element selections, transformations, deletions, and lock toggles.
@@ -30,6 +31,7 @@ export function useSelectionActions(currentUser) {
   } = useSelectionStore();
 
   const { pushHistoryAction } = useHistoryStore();
+  const { notify, confirm } = useNotificationStore();
 
   const handleStartInspectorTransform = useCallback(() => {
     const socket = getSocket();
@@ -222,7 +224,12 @@ export function useSelectionActions(currentUser) {
 
   const handleDeleteSelected = useCallback(() => {
     const socket = getSocket();
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+
+    if (selectedElementIds.length === 0) return;
 
     const unlockedIds = selectedElementIds.filter((id) => {
       const el = elements.find((item) => item.id === id);
@@ -231,7 +238,10 @@ export function useSelectionActions(currentUser) {
       return !lockHolderId || lockHolderId === currentUser?.id;
     });
 
-    if (unlockedIds.length === 0) return;
+    if (unlockedIds.length === 0) {
+      notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+      return;
+    }
 
     const elementsToDelete = unlockedIds
       .map((id) => {
@@ -262,11 +272,13 @@ export function useSelectionActions(currentUser) {
           elements: elementsToDelete,
           tabId: activeTabId,
         });
+      } else {
+        notify({ type: 'error', message: "Couldn't delete the selected items." });
       }
     });
-  }, [selectedElementIds, elements, locks, currentUser, pushHistoryAction, setSelectedElementIds, setTabs, activeTabId]);
+  }, [selectedElementIds, elements, locks, currentUser, pushHistoryAction, setSelectedElementIds, setTabs, activeTabId, notify]);
 
-  const handleClearDrawings = useCallback(() => {
+  const handleClearDrawings = useCallback(async () => {
     const unlockableDrawingElements = elements
       .filter((el) => el.type === 'path' && !el.properties?.locked)
       .filter((el) => {
@@ -274,11 +286,20 @@ export function useSelectionActions(currentUser) {
         return !lockHolderId || lockHolderId === currentUser?.id;
       });
 
-    if (unlockableDrawingElements.length === 0) return;
-
-    if (!window.confirm('Are you sure you want to clear all unlocked drawings on this canvas?')) {
+    if (unlockableDrawingElements.length === 0) {
+      notify({ type: 'info', message: 'No unlocked drawings on this board.' });
       return;
     }
+
+    const count = unlockableDrawingElements.length;
+    const confirmed = await confirm({
+      title: 'Clear drawings?',
+      message: `Clear ${count === 1 ? '1 unlocked drawing' : `all ${count} unlocked drawings`} on this board? You can undo this with Ctrl+Z.`,
+      confirmLabel: 'Clear drawings',
+      cancelLabel: 'Cancel',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     const socket = getSocket();
     if (socket && socket.connected) {
@@ -308,10 +329,19 @@ export function useSelectionActions(currentUser) {
             elements: elementsToDelete,
             tabId: activeTabId,
           });
+          notify({
+            type: 'info',
+            message: count === 1 ? 'Cleared 1 drawing.' : `Cleared ${count} drawings.`,
+            duration: 2500,
+          });
+        } else {
+          notify({ type: 'error', message: "Couldn't clear drawings." });
         }
       });
+    } else {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
     }
-  }, [elements, locks, currentUser, setSelectedElementIds, pushHistoryAction, setTabs, activeTabId]);
+  }, [elements, locks, currentUser, setSelectedElementIds, pushHistoryAction, setTabs, activeTabId, confirm, notify]);
 
   // Cleanup inspector locks on unmount
   useEffect(() => {

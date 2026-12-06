@@ -10,7 +10,7 @@ export function CanvasProvider({ children }) {
   const [tabs, setTabs] = useState([
     {
       id: 'tab-default',
-      name: 'Canvas 1',
+      name: 'Board 1',
       elements: [],
       locks: {},
       roomSettings: {

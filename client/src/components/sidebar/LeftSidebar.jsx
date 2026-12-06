@@ -1,8 +1,11 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { SAMPLE_IMAGES } from '../../constants.js';
 import ActiveUsersWidget from './ActiveUsersWidget.jsx';
 import Icon from '../common/Icon.jsx';
 import { useUploadStore } from '../../state/uploadStore.js';
+import { useUiStore } from '../../state/uiStore.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
+import { formatPercent, clampIntRange } from '../../lib/dom.js';
 import {
   MAX_FOLDER_DEPTH,
   buildFolderTree,
@@ -49,6 +52,7 @@ export default function LeftSidebar({
     setSearchQuery,
     activeFilter,
     setActiveFilter,
+    setUploadError,
     handleRenameAsset,
     handleDeleteAsset,
     folders,
@@ -58,11 +62,15 @@ export default function LeftSidebar({
     handleDeleteFolder,
     handleMoveAsset
   } = useUploadStore();
+  const { isLeftPanelPinned, setIsLeftPanelPinned } = useUiStore();
+  const { notify, confirm } = useNotificationStore();
 
   const [showNewFolderForm, setShowNewFolderForm] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [rootFolderError, setRootFolderError] = useState('');
   const [creatingSubfolderParentId, setCreatingSubfolderParentId] = useState(null);
   const [subfolderName, setSubfolderName] = useState('');
+  const [subfolderError, setSubfolderError] = useState('');
 
   const folderTreeNodes = useMemo(() => buildFolderTree(folders), [folders]);
   const flattenedFolders = useMemo(() => flattenFolderTree(folders), [folders]);
@@ -78,9 +86,90 @@ export default function LeftSidebar({
   const [editingFolderName, setEditingFolderName] = useState('');
   const [dragOverFolderId, setDragOverFolderId] = useState(null);
   const [isOverRootDropzone, setIsOverRootDropzone] = useState(false);
+  const [isOverUploadDropzone, setIsOverUploadDropzone] = useState(false);
 
   const [editingAssetId, setEditingAssetId] = useState(null);
   const [editingAssetName, setEditingAssetName] = useState('');
+
+  // Local draft state for Board Size inputs (prevent keystroke resizing)
+  const [boardWidthDraft, setBoardWidthDraft] = useState(
+    roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : ''
+  );
+  const [boardHeightDraft, setBoardHeightDraft] = useState(
+    roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : ''
+  );
+  const [prevCustomWidth, setPrevCustomWidth] = useState(roomSettings?.customBackgroundWidth);
+  const [prevCustomHeight, setPrevCustomHeight] = useState(roomSettings?.customBackgroundHeight);
+
+  if (roomSettings?.customBackgroundWidth !== prevCustomWidth) {
+    setPrevCustomWidth(roomSettings?.customBackgroundWidth);
+    setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+  }
+  if (roomSettings?.customBackgroundHeight !== prevCustomHeight) {
+    setPrevCustomHeight(roomSettings?.customBackgroundHeight);
+    setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+  }
+
+  // Local draft state & throttle ref for Grid Spacing and Line Weight sliders
+  const [gridSizeDraft, setGridSizeDraft] = useState(roomSettings?.gridSize ?? 40);
+  const [gridLineWidthDraft, setGridLineWidthDraft] = useState(roomSettings?.gridLineWidth ?? 1);
+  const [prevGridSize, setPrevGridSize] = useState(roomSettings?.gridSize);
+  const [prevGridLineWidth, setPrevGridLineWidth] = useState(roomSettings?.gridLineWidth);
+  const sliderThrottleRef = useRef(0);
+  const pendingSliderTimeoutRef = useRef(null);
+
+  if (roomSettings?.gridSize !== prevGridSize) {
+    setPrevGridSize(roomSettings?.gridSize);
+    setGridSizeDraft(roomSettings?.gridSize ?? 40);
+  }
+  if (roomSettings?.gridLineWidth !== prevGridLineWidth) {
+    setPrevGridLineWidth(roomSettings?.gridLineWidth);
+    setGridLineWidthDraft(roomSettings?.gridLineWidth ?? 1);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (pendingSliderTimeoutRef.current) {
+        clearTimeout(pendingSliderTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const emitThrottledSetting = (updates) => {
+    const now = Date.now();
+    if (now - sliderThrottleRef.current >= 50) {
+      sliderThrottleRef.current = now;
+      handleUpdateRoomSettings(updates);
+    } else {
+      if (pendingSliderTimeoutRef.current) {
+        clearTimeout(pendingSliderTimeoutRef.current);
+      }
+      pendingSliderTimeoutRef.current = setTimeout(() => {
+        sliderThrottleRef.current = Date.now();
+        handleUpdateRoomSettings(updates);
+      }, 50);
+    }
+  };
+
+  const commitBoardDimension = (field, rawValue) => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      handleUpdateRoomSettings({ [field]: null });
+      return;
+    }
+    const clamped = clampIntRange(trimmed, 100, 10000);
+    if (clamped !== null) {
+      handleUpdateRoomSettings({ [field]: clamped });
+      if (field === 'customBackgroundWidth') setBoardWidthDraft(String(clamped));
+      else setBoardHeightDraft(String(clamped));
+    } else {
+      if (field === 'customBackgroundWidth') {
+        setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+      } else {
+        setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+      }
+    }
+  };
 
   const startEditingAsset = (e, img) => {
     e.stopPropagation();
@@ -130,6 +219,57 @@ export default function LeftSidebar({
     });
   };
 
+  const submitRootFolder = () => {
+    const trimmed = newFolderName.trim();
+    if (!trimmed) {
+      setRootFolderError('Enter a folder name.');
+      return;
+    }
+    const siblingConflict = folders
+      .filter((f) => !f.parentId)
+      .some((f) => f.name.toLowerCase() === trimmed.toLowerCase());
+    if (siblingConflict) {
+      setRootFolderError('A folder with that name already exists here.');
+      return;
+    }
+    setRootFolderError('');
+    handleCreateFolder(trimmed, null);
+    setNewFolderName('');
+    setShowNewFolderForm(false);
+  };
+
+  const submitSubfolder = (folder) => {
+    const trimmed = subfolderName.trim();
+    if (!trimmed) {
+      setSubfolderError('Enter a subfolder name.');
+      return;
+    }
+    const siblingConflict = (folder.children || []).some(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (siblingConflict) {
+      setSubfolderError('A folder with that name already exists here.');
+      return;
+    }
+    setSubfolderError('');
+    handleCreateFolder(trimmed, folder.id);
+    setSubfolderName('');
+    setCreatingSubfolderParentId(null);
+  };
+
+  const confirmPermanentAssetDelete = async (img) => {
+    const confirmed = await confirm({
+      title: 'Delete image?',
+      message: `Delete "${img.name}" permanently? This removes it for everyone in this room and can't be undone.`,
+      confirmLabel: 'Delete image',
+      cancelLabel: 'Cancel',
+      tone: 'danger',
+    });
+    if (confirmed) {
+      handleDeleteAsset(img.id);
+    }
+  };
+
   const handleDragOverFolder = (e, folderId) => {
     e.preventDefault();
     e.stopPropagation();
@@ -151,7 +291,6 @@ export default function LeftSidebar({
     e.stopPropagation();
     setDragOverFolderId(null);
 
-    // If external OS desktop files dropped directly onto folder
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       handleImageUpload(e.dataTransfer.files, currentRoomId, folderId);
       setCollapsedFolderIds((prev) => prev.filter((id) => id !== folderId));
@@ -171,7 +310,7 @@ export default function LeftSidebar({
           handleMoveFolder(data.folderId, folderId);
           setCollapsedFolderIds((prev) => prev.filter((id) => id !== folderId));
         } else if (check.error) {
-          alert(check.error);
+          notify({ type: 'warning', message: check.error });
         }
         return;
       }
@@ -209,7 +348,6 @@ export default function LeftSidebar({
     e.stopPropagation();
     setIsOverRootDropzone(false);
 
-    // If external OS desktop files dropped directly onto root
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       handleImageUpload(e.dataTransfer.files, currentRoomId, null);
       return;
@@ -222,18 +360,18 @@ export default function LeftSidebar({
       if (!data) return;
 
       if (data.type === 'folder') {
-        if (!data.sourceFolderId) return; // already root
+        if (!data.sourceFolderId) return;
         const check = canMoveFolder(data.folderId, null, folders);
         if (check.valid) {
           handleMoveFolder(data.folderId, null);
         } else if (check.error) {
-          alert(check.error);
+          notify({ type: 'warning', message: check.error });
         }
         return;
       }
 
       if (data.isPreset) return;
-      if (!data.sourceFolderId) return; // already root
+      if (!data.sourceFolderId) return;
 
       const targetAssetId = data.assetId || ((assets || []).find((a) => a.url === data.url)?.id);
       if (targetAssetId) {
@@ -260,69 +398,77 @@ export default function LeftSidebar({
         e.dataTransfer.setData('application/json', JSON.stringify(payload));
         e.dataTransfer.effectAllowed = 'copyMove';
       }}
-      className="group relative h-20 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition cursor-grab active:cursor-grabbing"
+      className="group relative h-24 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 hover:border-slate-700 transition cursor-grab active:cursor-grabbing"
     >
+      {/* Primary clickable spawn thumbnail (sibling to overlay controls, no nested buttons) */}
       <button
         type="button"
         onClick={() => handleSpawnImage(img.url)}
-        className="w-full h-full text-left p-0 bg-transparent border-0 cursor-pointer"
+        aria-label={`Add ${img.name} to board`}
+        className="w-full h-full text-left p-0 bg-transparent border-0 cursor-pointer block"
       >
         <img
           src={getFullUrl(img.url)}
           alt={img.name}
-          className="w-full h-full object-cover opacity-60 group-hover:opacity-85 transition duration-300 pointer-events-none"
+          className="w-full h-full object-cover opacity-65 group-hover:opacity-90 transition duration-300 pointer-events-none"
         />
-        {editingAssetId === img.id ? (
-          <div className="absolute inset-x-0 bottom-0 bg-slate-950/95 p-1 z-20 flex gap-1 pointer-events-auto">
-            <input
-              type="text"
-              maxLength={40}
-              value={editingAssetName}
-              onChange={(e) => setEditingAssetName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  saveAssetRename(img.id);
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setEditingAssetId(null);
-                  setEditingAssetName('');
-                }
-              }}
-              onBlur={() => saveAssetRename(img.id)}
-              autoFocus
-              className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-200 px-1 py-0.5 rounded focus:outline-none focus:border-sky-500"
-              onClick={(e) => e.stopPropagation()}
-            />
-          </div>
-        ) : (
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent flex items-end justify-between p-2 pointer-events-none">
-            <span className="text-[10px] font-bold text-slate-300 group-hover:text-white transition truncate max-w-[75%]">
-              {img.name}
-            </span>
-            {!img.isPreset && (
-              <button
-                type="button"
-                onClick={(e) => startEditingAsset(e, img)}
-                className="pointer-events-auto opacity-0 group-hover:opacity-100 text-slate-450 hover:text-white transition cursor-pointer ml-1 z-20"
-                title="Rename Image"
-              >
-                <Icon name="pencil" className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-        )}
       </button>
 
+      {/* Bottom Label & Inline Rename */}
+      {editingAssetId === img.id ? (
+        <div className="absolute inset-x-0 bottom-0 bg-slate-950/95 p-1 z-30 flex gap-1 pointer-events-auto">
+          <input
+            type="text"
+            aria-label="Image name"
+            maxLength={40}
+            value={editingAssetName}
+            onChange={(e) => setEditingAssetName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                saveAssetRename(img.id);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditingAssetId(null);
+                setEditingAssetName('');
+              }
+            }}
+            onBlur={() => saveAssetRename(img.id)}
+            autoFocus
+            className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      ) : (
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent flex items-end justify-between p-1.5 pointer-events-none">
+          <span className="text-[10px] font-bold text-slate-200 group-hover:text-white transition truncate max-w-[75%]">
+            {img.name}
+          </span>
+          {!img.isPreset && (
+            <button
+              type="button"
+              onClick={(e) => startEditingAsset(e, img)}
+              aria-label={`Rename ${img.name}`}
+              className="pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch-visible w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer ml-1 z-20"
+              title="Rename image"
+            >
+              <Icon name="pencil" className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Top Overlay Controls */}
       <button
         type="button"
         onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: img.url, showBackground: true })}
-        className={`absolute top-1.5 left-1.5 w-6 h-6 rounded-lg border text-slate-400 flex items-center justify-center active:scale-95 transition cursor-pointer z-10 ${
+        aria-label={`Set ${img.name} as board background`}
+        className={`absolute top-1.5 left-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg border text-slate-300 flex items-center justify-center active:scale-95 transition cursor-pointer z-10 ${
           roomSettings.backgroundImageUrl === img.url
             ? 'opacity-100 bg-sky-500 border-sky-400 text-white shadow-sm'
-            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto bg-slate-900/90 border-slate-800 hover:bg-slate-800 hover:text-sky-400'
+            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible bg-slate-900/90 border-slate-700 hover:bg-slate-800 hover:text-sky-400'
         }`}
-        title="Set as Canvas Background"
+        title="Set as board background"
       >
         <Icon name="image" className="w-3.5 h-3.5" />
       </button>
@@ -330,8 +476,9 @@ export default function LeftSidebar({
       <button
         type="button"
         onClick={() => toggleHideAsset(img.url)}
-        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-400 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto flex items-center justify-center hover:bg-slate-800 hover:text-rose-455 active:scale-95 transition cursor-pointer z-10"
-        title="Hide Image"
+        aria-label={`Hide ${img.name}`}
+        className="absolute top-1.5 right-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible flex items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
+        title="Hide image"
       >
         <Icon name="eye-off" className="w-3.5 h-3.5" />
       </button>
@@ -342,21 +489,21 @@ export default function LeftSidebar({
           onClick={(e) => {
             e.stopPropagation();
             e.preventDefault();
-            if (typeof window !== 'undefined' && window.confirm(`Permanently delete "${img.name}" for all users?`)) {
-              handleDeleteAsset(img.id);
-            }
+            confirmPermanentAssetDelete(img);
           }}
-          className="absolute top-1.5 right-8 w-6 h-6 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-455 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto flex items-center justify-center hover:bg-slate-800 hover:text-rose-600 active:scale-95 transition cursor-pointer z-10"
-          title="Delete Permanently"
+          aria-label={`Delete ${img.name} permanently`}
+          className="absolute top-1.5 right-9 sm:right-8 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible flex items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
+          title="Delete permanently"
         >
           <Icon name="trash" className="w-3.5 h-3.5" />
         </button>
       )}
 
-      {/* Touch & quick folder selector */}
-      {!img.isPreset && folders && folders.length > 0 && (
-        <div className="absolute bottom-1.5 right-1.5 z-20 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition">
+      {/* Quick folder selector */}
+      {!img.isPreset && folders && folders.length > 0 && editingAssetId !== img.id && (
+        <div className="absolute bottom-7 right-1.5 z-20 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible transition">
           <select
+            aria-label={`Move ${img.name} to folder`}
             value={img.folderId || ''}
             onChange={(e) => {
               e.stopPropagation();
@@ -366,13 +513,13 @@ export default function LeftSidebar({
               }
             }}
             onClick={(e) => e.stopPropagation()}
-            className="text-[9px] bg-slate-900/95 border border-slate-700/80 text-slate-300 rounded px-1 py-0.5 max-w-[84px] cursor-pointer focus:outline-none"
+            className="text-[10px] bg-slate-900/95 border border-slate-700 text-slate-200 rounded px-1.5 py-0.5 max-w-[96px] cursor-pointer focus:outline-none"
             title="Move to folder"
           >
-            <option value="">/ (Root)</option>
+            <option value="">Main library</option>
             {flattenedFolders.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.indentPrefix}/ {f.name}
+                {f.indentPrefix}{f.name}
               </option>
             ))}
           </select>
@@ -388,12 +535,10 @@ export default function LeftSidebar({
     const searchTrimmed = searchQuery.trim().toLowerCase();
     const folderNameMatches = folder.name.toLowerCase().includes(searchTrimmed);
 
-    // When searching, hide folders that have no matches in themselves or any descendant folders
     if (hasSearch && folderAssets.length === 0 && subtreeAssetIds.length === 0 && !folderNameMatches) {
       return null;
     }
 
-    // Auto-expand folder if active search returned matches
     const isCollapsed = hasSearch ? false : collapsedFolderIds.includes(folder.id);
     const isDragOver = dragOverFolderId === folder.id;
     const isAtMaxDepth = (folder.depth || 1) >= MAX_FOLDER_DEPTH;
@@ -414,6 +559,9 @@ export default function LeftSidebar({
       >
         {/* Folder Header */}
         <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={!isCollapsed}
           draggable="true"
           onDragStart={(e) => {
             e.stopPropagation();
@@ -427,17 +575,25 @@ export default function LeftSidebar({
             e.dataTransfer.effectAllowed = 'move';
           }}
           onClick={() => toggleFolderCollapsed(folder.id)}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || editingFolderId === folder.id) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleFolderCollapsed(folder.id);
+            }
+          }}
           className="flex items-center justify-between p-2 bg-slate-950/40 hover:bg-slate-950/70 transition cursor-pointer select-none border-b border-slate-900/40"
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <Icon
-              name={isCollapsed ? "chevron-right" : "chevron-down"}
-              className="w-3 h-3 text-slate-500 shrink-0"
+              name={isCollapsed ? 'chevron-right' : 'chevron-down'}
+              className="w-3.5 h-3.5 text-slate-400 shrink-0"
             />
             <Icon name="folder" className="w-3.5 h-3.5 text-sky-400 shrink-0" />
             {editingFolderId === folder.id ? (
               <input
                 type="text"
+                aria-label="Folder name"
                 maxLength={40}
                 value={editingFolderName}
                 onChange={(e) => setEditingFolderName(e.target.value)}
@@ -453,22 +609,22 @@ export default function LeftSidebar({
                 }}
                 onBlur={() => saveFolderRename(folder.id)}
                 autoFocus
-                className="text-xs bg-slate-900 border border-slate-750 text-slate-200 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500 max-w-[120px]"
+                className="text-xs bg-slate-900 border border-slate-750 text-slate-100 px-1.5 py-0.5 rounded focus:outline-none focus:border-sky-500 max-w-[120px]"
                 onClick={(e) => e.stopPropagation()}
               />
             ) : (
-              <span className="text-xs font-bold text-slate-300 truncate max-w-[120px]" title={folder.name}>
+              <span className="text-xs font-bold text-slate-200 truncate max-w-[120px]" title={folder.name}>
                 {folder.name}
               </span>
             )}
-            <span className="text-[10px] text-slate-500 font-bold shrink-0">
+            <span className="text-[10px] text-slate-400 font-bold shrink-0">
               {isCollapsed && folder.children && folder.children.length > 0
                 ? `(${folderAssets.length} · ${subtreeAssetIds.length})`
                 : `(${folderAssets.length})`}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 pointer-events-auto">
+          <div className="flex items-center gap-0.5 pointer-events-auto">
             {!isAtMaxDepth && (
               <button
                 type="button"
@@ -476,12 +632,14 @@ export default function LeftSidebar({
                   e.stopPropagation();
                   setCreatingSubfolderParentId((prev) => (prev === folder.id ? null : folder.id));
                   setSubfolderName('');
+                  setSubfolderError('');
                   if (collapsedFolderIds.includes(folder.id)) {
                     toggleFolderCollapsed(folder.id);
                   }
                 }}
-                className="text-slate-500 hover:text-sky-400 transition cursor-pointer p-0.5"
-                title="Add Subfolder"
+                aria-label={`Add subfolder in ${folder.name}`}
+                className="w-7 h-7 sm:w-6 sm:h-6 rounded flex items-center justify-center text-slate-400 hover:text-sky-400 hover:bg-slate-800/70 transition cursor-pointer"
+                title="Add subfolder"
               >
                 <Icon name="folder-plus" className="w-3.5 h-3.5" />
               </button>
@@ -489,25 +647,34 @@ export default function LeftSidebar({
             <button
               type="button"
               onClick={(e) => startEditingFolder(e, folder)}
-              className="text-slate-500 hover:text-slate-300 transition cursor-pointer p-0.5"
-              title="Rename Folder"
+              aria-label={`Rename folder ${folder.name}`}
+              className="w-7 h-7 sm:w-6 sm:h-6 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/70 transition cursor-pointer"
+              title="Rename folder"
             >
               <Icon name="pencil" className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={(e) => {
+              onClick={async (e) => {
                 e.stopPropagation();
                 const hasChildren = folder.children && folder.children.length > 0;
                 const confirmMessage = (folderAssets.length > 0 || hasChildren)
-                  ? `Are you sure you want to delete folder "${folder.name}"? Subfolders and ${folderAssets.length} asset(s) inside will be moved up to the parent level.`
-                  : `Are you sure you want to delete empty folder "${folder.name}"?`;
-                if (confirm(confirmMessage)) {
+                  ? `Delete folder "${folder.name}"? Its contents will be moved out of the folder and kept in your library.`
+                  : `Delete empty folder "${folder.name}"?`;
+                const confirmed = await confirm({
+                  title: 'Delete folder?',
+                  message: confirmMessage,
+                  confirmLabel: 'Delete folder',
+                  cancelLabel: 'Cancel',
+                  tone: 'danger',
+                });
+                if (confirmed) {
                   handleDeleteFolder(folder.id);
                 }
               }}
-              className="text-slate-500 hover:text-rose-500 transition cursor-pointer p-0.5"
-              title="Delete Folder"
+              aria-label={`Delete folder ${folder.name}`}
+              className="w-7 h-7 sm:w-6 sm:h-6 rounded flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+              title="Delete folder"
             >
               <Icon name="trash" className="w-3.5 h-3.5" />
             </button>
@@ -519,68 +686,53 @@ export default function LeftSidebar({
           <div className="p-2 space-y-2">
             {/* Inline Subfolder Creation Form */}
             {creatingSubfolderParentId === folder.id && (
-              <div className="p-2 rounded-lg border border-sky-500/30 bg-slate-900/60 mb-2">
-                <div className="text-[10px] font-bold text-sky-400 mb-1">
-                  New Subfolder in {folder.name}
+              <div className="p-2 rounded-lg border border-sky-500/30 bg-slate-900/60 mb-2 space-y-1.5">
+                <div className="text-[10px] font-bold text-sky-300">
+                  New subfolder in {folder.name}
                 </div>
                 <input
                   type="text"
-                  placeholder="Subfolder name..."
+                  aria-label="Subfolder name"
+                  placeholder="Subfolder name"
                   maxLength={40}
                   value={subfolderName}
-                  onChange={(e) => setSubfolderName(e.target.value)}
+                  onChange={(e) => {
+                    setSubfolderName(e.target.value);
+                    if (subfolderError) setSubfolderError('');
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      const trimmed = subfolderName.trim();
-                      if (!trimmed) return;
-                      const siblingConflict = (folder.children || []).some(
-                        (c) => c.name.toLowerCase() === trimmed.toLowerCase()
-                      );
-                      if (siblingConflict) {
-                        alert('A folder with that name already exists in this folder.');
-                        return;
-                      }
-                      handleCreateFolder(trimmed, folder.id);
-                      setSubfolderName('');
-                      setCreatingSubfolderParentId(null);
+                      submitSubfolder(folder);
                     } else if (e.key === 'Escape') {
                       e.preventDefault();
                       setCreatingSubfolderParentId(null);
                       setSubfolderName('');
+                      setSubfolderError('');
                     }
                   }}
-                  className="w-full text-xs bg-slate-900 border border-slate-750 text-slate-200 px-2 py-1 rounded-lg focus:outline-none focus:border-sky-500 mb-1.5"
+                  className="w-full text-xs bg-slate-900 border border-slate-750 text-slate-100 placeholder-slate-400 px-2 py-1 rounded-lg focus:outline-none focus:border-sky-500"
                   autoFocus
                 />
+                {subfolderError && (
+                  <p className="text-[10px] text-rose-400" role="alert">{subfolderError}</p>
+                )}
                 <div className="flex justify-end gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setCreatingSubfolderParentId(null);
                       setSubfolderName('');
+                      setSubfolderError('');
                     }}
-                    className="px-2 py-0.5 text-[10px] font-bold text-slate-500 hover:text-slate-350 transition cursor-pointer"
+                    className="px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const trimmed = subfolderName.trim();
-                      if (!trimmed) return;
-                      const siblingConflict = (folder.children || []).some(
-                        (c) => c.name.toLowerCase() === trimmed.toLowerCase()
-                      );
-                      if (siblingConflict) {
-                        alert('A folder with that name already exists in this folder.');
-                        return;
-                      }
-                      handleCreateFolder(trimmed, folder.id);
-                      setSubfolderName('');
-                      setCreatingSubfolderParentId(null);
-                    }}
-                    className="px-2 py-0.5 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-400 border border-sky-500/30 rounded-lg transition cursor-pointer"
+                    onClick={() => submitSubfolder(folder)}
+                    className="px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition cursor-pointer"
                   >
                     Create
                   </button>
@@ -598,8 +750,8 @@ export default function LeftSidebar({
             {/* Direct Assets Grid */}
             {folderAssets.length === 0 ? (
               (!folder.children || folder.children.length === 0) && (
-                <p className="text-[10px] text-slate-500 text-center py-2.5 italic">
-                  Drag custom uploads or drop files here.
+                <p className="text-[11px] text-slate-400 text-center py-2.5 italic">
+                  Drop images here or drag them from your library.
                 </p>
               )
             ) : (
@@ -622,48 +774,68 @@ export default function LeftSidebar({
   const [spawnStrokeWidth, setSpawnStrokeWidth] = useState(2);
 
   const PRESET_COLORS = [
-    '#3b82f6', // blue
-    '#ef4444', // red
-    '#10b981', // green
-    '#8b5cf6', // purple
-    '#f59e0b', // orange
-    '#ec4899', // pink
-    '#14b8a6', // teal
-    '#64748b', // slate
-    '#ffffff', // white
-    '#000000', // black
+    '#3b82f6', '#ef4444', '#10b981', '#8b5cf6', '#f59e0b',
+    '#ec4899', '#14b8a6', '#64748b', '#ffffff', '#000000',
   ];
 
+  const gridCellLabel = roomSettings.gridType === 'hexagon' ? '1 hex =' : '1 square =';
+
   return (
-    <aside 
-      className={`group fixed left-3 right-3 sm:left-6 sm:right-auto sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-40 flex flex-col bg-slate-950/80 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
+    <aside
+      aria-label="Library"
+      className={`group fixed left-3 right-3 sm:left-6 sm:right-auto sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showLeftSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
           : 'opacity-0 -translate-x-10 scale-95 pointer-events-none'
       } ${
-        leftPanelCollapsed ? '-translate-x-[calc(100%-12px)] opacity-40 hover:opacity-100 hover:border-sky-500/50 cursor-pointer' : 'translate-x-0'
+        leftPanelCollapsed ? '-translate-x-[calc(100%-24px)] opacity-80 hover:opacity-100 hover:border-sky-500/50' : 'translate-x-0'
       }`}
       onMouseEnter={leftPanelCollapsed ? () => setLeftPanelCollapsed(false) : undefined}
-      onClick={leftPanelCollapsed ? () => setLeftPanelCollapsed(false) : undefined}
     >
-      {/* Collapsed Indicator Strip */}
+      {/* Collapsed Expand Button */}
       {leftPanelCollapsed && (
-        <div className="absolute right-0 top-0 bottom-0 w-1.5 bg-sky-500/50 group-hover:bg-sky-500 transition-colors" />
+        <button
+          type="button"
+          onClick={() => setLeftPanelCollapsed(false)}
+          aria-expanded="false"
+          aria-label="Expand Library"
+          title="Expand Library"
+          className="absolute right-0 top-0 bottom-0 w-6 bg-slate-900/90 hover:bg-sky-500/20 border-l border-slate-800 flex items-center justify-center text-sky-400 cursor-pointer z-20 transition-colors"
+        >
+          <Icon name="chevron-right" className="w-4 h-4" />
+        </button>
       )}
 
       {/* Header */}
       <div className="flex items-center justify-between mb-4 shrink-0">
-        <h2 className="text-sm font-bold text-slate-355 uppercase tracking-widest">
+        <h2 className="text-sm font-bold text-slate-200 uppercase tracking-widest">
           Library
         </h2>
-        <button
-          type="button"
-          onClick={() => { setShowLeftSidebar(false); setLeftPanelCollapsed(false); }}
-          className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center animate-in duration-200"
-          title="Close Panel"
-        >
-          <Icon name="x" className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsLeftPanelPinned((prev) => !prev)}
+            aria-pressed={isLeftPanelPinned}
+            aria-label={isLeftPanelPinned ? 'Unpin Library panel' : 'Pin Library panel open'}
+            title={isLeftPanelPinned ? 'Unpin panel' : 'Pin panel open'}
+            className={`hidden lg:flex p-1.5 rounded-lg border transition cursor-pointer active:scale-95 items-center justify-center ${
+              isLeftPanelPinned
+                ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Icon name={isLeftPanelPinned ? 'pin' : 'pin-off'} className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => { setShowLeftSidebar(false); setLeftPanelCollapsed(false); }}
+            aria-label="Close Library"
+            className="text-slate-300 hover:text-white p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center"
+            title="Close"
+          >
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Library Tabs */}
@@ -671,10 +843,11 @@ export default function LeftSidebar({
         <button
           type="button"
           onClick={() => setLeftPanelTab('images')}
+          aria-pressed={leftPanelTab === 'images'}
           className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer ${
             leftPanelTab === 'images'
-              ? 'bg-slate-800 text-sky-400 shadow-sm border border-slate-700/50'
-              : 'text-slate-500 hover:text-slate-300'
+              ? 'bg-slate-800 text-sky-300 shadow-sm border border-slate-700/50'
+              : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           Images
@@ -682,21 +855,23 @@ export default function LeftSidebar({
         <button
           type="button"
           onClick={() => setLeftPanelTab('canvas')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all duration-205 cursor-pointer ${
+          aria-pressed={leftPanelTab === 'canvas'}
+          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer ${
             leftPanelTab === 'canvas'
-              ? 'bg-slate-800 text-sky-400 shadow-sm border border-slate-700/50'
-              : 'text-slate-500 hover:text-slate-300'
+              ? 'bg-slate-800 text-sky-300 shadow-sm border border-slate-700/50'
+              : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          Canvas
+          Board
         </button>
         <button
           type="button"
           onClick={() => setLeftPanelTab('shapes')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all duration-205 cursor-pointer ${
+          aria-pressed={leftPanelTab === 'shapes'}
+          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer ${
             leftPanelTab === 'shapes'
-              ? 'bg-slate-800 text-sky-400 shadow-sm border border-slate-700/50'
-              : 'text-slate-500 hover:text-slate-300'
+              ? 'bg-slate-800 text-sky-300 shadow-sm border border-slate-700/50'
+              : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           Shapes
@@ -710,30 +885,32 @@ export default function LeftSidebar({
             {/* Custom Shape Configurator */}
             <div className="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4 shadow-xl">
               <div>
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 select-none">
-                  1. Select Shape
+                <h4 className="text-[10px] font-bold text-slate-300 uppercase tracking-widest mb-2 select-none">
+                  Shape
                 </h4>
                 <div className="grid grid-cols-5 gap-1.5">
                   {[
-                    { type: 'rectangle', label: 'Rect' },
-                    { type: 'circle', label: 'Circle' },
-                    { type: 'triangle', label: 'Tri' },
-                    { type: 'star', label: 'Star' },
-                    { type: 'hexagon', label: 'Hex' },
+                    { type: 'rectangle', short: 'Rect', label: 'Rectangle' },
+                    { type: 'circle', short: 'Circle', label: 'Circle' },
+                    { type: 'triangle', short: 'Tri', label: 'Triangle' },
+                    { type: 'star', short: 'Star', label: 'Star' },
+                    { type: 'hexagon', short: 'Hex', label: 'Hexagon' },
                   ].map((s) => (
                     <button
                       key={s.type}
                       type="button"
                       onClick={() => setSpawnShapeType(s.type)}
+                      aria-label={s.label}
+                      aria-pressed={spawnShapeType === s.type}
                       className={`py-2 rounded-xl text-center border transition flex flex-col items-center gap-1 active:scale-95 cursor-pointer ${
                         spawnShapeType === s.type
-                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-400'
-                          : 'bg-slate-950/40 border-slate-800/60 text-slate-400 hover:bg-slate-900 hover:border-slate-700'
+                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                          : 'bg-slate-950/40 border-slate-800/60 text-slate-300 hover:bg-slate-900 hover:border-slate-700'
                       }`}
                       title={s.label}
                     >
                       <Icon name={`shape-${s.type}`} className="w-4 h-4" />
-                      <span className="text-[8px] font-bold uppercase tracking-wider">{s.label}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider">{s.short}</span>
                     </button>
                   ))}
                 </div>
@@ -742,62 +919,71 @@ export default function LeftSidebar({
               {/* Fill Section */}
               <div className="space-y-2 border-t border-slate-800/40 pt-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest select-none">
-                    2. Fill Color & Opacity
+                  <h4 className="text-[10px] font-bold text-slate-300 uppercase tracking-widest select-none">
+                    Fill
                   </h4>
-                  <span className="text-[10px] text-slate-500 font-bold">{Math.round(spawnFillOpacity * 100)}%</span>
+                  <span className="text-[10px] text-slate-300 font-bold">{formatPercent(spawnFillOpacity)}</span>
                 </div>
-                
-                {/* Presets + Picker */}
+
                 <div className="flex flex-wrap items-center gap-1.5">
                   {PRESET_COLORS.map((c) => (
                     <button
                       key={c}
                       type="button"
+                      aria-label={`Select shape fill color ${c}`}
+                      aria-pressed={spawnFillColor === c}
                       onClick={() => setSpawnFillColor(c)}
                       className={`w-6 h-6 rounded-full border transition-all duration-150 cursor-pointer hover:scale-110 active:scale-95 ${
                         spawnFillColor === c
                           ? 'ring-2 ring-sky-500 border-white scale-105'
-                          : 'border-slate-800'
+                          : 'border-slate-700'
                       }`}
                       style={{ backgroundColor: c }}
                     />
                   ))}
-                  <div className="relative w-6 h-6 rounded-full border border-slate-800 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center">
+                  <div
+                    className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center"
+                    title="Custom fill color"
+                  >
                     <input
                       type="color"
+                      aria-label="Custom shape fill color"
                       value={spawnFillColor}
                       onChange={(e) => setSpawnFillColor(e.target.value)}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                     />
-                    <Icon name="pipette" className="w-3 h-3 text-slate-400 pointer-events-none select-none" />
+                    <Icon name="pipette" className="w-3 h-3 text-slate-300 pointer-events-none select-none" />
                   </div>
                 </div>
 
                 <input
                   type="range"
+                  aria-label="Shape fill opacity"
                   min="0"
                   max="1"
                   step="0.05"
                   value={spawnFillOpacity}
                   onChange={(e) => setSpawnFillOpacity(parseFloat(e.target.value))}
-                  className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                  className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
                 />
               </div>
 
               {/* Outline Section */}
               <div className="space-y-2 border-t border-slate-800/40 pt-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest select-none">
-                    3. Outline Settings
+                  <h4 className="text-[10px] font-bold text-slate-300 uppercase tracking-widest select-none">
+                    Outline
                   </h4>
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={spawnStrokeEnabled}
+                    aria-label="Toggle shape outline"
                     onClick={() => setSpawnStrokeEnabled(!spawnStrokeEnabled)}
                     className={`w-9 h-5 rounded-full p-0.5 border transition-colors duration-200 cursor-pointer flex items-center ${
                       spawnStrokeEnabled
                         ? 'bg-sky-500 border-sky-600 justify-end'
-                        : 'bg-slate-950/80 border-slate-800 justify-start'
+                        : 'bg-slate-950/80 border-slate-700 justify-start'
                     }`}
                   >
                     <span className="w-3.5 h-3.5 rounded-full bg-white shadow-sm" />
@@ -806,70 +992,74 @@ export default function LeftSidebar({
 
                 {spawnStrokeEnabled && (
                   <div className="space-y-2.5 animate-in fade-in duration-200 pt-1">
-                    {/* Outline Color */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       {PRESET_COLORS.map((c) => (
                         <button
                           key={c}
                           type="button"
+                          aria-label={`Select shape outline color ${c}`}
+                          aria-pressed={spawnStrokeColor === c}
                           onClick={() => setSpawnStrokeColor(c)}
                           className={`w-6 h-6 rounded-full border transition-all duration-150 cursor-pointer hover:scale-110 active:scale-95 ${
                             spawnStrokeColor === c
                               ? 'ring-2 ring-sky-500 border-white scale-105'
-                              : 'border-slate-800'
+                              : 'border-slate-700'
                           }`}
                           style={{ backgroundColor: c }}
                         />
                       ))}
-                      <div className="relative w-6 h-6 rounded-full border border-slate-800 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center">
+                      <div
+                        className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center"
+                        title="Custom outline color"
+                      >
                         <input
                           type="color"
+                          aria-label="Custom shape outline color"
                           value={spawnStrokeColor}
                           onChange={(e) => setSpawnStrokeColor(e.target.value)}
                           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         />
-                        <Icon name="pipette" className="w-3 h-3 text-slate-400 pointer-events-none select-none" />
+                        <Icon name="pipette" className="w-3 h-3 text-slate-300 pointer-events-none select-none" />
                       </div>
                     </div>
 
-                    {/* Thickness */}
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[9px] text-slate-500 font-bold uppercase tracking-wider">
+                      <div className="flex justify-between text-[10px] text-slate-300 font-bold uppercase tracking-wider">
                         <span>Width</span>
                         <span>{spawnStrokeWidth}px</span>
                       </div>
                       <input
                         type="range"
+                        aria-label="Shape outline width"
                         min="1"
                         max="12"
                         step="1"
                         value={spawnStrokeWidth}
                         onChange={(e) => setSpawnStrokeWidth(parseInt(e.target.value, 10))}
-                        className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                        className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
                       />
                     </div>
 
-                    {/* Opacity */}
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[9px] text-slate-500 font-bold uppercase tracking-wider">
+                      <div className="flex justify-between text-[10px] text-slate-300 font-bold uppercase tracking-wider">
                         <span>Opacity</span>
-                        <span>{Math.round(spawnStrokeOpacity * 100)}%</span>
+                        <span>{formatPercent(spawnStrokeOpacity)}</span>
                       </div>
                       <input
                         type="range"
+                        aria-label="Shape outline opacity"
                         min="0"
                         max="1"
                         step="0.05"
                         value={spawnStrokeOpacity}
                         onChange={(e) => setSpawnStrokeOpacity(parseFloat(e.target.value))}
-                        className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                        className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
                       />
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Spawn Shape Trigger */}
               <button
                 type="button"
                 onClick={() => {
@@ -888,47 +1078,46 @@ export default function LeftSidebar({
                 className="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition active:scale-[0.98] shadow-lg shadow-sky-500/20 hover:shadow-sky-500/30 flex items-center justify-center gap-2 cursor-pointer mt-2"
               >
                 <Icon name="plus" className="w-4 h-4" />
-                <span>Spawn Shape</span>
+                <span>Add shape</span>
               </button>
             </div>
 
-            {/* Quick Spawn Accordion / Classic Presets */}
             <div className="space-y-2 pt-2 border-t border-slate-800/40">
-              <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest select-none">
-                Quick Presets
+              <h4 className="text-[10px] font-bold text-slate-300 uppercase tracking-widest select-none">
+                Quick presets
               </h4>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleSpawnShape('rectangle', '#3b82f6', '#2563eb', { fillOpacity: 1, strokeOpacity: 1, strokeEnabled: true, strokeWidth: 2 })}
-                  className="py-2 px-2.5 bg-slate-900/30 hover:bg-slate-900/50 border border-slate-800 rounded-xl text-slate-300 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
+                  className="py-2 px-2.5 bg-slate-900/40 hover:bg-slate-900/70 border border-slate-800 rounded-xl text-slate-200 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
                 >
                   <div className="w-4 h-3 bg-blue-500 rounded border border-blue-600 shrink-0" />
-                  <span>Blue Rect</span>
+                  <span>Blue rectangle</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSpawnShape('rectangle', '#ef4444', '#dc2626', { fillOpacity: 1, strokeOpacity: 1, strokeEnabled: true, strokeWidth: 2 })}
-                  className="py-2 px-2.5 bg-slate-900/30 hover:bg-slate-900/50 border border-slate-800 rounded-xl text-slate-300 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
+                  className="py-2 px-2.5 bg-slate-900/40 hover:bg-slate-900/70 border border-slate-800 rounded-xl text-slate-200 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
                 >
                   <div className="w-4 h-3 bg-rose-500 rounded border border-rose-600 shrink-0" />
-                  <span>Red Rect</span>
+                  <span>Red rectangle</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSpawnShape('circle', '#10b981', '#059669', { fillOpacity: 1, strokeOpacity: 1, strokeEnabled: true, strokeWidth: 2 })}
-                  className="py-2 px-2.5 bg-slate-900/30 hover:bg-slate-900/50 border border-slate-800 rounded-xl text-slate-300 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
+                  className="py-2 px-2.5 bg-slate-900/40 hover:bg-slate-900/70 border border-slate-800 rounded-xl text-slate-200 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
                 >
                   <div className="w-4 h-4 bg-emerald-500 rounded-full border border-emerald-600 shrink-0" />
-                  <span>Green Circle</span>
+                  <span>Green circle</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSpawnShape('circle', '#8b5cf6', '#7c3aed', { fillOpacity: 1, strokeOpacity: 1, strokeEnabled: true, strokeWidth: 2 })}
-                  className="py-2 px-2.5 bg-slate-900/30 hover:bg-slate-900/50 border border-slate-800 rounded-xl text-slate-300 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
+                  className="py-2 px-2.5 bg-slate-900/40 hover:bg-slate-900/70 border border-slate-800 rounded-xl text-slate-200 font-medium text-[11px] transition flex items-center gap-2 cursor-pointer active:scale-95"
                 >
                   <div className="w-4 h-4 bg-purple-500 rounded-full border border-purple-600 shrink-0" />
-                  <span>Purple Circle</span>
+                  <span>Purple circle</span>
                 </button>
               </div>
             </div>
@@ -936,59 +1125,86 @@ export default function LeftSidebar({
         )}
 
         {leftPanelTab === 'images' && (
-          <div className="space-y-5 animate-in fade-in duration-200">
+          <div className="space-y-4 animate-in fade-in duration-200">
+            {uploadError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-[11px] text-rose-200 font-medium"
+              >
+                <div className="flex items-start gap-1.5 min-w-0">
+                  <Icon name="alert-circle" className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                  <span className="break-words">{uploadError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUploadError('')}
+                  aria-label="Dismiss error"
+                  className="w-5 h-5 flex items-center justify-center rounded text-rose-300 hover:text-white hover:bg-rose-500/20 shrink-0 cursor-pointer"
+                >
+                  <Icon name="x" className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
-                  Spawning Images
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+                  Images
                 </h3>
                 {visibleAssets.length > 0 && (
-                  <span className="text-[10px] bg-slate-800 text-slate-400 font-bold px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] bg-slate-800 text-slate-200 font-bold px-2 py-0.5 rounded-full">
                     {visibleAssets.length}
                   </span>
                 )}
               </div>
-              
-              <p className="text-xs text-slate-500 leading-relaxed">
-                {showHiddenMode 
-                  ? 'Click eye to restore image to active panel.' 
-                  : 'Click thumbnail to spawn image or drag to board.'}
+
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {showHiddenMode
+                  ? 'Click the eye icon to restore an image.'
+                  : 'Click an image or drag it onto the board.'}
               </p>
 
               <div className="space-y-2">
                 <div className="relative">
-                  <Icon name="search" className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" />
+                  <Icon name="search" className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder="Search library..."
+                    aria-label="Search images"
+                    placeholder="Search images…"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-355 placeholder-slate-600 focus:outline-none focus:border-slate-700 transition"
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-medium text-slate-100 placeholder-slate-400 focus:outline-none focus:border-slate-700 transition"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1.5 text-slate-450 hover:text-slate-200 cursor-pointer text-xs"
+                      aria-label="Clear image search"
+                      className="absolute right-2 top-1.5 w-5 h-5 flex items-center justify-center rounded text-slate-300 hover:text-white cursor-pointer"
                     >
-                      ×
+                      <Icon name="x" className="w-3 h-3" />
                     </button>
                   )}
                 </div>
 
                 <div className="flex gap-1.5 select-none">
-                  {['all', 'presets', 'uploads'].map((filter) => (
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'presets', label: 'Presets' },
+                    { id: 'uploads', label: 'Uploads' },
+                  ].map((filter) => (
                     <button
-                      key={filter}
+                      key={filter.id}
                       type="button"
-                      onClick={() => setActiveFilter(filter)}
-                      className={`px-2.5 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider border transition cursor-pointer ${
-                        activeFilter === filter
-                          ? 'bg-sky-500/10 border-sky-500/30 text-sky-400'
-                          : 'bg-slate-950/40 border-slate-900 text-slate-500 hover:bg-slate-900 hover:text-slate-400'
+                      aria-pressed={activeFilter === filter.id}
+                      onClick={() => setActiveFilter(filter.id)}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border transition cursor-pointer ${
+                        activeFilter === filter.id
+                          ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                          : 'bg-slate-950/40 border-slate-800 text-slate-300 hover:bg-slate-900 hover:text-white'
                       }`}
                     >
-                      {filter}
+                      {filter.label}
                     </button>
                   ))}
                 </div>
@@ -1001,57 +1217,47 @@ export default function LeftSidebar({
                     <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-2">
                       <input
                         type="text"
+                        aria-label="New folder name"
                         maxLength={40}
-                        placeholder="Folder name..."
+                        placeholder="Folder name"
                         value={newFolderName}
-                        onChange={(e) => setNewFolderName(e.target.value)}
+                        onChange={(e) => {
+                          setNewFolderName(e.target.value);
+                          if (rootFolderError) setRootFolderError('');
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
-                            const trimmed = newFolderName.trim();
-                            if (trimmed) {
-                              if (folders.some((f) => f.name.toLowerCase() === trimmed.toLowerCase())) {
-                                alert('A folder with that name already exists.');
-                                return;
-                              }
-                              handleCreateFolder(trimmed);
-                              setNewFolderName('');
-                              setShowNewFolderForm(false);
-                            }
+                            submitRootFolder();
                           } else if (e.key === 'Escape') {
                             e.preventDefault();
                             setShowNewFolderForm(false);
                             setNewFolderName('');
+                            setRootFolderError('');
                           }
                         }}
-                        className="w-full text-xs bg-slate-900 border border-slate-850 text-slate-200 px-2 py-1 rounded-lg focus:outline-none focus:border-sky-500"
+                        className="w-full text-xs bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-400 px-2 py-1 rounded-lg focus:outline-none focus:border-sky-500"
                         autoFocus
                       />
+                      {rootFolderError && (
+                        <p className="text-[10px] text-rose-400" role="alert">{rootFolderError}</p>
+                      )}
                       <div className="flex justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
                             setShowNewFolderForm(false);
                             setNewFolderName('');
+                            setRootFolderError('');
                           }}
-                          className="px-2 py-1 text-[10px] font-bold text-slate-500 hover:text-slate-350 transition cursor-pointer"
+                          className="px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white transition cursor-pointer"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            const trimmed = newFolderName.trim();
-                            if (!trimmed) return;
-                            if (folders.filter((f) => !f.parentId).some((f) => f.name.toLowerCase() === trimmed.toLowerCase())) {
-                              alert('A folder with that name already exists in this folder.');
-                              return;
-                            }
-                            handleCreateFolder(trimmed, null);
-                            setNewFolderName('');
-                            setShowNewFolderForm(false);
-                          }}
-                          className="px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-400 border border-sky-500/30 rounded-lg transition cursor-pointer"
+                          onClick={submitRootFolder}
+                          className="px-2.5 py-1 text-[10px] font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition cursor-pointer"
                         >
                           Create
                         </button>
@@ -1061,11 +1267,14 @@ export default function LeftSidebar({
                     <div className="flex justify-between items-center">
                       <button
                         type="button"
-                        onClick={() => setShowNewFolderForm(true)}
-                        className="text-[10px] font-bold text-sky-400 hover:text-sky-350 transition cursor-pointer flex items-center gap-1 select-none"
+                        onClick={() => {
+                          setRootFolderError('');
+                          setShowNewFolderForm(true);
+                        }}
+                        className="text-[11px] font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer flex items-center gap-1 select-none"
                       >
                         <Icon name="folder-plus" className="w-3.5 h-3.5" />
-                        <span>New Folder</span>
+                        <span>New folder</span>
                       </button>
                     </div>
                   )}
@@ -1073,38 +1282,35 @@ export default function LeftSidebar({
               )}
 
               <div className="pr-1 space-y-3">
-                {/* Collapsible Folders Tree */}
                 {!showHiddenMode && activeFilter !== 'presets' && folderTreeNodes.map((rootNode) => renderFolderNode(rootNode))}
 
-                {/* Root / Uncategorized Dropzone Header */}
                 {!showHiddenMode && activeFilter !== 'presets' && folders.length > 0 && (
                   <div
                     onDragOver={handleDragOverRoot}
                     onDragLeave={handleDragLeaveRoot}
                     onDrop={handleDropOnRoot}
-                    className={`border border-dashed p-2.5 rounded-xl text-center select-none text-[10px] font-bold uppercase tracking-widest transition duration-150 ${
+                    className={`border border-dashed p-2.5 rounded-xl text-center select-none text-[10px] font-bold uppercase tracking-wider transition duration-150 ${
                       isOverRootDropzone
-                        ? 'bg-sky-500/10 border-sky-500/50 text-sky-400'
-                        : 'border-slate-800 text-slate-500 bg-slate-950/20 hover:border-slate-700'
+                        ? 'bg-sky-500/10 border-sky-500/50 text-sky-300'
+                        : 'border-slate-800 text-slate-400 bg-slate-950/20 hover:border-slate-700'
                     }`}
                   >
                     <span className="flex items-center justify-center gap-1.5">
                       <Icon name="folder-up" className="w-3.5 h-3.5" />
-                      Drop here to move back to Root Library
+                      Drop here to move out of folders
                     </span>
                   </div>
                 )}
 
-                {/* Root / Flat Assets list */}
                 {showHiddenMode ? (
                   hiddenAssets.length === 0 ? (
-                    <p className="text-xs text-slate-600 text-center py-4 italic">No hidden images.</p>
+                    <p className="text-xs text-slate-400 text-center py-4 italic">No hidden images</p>
                   ) : (
                     <div className="grid grid-cols-2 gap-2.5">
                       {hiddenAssets.map((img) => (
                         <div
                           key={img.id}
-                          className="group relative h-20 rounded-xl overflow-hidden border border-rose-950 bg-rose-950/20"
+                          className="group relative h-24 rounded-xl overflow-hidden border border-rose-950 bg-rose-950/20"
                         >
                           <img
                             src={getFullUrl(img.url)}
@@ -1115,6 +1321,7 @@ export default function LeftSidebar({
                             <div className="absolute inset-x-0 bottom-0 bg-slate-950/95 p-1 z-20 flex gap-1 pointer-events-auto">
                               <input
                                 type="text"
+                                aria-label="Image name"
                                 maxLength={40}
                                 value={editingAssetName}
                                 onChange={(e) => setEditingAssetName(e.target.value)}
@@ -1130,33 +1337,35 @@ export default function LeftSidebar({
                                 }}
                                 onBlur={() => saveAssetRename(img.id)}
                                 autoFocus
-                                className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-200 px-1 py-0.5 rounded focus:outline-none focus:border-sky-500"
+                                className="w-full text-[10px] bg-slate-900 border border-slate-750 text-slate-100 px-1 py-0.5 rounded focus:outline-none focus:border-sky-500"
                                 onClick={(e) => e.stopPropagation()}
                               />
                             </div>
                           ) : (
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent flex items-end justify-between p-2 pointer-events-none">
-                              <span className="text-[10px] font-bold text-rose-350 truncate max-w-[75%]" title={img.name}>
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent flex items-end justify-between p-1.5 pointer-events-none">
+                              <span className="text-[10px] font-bold text-rose-200 truncate max-w-[75%]" title={img.name}>
                                 {img.name}
                               </span>
                               {!img.isPreset && (
                                 <button
                                   type="button"
                                   onClick={(e) => startEditingAsset(e, img)}
-                                  className="pointer-events-auto opacity-0 group-hover:opacity-100 text-slate-450 hover:text-white transition cursor-pointer ml-1 z-20"
-                                  title="Rename Image"
+                                  aria-label={`Rename ${img.name}`}
+                                  className="pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch-visible w-6 h-6 rounded flex items-center justify-center text-slate-300 hover:text-white transition cursor-pointer ml-1 z-20"
+                                  title="Rename image"
                                 >
                                   <Icon name="pencil" className="w-3 h-3" />
                                 </button>
                               )}
                             </div>
                           )}
-                          
+
                           <button
                             type="button"
                             onClick={() => toggleHideAsset(img.url)}
-                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:bg-emerald-400 hover:scale-105 active:scale-95 transition cursor-pointer z-10"
-                            title="Restore Image"
+                            aria-label={`Restore ${img.name}`}
+                            className="absolute top-1.5 right-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center shadow-lg hover:bg-emerald-400 hover:scale-105 active:scale-95 transition cursor-pointer z-10"
+                            title="Restore image"
                           >
                             <Icon name="eye" className="w-3.5 h-3.5" />
                           </button>
@@ -1167,12 +1376,11 @@ export default function LeftSidebar({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                if (confirm(`Are you sure you want to permanently delete "${img.name}"? This will delete it for all users and remove it from the server.`)) {
-                                  handleDeleteAsset(img.id);
-                                }
+                                confirmPermanentAssetDelete(img);
                               }}
-                              className="absolute top-1.5 left-1.5 w-6 h-6 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-455 opacity-0 group-hover:opacity-100 flex items-center justify-center hover:bg-slate-800 hover:text-rose-600 active:scale-95 transition cursor-pointer z-10"
-                              title="Delete Permanently"
+                              aria-label={`Delete ${img.name} permanently`}
+                              className="absolute top-1.5 left-1.5 w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch-visible flex items-center justify-center hover:bg-slate-800 hover:text-rose-400 active:scale-95 transition cursor-pointer z-10"
+                              title="Delete permanently"
                             >
                               <Icon name="trash" className="w-3.5 h-3.5" />
                             </button>
@@ -1197,12 +1405,12 @@ export default function LeftSidebar({
                       >
                         {rootAssets.length === 0 ? (
                           folders.length > 0 ? (
-                            <p className="text-[10px] text-slate-500 text-center py-2.5 italic">
-                              No uncategorized root assets.
+                            <p className="text-[11px] text-slate-400 text-center py-2.5 italic">
+                              No images outside folders
                             </p>
                           ) : (
-                            <p className="text-xs text-slate-500 text-center py-5 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl animate-in zoom-in-95 duration-200">
-                              No visible images. Upload below or restore hidden.
+                            <p className="text-xs text-slate-300 text-center py-5 px-3 bg-slate-950/20 border border-dashed border-slate-800 rounded-xl animate-in zoom-in-95 duration-200">
+                              No images yet. Upload images below or restore hidden ones.
                             </p>
                           )
                         ) : (
@@ -1221,12 +1429,12 @@ export default function LeftSidebar({
                     type="button"
                     onClick={() => setShowHiddenMode(!showHiddenMode)}
                     className={`text-xs font-bold px-3 py-1.5 rounded-xl transition border cursor-pointer ${
-                      showHiddenMode 
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-455 hover:bg-rose-500/20' 
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-300'
+                      showHiddenMode
+                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
-                    {showHiddenMode ? '← Active Images' : `Manage Hidden (${hiddenAssets.length})`}
+                    {showHiddenMode ? '← Back to images' : `Hidden (${hiddenAssets.length})`}
                   </button>
                   {showHiddenMode && (
                     <button
@@ -1235,9 +1443,9 @@ export default function LeftSidebar({
                         setHiddenAssetUrls([]);
                         setShowHiddenMode(false);
                       }}
-                      className="text-xs font-bold text-slate-500 hover:text-slate-350 transition cursor-pointer"
+                      className="text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer"
                     >
-                      Restore All
+                      Restore all
                     </button>
                   )}
                 </div>
@@ -1246,34 +1454,42 @@ export default function LeftSidebar({
 
             {/* Upload Form */}
             <div className="border-t border-slate-800/80 pt-4 space-y-2.5">
-              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
-                Upload Custom Image
+              <h3 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+                Upload images
               </h3>
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
-                  e.currentTarget.classList.add('border-blue-500/80', 'bg-blue-500/5');
+                  if (!isOverUploadDropzone) setIsOverUploadDropzone(true);
                 }}
                 onDragLeave={(e) => {
                   e.preventDefault();
-                  e.currentTarget.classList.remove('border-blue-500/80', 'bg-blue-500/5');
+                  if (!e.currentTarget.contains(e.relatedTarget)) {
+                    setIsOverUploadDropzone(false);
+                  }
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  e.currentTarget.classList.remove('border-blue-500/80', 'bg-blue-500/5');
+                  setIsOverUploadDropzone(false);
                   if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
                     handleImageUpload(e.dataTransfer.files);
                   }
                 }}
-                className="group relative border border-dashed border-slate-800 rounded-xl p-4.5 bg-slate-950/40 text-center hover:border-slate-700 transition cursor-pointer flex flex-col items-center justify-center min-h-[100px]"
+                className={`group relative border border-dashed rounded-xl p-4.5 text-center transition cursor-pointer flex flex-col items-center justify-center min-h-[100px] ${
+                  isOverUploadDropzone
+                    ? 'border-blue-500/80 bg-blue-500/10'
+                    : 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+                }`}
               >
                 <input
                   type="file"
+                  aria-label="Upload images"
                   multiple
                   accept="image/*"
                   onChange={(e) => {
                     if (e.target.files && e.target.files.length > 0) {
                       handleImageUpload(e.target.files);
+                      e.target.value = '';
                     }
                   }}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -1282,45 +1498,44 @@ export default function LeftSidebar({
                 {isUploading ? (
                   <div className="flex flex-col items-center gap-2">
                     <div className="w-6 h-6 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs font-bold text-sky-400">Uploading images...</span>
+                    <span className="text-xs font-bold text-sky-300">Uploading images…</span>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-1.5">
-                    <Icon name="upload" className="w-7 h-7 text-slate-500 group-hover:text-slate-400 transition" />
-                    <span className="text-xs font-bold text-slate-400 group-hover:text-slate-350 transition">
-                      Drag images here or browse
+                    <Icon name="upload" className="w-7 h-7 text-slate-400 group-hover:text-slate-200 transition" />
+                    <span className="text-xs font-bold text-slate-300 group-hover:text-white transition">
+                      Drop images here or browse
                     </span>
-                    <span className="text-[10px] text-slate-650 max-w-[200px] leading-tight">PNG, JPG, GIF, WEBP up to 20MB</span>
+                    <span className="text-[10px] text-slate-400 max-w-[200px] leading-tight">
+                      PNG, JPG, GIF, or WebP up to 20 MB
+                    </span>
                   </div>
                 )}
               </div>
-              {uploadError && (
-                <p className="text-[10px] text-rose-455 font-semibold flex items-center gap-1">
-                  <Icon name="alert-circle" className="w-3.5 h-3.5 shrink-0" />
-                  <span>{uploadError}</span>
-                </p>
-              )}
             </div>
           </div>
         )}
 
         {leftPanelTab === 'canvas' && (
           <div className="space-y-5 animate-in fade-in duration-200">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">
-              Canvas settings
+            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+              Board settings
             </h3>
 
             {/* Background Image Toggle */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-300">Background Image</span>
+                <span className="text-sm font-semibold text-slate-200">Background image</span>
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={!!roomSettings.showBackground}
+                  aria-label="Toggle background image"
                   onClick={() => handleUpdateRoomSettings({ showBackground: !roomSettings.showBackground })}
-                  className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 focus:outline-none cursor-pointer ${
+                  className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
                     roomSettings.showBackground ? 'bg-sky-500' : 'bg-slate-800'
                   }`}
-                  title="Toggle Background Image"
+                  title="Toggle background image"
                 >
                   <div
                     className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
@@ -1335,12 +1550,12 @@ export default function LeftSidebar({
                   {/* Active Background Status */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">Active Background</span>
+                      <span className="text-xs text-slate-300 font-bold uppercase tracking-wider">Active background</span>
                       {roomSettings.backgroundImageUrl && (
                         <button
                           type="button"
                           onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: null })}
-                          className="text-xs font-bold text-rose-455 hover:text-rose-350 transition cursor-pointer"
+                          className="text-xs font-bold text-rose-400 hover:text-rose-300 transition cursor-pointer"
                         >
                           Clear
                         </button>
@@ -1348,91 +1563,109 @@ export default function LeftSidebar({
                     </div>
                     {roomSettings.backgroundImageUrl ? (
                       <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950/60 p-2.5 flex items-center gap-3">
-                        <div className="w-14 h-10 rounded bg-slate-900 overflow-hidden border border-slate-800 flex-shrink-0">
+                        <div className="w-14 h-10 rounded bg-slate-900 overflow-hidden border border-slate-800 shrink-0">
                           <img
                             src={getFullUrl(roomSettings.backgroundImageUrl)}
-                            alt="Active Background"
+                            alt="Active background"
                             className="w-full h-full object-cover"
                           />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-xs font-bold text-slate-200 truncate">
+                          <div className="text-xs font-bold text-slate-100 truncate">
                             {(() => {
-                              const found = allImageAssets.find(img => img.url === roomSettings.backgroundImageUrl);
-                              return found ? found.name : 'Custom Background';
+                              const found = allImageAssets.find((img) => img.url === roomSettings.backgroundImageUrl);
+                              return found ? found.name : 'Custom background';
                             })()}
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-500 italic py-2">No background image active. Select a preset below or an image in the Images tab.</p>
+                      <p className="text-xs text-slate-400 italic py-2">
+                        No background set. Choose a preset below or pick one from Images.
+                      </p>
                     )}
                   </div>
 
                   {/* Preset Backgrounds Grid */}
                   <div className="space-y-2 pt-1">
-                    <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Preset Backgrounds</span>
+                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Preset backgrounds</span>
                     <div className="grid grid-cols-2 gap-2 pr-0.5">
                       {SAMPLE_IMAGES.map((img, index) => {
                         const isActive = roomSettings.backgroundImageUrl === img.url;
                         return (
-                          <div
+                          <button
                             key={`preset_${index}`}
+                            type="button"
                             onClick={() => handleUpdateRoomSettings({ backgroundImageUrl: img.url, showBackground: true })}
-                            className={`group rounded-lg overflow-hidden bg-slate-950/20 border transition duration-200 cursor-pointer flex flex-col ${
+                            aria-pressed={isActive}
+                            className={`group text-left rounded-lg overflow-hidden bg-slate-950/20 border transition duration-200 cursor-pointer flex flex-col ${
                               isActive
-                                ? 'border-sky-500 ring-1 ring-sky-500/20'
+                                ? 'border-sky-500 ring-1 ring-sky-500/30'
                                 : 'border-slate-800/80 hover:border-slate-700/80'
                             }`}
                           >
                             <div className="h-12 w-full bg-slate-950 relative overflow-hidden flex items-center justify-center border-b border-slate-900">
                               <img
-                                      src={getFullUrl(img.url)}
-                                      alt={img.name}
+                                src={getFullUrl(img.url)}
+                                alt={img.name}
                                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                               />
                             </div>
-                            <div className="p-1 flex-1 flex flex-col justify-center min-w-0">
-                              <div className="text-[9px] font-bold text-slate-400 group-hover:text-slate-350 truncate">{img.name}</div>
+                            <div className="p-1.5 flex-1 flex flex-col justify-center min-w-0">
+                              <div className="text-[10px] font-bold text-slate-300 group-hover:text-white truncate">{img.name}</div>
                             </div>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Custom Artboard Size */}
+                  {/* Board Size */}
                   <div className="space-y-2 pt-2 border-t border-slate-800/40">
-                    <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Custom Artboard Size</span>
+                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Board size</span>
                     <div className="flex gap-2">
                       <div className="flex-1 space-y-1">
-                        <label className="text-[10px] text-slate-500 font-bold block">Width (px)</label>
+                        <label htmlFor="board-width-input" className="text-[10px] text-slate-300 font-bold block">Width (px)</label>
                         <input
+                          id="board-width-input"
                           type="number"
+                          min="100"
+                          max="10000"
                           placeholder={activeVirtualDimensions.width}
-                          value={roomSettings.customBackgroundWidth || ''}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            handleUpdateRoomSettings({
-                              customBackgroundWidth: isNaN(val) || val <= 0 ? null : val
-                            });
+                          value={boardWidthDraft}
+                          onChange={(e) => setBoardWidthDraft(e.target.value)}
+                          onBlur={() => commitBoardDimension('customBackgroundWidth', boardWidthDraft)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            } else if (e.key === 'Escape') {
+                              setBoardWidthDraft(roomSettings?.customBackgroundWidth ? String(roomSettings.customBackgroundWidth) : '');
+                              e.currentTarget.blur();
+                            }
                           }}
-                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 font-mono focus:outline-none focus:border-sky-500"
+                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus:outline-none focus:border-sky-500"
                         />
                       </div>
                       <div className="flex-1 space-y-1">
-                        <label className="text-[10px] text-slate-500 font-bold block">Height (px)</label>
+                        <label htmlFor="board-height-input" className="text-[10px] text-slate-300 font-bold block">Height (px)</label>
                         <input
+                          id="board-height-input"
                           type="number"
+                          min="100"
+                          max="10000"
                           placeholder={activeVirtualDimensions.height}
-                          value={roomSettings.customBackgroundHeight || ''}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            handleUpdateRoomSettings({
-                              customBackgroundHeight: isNaN(val) || val <= 0 ? null : val
-                            });
+                          value={boardHeightDraft}
+                          onChange={(e) => setBoardHeightDraft(e.target.value)}
+                          onBlur={() => commitBoardDimension('customBackgroundHeight', boardHeightDraft)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            } else if (e.key === 'Escape') {
+                              setBoardHeightDraft(roomSettings?.customBackgroundHeight ? String(roomSettings.customBackgroundHeight) : '');
+                              e.currentTarget.blur();
+                            }
                           }}
-                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 font-mono focus:outline-none focus:border-sky-500"
+                          className="w-full bg-slate-950/60 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-400 font-mono focus:outline-none focus:border-sky-500"
                         />
                       </div>
                     </div>
@@ -1445,7 +1678,7 @@ export default function LeftSidebar({
                         })}
                         className="text-xs font-bold text-sky-400 hover:text-sky-300 transition cursor-pointer"
                       >
-                        Reset to Auto-Fit
+                        Reset to auto-fit
                       </button>
                     )}
                   </div>
@@ -1458,14 +1691,17 @@ export default function LeftSidebar({
             {/* Grid Settings */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-300">Grid Overlay</span>
+                <span className="text-sm font-semibold text-slate-200">Grid overlay</span>
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={!!roomSettings.showGrid}
+                  aria-label="Toggle grid overlay"
                   onClick={() => handleUpdateRoomSettings({ showGrid: !roomSettings.showGrid })}
-                  className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 focus:outline-none cursor-pointer ${
+                  className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
                     roomSettings.showGrid ? 'bg-sky-500' : 'bg-slate-800'
                   }`}
-                  title="Toggle Grid Overlay"
+                  title="Toggle grid overlay"
                 >
                   <div
                     className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
@@ -1477,16 +1713,18 @@ export default function LeftSidebar({
 
               {roomSettings.showGrid && (
                 <div className="space-y-3 animate-in fade-in duration-200">
-                  {/* Grid Snapping */}
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Grid Snapping</span>
+                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Grid snapping</span>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={!!roomSettings.gridSnapping}
+                      aria-label="Toggle grid snapping"
                       onClick={() => handleUpdateRoomSettings({ gridSnapping: !roomSettings.gridSnapping })}
-                      className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 focus:outline-none cursor-pointer ${
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
                         roomSettings.gridSnapping ? 'bg-sky-500' : 'bg-slate-800'
                       }`}
-                      title="Toggle Grid Snapping"
+                      title="Toggle grid snapping"
                     >
                       <div
                         className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
@@ -1496,19 +1734,19 @@ export default function LeftSidebar({
                     </button>
                   </div>
 
-                  {/* Grid Type */}
                   <div className="space-y-1.5">
-                    <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Pattern Variant</span>
+                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Grid style</span>
                     <div className="flex rounded-xl bg-slate-950/60 p-1 border border-slate-800/80">
                       {['square', 'hexagon'].map((type) => (
                         <button
                           key={type}
                           type="button"
+                          aria-pressed={roomSettings.gridType === type}
                           onClick={() => handleUpdateRoomSettings({ gridType: type })}
                           className={`flex-1 py-1.5 text-xs font-bold rounded-lg capitalize transition cursor-pointer ${
                             roomSettings.gridType === type
-                              ? 'bg-slate-800 text-sky-400 shadow-sm border border-slate-700/50'
-                              : 'text-slate-500 hover:text-slate-300'
+                              ? 'bg-slate-800 text-sky-300 shadow-sm border border-slate-700/50'
+                              : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
                           {type}
@@ -1517,50 +1755,61 @@ export default function LeftSidebar({
                     </div>
                   </div>
 
-                  {/* Grid Size */}
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
-                      <span>Grid Spacing</span>
-                      <span className="font-mono text-slate-200">{roomSettings.gridSize}px</span>
+                    <div className="flex justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+                      <span>Grid spacing</span>
+                      <span className="font-mono text-slate-100">{gridSizeDraft}px</span>
                     </div>
                     <input
                       type="range"
+                      aria-label="Grid spacing"
                       min="15"
                       max="150"
-                      value={roomSettings.gridSize}
-                      onChange={(e) => handleUpdateRoomSettings({ gridSize: parseInt(e.target.value, 10) })}
-                      className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                      value={gridSizeDraft}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setGridSizeDraft(val);
+                        emitThrottledSetting({ gridSize: val });
+                      }}
+                      onMouseUp={() => handleUpdateRoomSettings({ gridSize: gridSizeDraft })}
+                      onTouchEnd={() => handleUpdateRoomSettings({ gridSize: gridSizeDraft })}
+                      className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
                     />
                   </div>
 
-                  {/* Grid Line Weight */}
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
-                      <span>Line Weight</span>
-                      <span className="font-mono text-slate-200">{roomSettings.gridLineWidth || 1}px</span>
+                    <div className="flex justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+                      <span>Line weight</span>
+                      <span className="font-mono text-slate-100">{gridLineWidthDraft}px</span>
                     </div>
                     <input
                       type="range"
+                      aria-label="Grid line weight"
                       min="1"
                       max="10"
                       step="1"
-                      value={roomSettings.gridLineWidth || 1}
-                      onChange={(e) => handleUpdateRoomSettings({ gridLineWidth: parseInt(e.target.value, 10) })}
-                      className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-sky-500"
+                      value={gridLineWidthDraft}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setGridLineWidthDraft(val);
+                        emitThrottledSetting({ gridLineWidth: val });
+                      }}
+                      onMouseUp={() => handleUpdateRoomSettings({ gridLineWidth: gridLineWidthDraft })}
+                      onTouchEnd={() => handleUpdateRoomSettings({ gridLineWidth: gridLineWidthDraft })}
+                      className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-500"
                     />
                   </div>
 
-                  {/* Grid Line Color */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">Line Color</span>
+                      <span className="text-xs text-slate-300 font-bold uppercase tracking-wider">Line color</span>
                       {roomSettings.gridColor && (
                         <button
                           type="button"
                           onClick={() => handleUpdateRoomSettings({ gridColor: null })}
                           className="text-[10px] text-sky-400 hover:text-sky-300 font-bold transition cursor-pointer"
                         >
-                          Reset Default
+                          Reset to default
                         </button>
                       )}
                     </div>
@@ -1569,39 +1818,42 @@ export default function LeftSidebar({
                         <button
                           key={c}
                           type="button"
+                          aria-label={`Select grid line color ${c}`}
+                          aria-pressed={roomSettings.gridColor === c}
                           onClick={() => handleUpdateRoomSettings({ gridColor: c })}
                           className={`w-6 h-6 rounded-full border transition-all duration-150 cursor-pointer hover:scale-110 active:scale-95 ${
                             roomSettings.gridColor === c
                               ? 'ring-2 ring-sky-500 border-white scale-105'
-                              : 'border-slate-800'
+                              : 'border-slate-700'
                           }`}
                           style={{ backgroundColor: c }}
                           title={c}
                         />
                       ))}
                       <div
-                        className="relative w-6 h-6 rounded-full border border-slate-800 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center hover:scale-110 active:scale-95 transition-all"
-                        title="Custom Color Picker"
+                        className="relative w-6 h-6 rounded-full border border-slate-600 overflow-hidden cursor-pointer bg-slate-950 flex items-center justify-center hover:scale-110 active:scale-95 transition-all"
+                        title="Custom color"
                       >
                         <input
                           type="color"
+                          aria-label="Custom grid line color"
                           value={roomSettings.gridColor || '#475569'}
                           onChange={(e) => handleUpdateRoomSettings({ gridColor: e.target.value })}
                           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         />
-                        <Icon name="pipette" className="w-3 h-3 text-slate-400 pointer-events-none select-none" />
+                        <Icon name="pipette" className="w-3 h-3 text-slate-300 pointer-events-none select-none" />
                       </div>
                     </div>
                   </div>
 
-                  {/* Grid Scale Configuration */}
                   <div className="space-y-1.5 border-t border-slate-800/40 pt-3">
-                    <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">Measurement Scale</span>
+                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block">Measurement scale</span>
                     <div className="flex items-center gap-2">
                       <div className="flex-1 flex items-center gap-1.5 rounded-xl bg-slate-950/60 px-3 py-2 border border-slate-800/80">
-                        <span className="text-slate-500 text-xs select-none">1 space =</span>
+                        <span className="text-slate-300 text-xs select-none">{gridCellLabel}</span>
                         <input
                           type="text"
+                          aria-label="Distance per grid cell"
                           value={roomSettings.gridScaleNumber !== undefined ? roomSettings.gridScaleNumber : 5}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -1621,11 +1873,12 @@ export default function LeftSidebar({
                       <div className="w-20 rounded-xl bg-slate-950/60 px-3 py-2 border border-slate-800/80">
                         <input
                           type="text"
+                          aria-label="Distance unit"
                           value={roomSettings.gridScaleUnit || 'ft'}
                           onChange={(e) => handleUpdateRoomSettings({ gridScaleUnit: e.target.value })}
                           className="w-full bg-transparent text-white text-xs font-medium focus:outline-none"
-                          placeholder="unit"
-                          maxLength="10"
+                          placeholder="ft"
+                          maxLength={10}
                         />
                       </div>
                     </div>
@@ -1639,14 +1892,17 @@ export default function LeftSidebar({
             {/* Show Cursor Names toggle */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-300">Show Remote Cursor Names</span>
+                <span className="text-sm font-semibold text-slate-200">Show cursor names</span>
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={!!showCursorNames}
+                  aria-label="Toggle cursor names"
                   onClick={() => setShowCursorNames(!showCursorNames)}
-                  className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 focus:outline-none cursor-pointer ${
+                  className={`w-10 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
                     showCursorNames ? 'bg-sky-500' : 'bg-slate-800'
                   }`}
-                  title="Toggle Cursor Names"
+                  title="Toggle cursor names"
                 >
                   <div
                     className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
@@ -1659,7 +1915,6 @@ export default function LeftSidebar({
 
             <hr className="border-slate-800/40" />
 
-            {/* Active Users Accordion */}
             <ActiveUsersWidget
               users={users}
               currentUser={currentUser}

@@ -1,31 +1,15 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PRESET_COLORS, RANDOM_NAMES, generateRandomRoomId } from '../../constants.js';
 import { SOCKET_URL, getSocket } from '../../lib/socket.js';
+import { sanitizeRoomCodeInput, formatRelativeTime, pickRandomItem } from '../../lib/dom.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
 import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
 
 /**
- * Formats a lastActive ISO timestamp into human-readable relative time.
- * @param {string} isoString 
- * @returns {string}
- */
-function formatLastActive(isoString) {
-  if (!isoString) return 'Just now';
-  const diffMs = Math.max(0, Date.now() - new Date(isoString).getTime());
-  const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return 'Just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour}h ago`;
-  const diffDay = Math.floor(diffHour / 24);
-  return `${diffDay}d ago`;
-}
-
-/**
  * Lobby Component.
- * Full room discovery portal featuring live room stats, 1-click joining,
- * customizable user identity, and random room generation.
+ * Room discovery portal featuring live room stats, 1-click joining,
+ * saved profile defaults, and random room generation.
  */
 export default function Lobby({
   connected,
@@ -37,10 +21,15 @@ export default function Lobby({
   setRoomIdInput,
   handleJoin
 }) {
+  const { notify } = useNotificationStore();
   const [rooms, setRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(true);
+  const [roomsError, setRoomsError] = useState('');
+  const [isJoining, setIsJoining] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [roomFilter, setRoomFilter] = useState('all'); // 'all' | 'active' | 'saved'
+  const nameInputRef = useRef(null);
   const [inviteRoom] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -57,6 +46,7 @@ export default function Lobby({
   // Manual refresh callback
   const handleManualRefresh = useCallback(async () => {
     setLoadingRooms(true);
+    setRoomsError('');
     const socket = getSocket();
 
     try {
@@ -77,10 +67,13 @@ export default function Lobby({
       socket.emit(EVENTS.ROOMS_LIST, (res) => {
         if (res && res.success && Array.isArray(res.rooms)) {
           setRooms(res.rooms);
+        } else {
+          setRoomsError("Couldn't load rooms. Check your connection and try again.");
         }
         setLoadingRooms(false);
       });
     } else {
+      setRoomsError("Couldn't reach the server. Check your connection and try again.");
       setLoadingRooms(false);
     }
   }, []);
@@ -97,6 +90,7 @@ export default function Lobby({
           const data = await res.json();
           if (data.success && Array.isArray(data.rooms) && isMounted) {
             setRooms(data.rooms);
+            setRoomsError('');
             setLoadingRooms(false);
             return;
           }
@@ -110,11 +104,15 @@ export default function Lobby({
           if (isMounted) {
             if (res && res.success && Array.isArray(res.rooms)) {
               setRooms(res.rooms);
+              setRoomsError('');
+            } else {
+              setRoomsError("Couldn't load rooms. Check your connection and try again.");
             }
             setLoadingRooms(false);
           }
         });
       } else if (isMounted) {
+        setRoomsError("Couldn't reach the server. Check your connection and try again.");
         setLoadingRooms(false);
       }
     };
@@ -124,6 +122,7 @@ export default function Lobby({
     const handleRoomsUpdated = (updatedRooms) => {
       if (Array.isArray(updatedRooms) && isMounted) {
         setRooms(updatedRooms);
+        setRoomsError('');
         setLoadingRooms(false);
       }
     };
@@ -141,7 +140,6 @@ export default function Lobby({
   // Filtered rooms based on search query and active filter tabs
   const filteredRooms = useMemo(() => {
     return rooms.filter((room) => {
-      // Search matching
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matchesId = room.id.toLowerCase().includes(q);
@@ -149,7 +147,6 @@ export default function Lobby({
         if (!matchesId && !matchesName) return false;
       }
 
-      // Filter matching
       if (roomFilter === 'active') {
         return room.activeUsers > 0;
       }
@@ -161,10 +158,18 @@ export default function Lobby({
     });
   }, [rooms, searchQuery, roomFilter]);
 
+  const existingRoomMatch = useMemo(() => {
+    const trimmed = roomIdInput.trim();
+    return rooms.some((r) => r.id === trimmed);
+  }, [rooms, roomIdInput]);
+
   // Random generators
   const handleRandomizeName = () => {
-    const random = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
-    setNameInput(random);
+    const random = pickRandomItem(RANDOM_NAMES);
+    if (random) {
+      setNameInput(random);
+      setNameError('');
+    }
   };
 
   const handleGenerateRoomId = () => {
@@ -172,10 +177,26 @@ export default function Lobby({
     setRoomIdInput(newRoom);
   };
 
+  const attemptJoin = (e, targetId) => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!nameInput.trim()) {
+      setNameError('Enter a name before joining a room.');
+      notify({ type: 'warning', message: 'Enter your name before joining a room.' });
+      nameInputRef.current?.focus();
+      return;
+    }
+    setNameError('');
+    setIsJoining(true);
+    handleJoin(e, targetId);
+    setTimeout(() => setIsJoining(false), 1500);
+  };
+
   const handle1ClickJoin = (targetId) => {
     setRoomIdInput(targetId);
-    handleJoin(null, targetId);
+    attemptJoin(null, targetId);
   };
+
+  const hasActiveFilters = searchQuery.trim().length > 0 || roomFilter !== 'all';
 
   return (
     <div className="flex-1 flex items-center justify-center p-4 sm:p-6 bg-[#070b13] relative overflow-y-auto overflow-x-hidden min-h-full">
@@ -195,20 +216,20 @@ export default function Lobby({
                 Antigravity Canvas
               </h1>
             </div>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Real-time vector workspaces. Multi-room collaboration and isolated canvases.
+            <p className="text-xs sm:text-sm text-slate-300 mt-1">
+              Draw, place tokens, and roll dice together in real time.
             </p>
           </div>
 
-          {/* Server Connection Badge */}
+          {/* Connection Badge */}
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-950/80 border border-slate-800 text-xs">
             <span
               className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                 connected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
               }`}
             />
-            <span className="font-semibold text-slate-300">
-              {connected ? 'Server Connected' : 'Connecting to Server...'}
+            <span className="font-semibold text-slate-200">
+              {connected ? 'Connected' : 'Connecting…'}
             </span>
           </div>
         </div>
@@ -219,61 +240,76 @@ export default function Lobby({
             <div className="flex items-center gap-2 text-indigo-200">
               <Icon name="mail" className="w-4 h-4 text-indigo-300 shrink-0" />
               <span>
-                You were invited to join room: <span className="font-mono font-bold text-indigo-300">{inviteRoom}</span>
+                You&apos;re invited to join <span className="font-mono font-bold text-indigo-300">{inviteRoom}</span>
               </span>
             </div>
             <button
+              type="button"
               onClick={() => handle1ClickJoin(inviteRoom)}
-              disabled={!connected}
-              className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition active:scale-95 cursor-pointer"
+              disabled={!connected || isJoining}
+              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Join Now
+              Join room
             </button>
           </div>
         )}
 
         {/* Main Dual-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
-          {/* Left Column: User Profile & Custom Room Join */}
+          {/* Left Column: User Profile & Room Entry */}
           <div className="lg:col-span-5 flex flex-col gap-6">
-            <form onSubmit={handleJoin} className="space-y-6">
+            <form onSubmit={(e) => attemptJoin(e)} className="space-y-6">
               {/* Profile Card */}
               <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800/80 space-y-4">
-                <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center justify-between">
-                  <span>Your Identity</span>
-                  <span className="text-[10px] text-slate-500 font-normal">Customizable</span>
+                <h2 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+                  Your profile
                 </h2>
 
                 {/* Display Name */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                    Display Name
+                  <label htmlFor="lobby-name-input" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Name
                   </label>
                   <div className="relative flex items-center">
                     <input
+                      ref={nameInputRef}
+                      id="lobby-name-input"
                       type="text"
                       required
                       maxLength={20}
                       value={nameInput}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      className="w-full pr-10 pl-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/50 transition text-sm"
-                      placeholder="Enter your name..."
+                      onChange={(e) => {
+                        setNameInput(e.target.value);
+                        if (nameError) setNameError('');
+                      }}
+                      className={`w-full pr-10 pl-3.5 py-2.5 bg-slate-900 border rounded-xl text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 transition text-sm ${
+                        nameError
+                          ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/50'
+                          : 'border-slate-800 focus:border-blue-500/80 focus:ring-blue-500/50'
+                      }`}
+                      placeholder="Your name"
                     />
                     <button
                       type="button"
                       onClick={handleRandomizeName}
-                      title="Generate random name"
-                      className="absolute right-2.5 text-slate-400 hover:text-white transition p-1 cursor-pointer"
+                      title="Random name"
+                      aria-label="Generate random name"
+                      className="absolute right-2 text-slate-300 hover:text-white transition p-1.5 cursor-pointer rounded-lg"
                     >
                       <Icon name="dices" className="w-4 h-4" />
                     </button>
                   </div>
+                  {nameError && (
+                    <p className="text-[11px] text-rose-400 mt-1" role="alert">
+                      {nameError}
+                    </p>
+                  )}
                 </div>
 
                 {/* Cursor Color */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-2">
-                    Cursor Color
+                  <label htmlFor="lobby-color-picker" className="block text-xs font-semibold text-slate-300 mb-2">
+                    Cursor color
                   </label>
                   <div className="flex flex-wrap gap-2 mb-2.5">
                     {PRESET_COLORS.map((color) => (
@@ -281,8 +317,10 @@ export default function Lobby({
                         key={color}
                         type="button"
                         onClick={() => setColorInput(color)}
+                        aria-label={`Select cursor color ${color}`}
+                        aria-pressed={colorInput === color}
                         style={{ backgroundColor: color }}
-                        className={`w-6 h-6 rounded-full transition-transform duration-150 cursor-pointer ${
+                        className={`w-7 h-7 rounded-full transition-transform duration-150 cursor-pointer ${
                           colorInput === color
                             ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-950 scale-110'
                             : 'hover:scale-105'
@@ -292,35 +330,41 @@ export default function Lobby({
                   </div>
                   <div className="flex items-center gap-2">
                     <input
+                      id="lobby-color-picker"
                       type="color"
+                      aria-label="Custom cursor color"
                       value={colorInput}
                       onChange={(e) => setColorInput(e.target.value)}
-                      className="w-8 h-6 bg-transparent border-0 cursor-pointer rounded"
+                      className="w-8 h-7 bg-transparent border-0 cursor-pointer rounded"
                     />
-                    <span className="text-xs text-slate-400 font-mono">{colorInput}</span>
+                    <span className="text-xs text-slate-300 font-mono">{colorInput}</span>
                   </div>
                 </div>
               </div>
 
               {/* Target Room Card */}
               <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800/80 space-y-4">
-                <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center justify-between">
-                  <span>Target Workspace</span>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+                    Join or create a room
+                  </h2>
                   <button
                     type="button"
                     onClick={handleGenerateRoomId}
-                    className="text-[11px] text-blue-400 hover:text-blue-300 font-normal flex items-center gap-1 cursor-pointer"
+                    aria-label="Generate random room code"
+                    className="text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded"
                   >
                     <Icon name="dices" className="w-3.5 h-3.5" />
-                    <span>Random ID</span>
+                    <span>Random</span>
                   </button>
-                </h2>
+                </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                    Room Identifier
+                  <label htmlFor="lobby-room-input" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Room code
                   </label>
                   <input
+                    id="lobby-room-input"
                     type="text"
                     required
                     maxLength={32}
@@ -328,62 +372,69 @@ export default function Lobby({
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    onChange={(e) => setRoomIdInput(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
-                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/50 transition font-mono text-sm"
-                    placeholder="e.g. canvas-default or realm-42"
+                    onChange={(e) => setRoomIdInput(sanitizeRoomCodeInput(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500/80 focus:ring-1 focus:ring-blue-500/50 transition font-mono text-sm"
+                    placeholder="e.g., tavern-hall or dungeon-42"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Rooms isolate canvas elements, uploaded images, and saves.
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Letters, numbers, and hyphens. Each room keeps its own boards, images, and saves.
                   </p>
                 </div>
 
                 <button
                   type="submit"
-                  disabled={!connected}
+                  disabled={!connected || isJoining}
                   className={`w-full py-3 px-4 rounded-xl font-semibold text-white shadow-lg transition-all duration-300 cursor-pointer ${
-                    connected
+                    connected && !isJoining
                       ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 shadow-blue-500/10 hover:shadow-blue-500/25 active:scale-[0.98]'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                   }`}
                 >
-                  {connected ? 'Enter Workspace' : 'Connecting to Server...'}
+                  {!connected
+                    ? 'Connecting…'
+                    : isJoining
+                    ? 'Joining…'
+                    : existingRoomMatch
+                    ? 'Join room'
+                    : 'Create & enter room'}
                 </button>
               </div>
             </form>
           </div>
 
-          {/* Right Column: Available Rooms Browser */}
+          {/* Right Column: Rooms Browser */}
           <div className="lg:col-span-7 flex flex-col p-5 rounded-2xl bg-slate-950/60 border border-slate-800/80 min-h-[460px]">
             {/* Browser Header */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4 border-b border-slate-800/80 gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wider">
-                    Available Canvases
+                  <h2 className="text-sm font-bold text-slate-100 uppercase tracking-wider">
+                    Rooms
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-blue-500/10 text-blue-300 border border-blue-500/20">
                     {filteredRooms.length}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Browse public rooms or join an active session
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Join an active room or reopen a saved one
                 </p>
               </div>
 
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                {/* Search Bar */}
                 <input
                   type="text"
+                  aria-label="Search rooms"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter rooms..."
-                  className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500/60 w-full sm:w-36"
+                  placeholder="Search rooms…"
+                  className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-500/60 w-full sm:w-40"
                 />
-                {/* Refresh Button */}
                 <button
+                  type="button"
                   onClick={handleManualRefresh}
-                  title="Refresh room list"
-                  className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  title="Refresh rooms"
+                  aria-label="Refresh rooms"
+                  className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
                 >
                   <Icon name="refresh" className="w-3.5 h-3.5" />
                 </button>
@@ -393,63 +444,108 @@ export default function Lobby({
             {/* Filter Tabs */}
             <div className="flex items-center gap-1.5 py-3 border-b border-slate-800/40 text-xs">
               <button
+                type="button"
                 onClick={() => setRoomFilter('all')}
-                className={`px-3 py-1 rounded-lg transition cursor-pointer font-medium ${
+                aria-pressed={roomFilter === 'all'}
+                className={`px-3 py-1.5 rounded-lg transition cursor-pointer font-medium ${
                   roomFilter === 'all'
                     ? 'bg-blue-600 text-white'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                    : 'bg-slate-900 text-slate-300 hover:text-white'
                 }`}
               >
-                All Canvases
+                All
               </button>
               <button
+                type="button"
                 onClick={() => setRoomFilter('active')}
-                className={`px-3 py-1 rounded-lg transition cursor-pointer font-medium flex items-center gap-1.5 ${
+                aria-pressed={roomFilter === 'active'}
+                className={`px-3 py-1.5 rounded-lg transition cursor-pointer font-medium flex items-center gap-1.5 ${
                   roomFilter === 'active'
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                    : 'bg-slate-900 text-slate-300 hover:text-white'
                 }`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Active Online</span>
+                <span>Online</span>
               </button>
               <button
+                type="button"
                 onClick={() => setRoomFilter('saved')}
-                className={`px-3 py-1 rounded-lg transition cursor-pointer font-medium flex items-center gap-1.5 ${
+                aria-pressed={roomFilter === 'saved'}
+                className={`px-3 py-1.5 rounded-lg transition cursor-pointer font-medium flex items-center gap-1.5 ${
                   roomFilter === 'saved'
                     ? 'bg-purple-600 text-white'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+                    : 'bg-slate-900 text-slate-300 hover:text-white'
                 }`}
               >
                 <Icon name="save" className="w-3.5 h-3.5" />
-                <span>Has Saves</span>
+                <span>Saved</span>
               </button>
             </div>
 
             {/* Room Cards List */}
             <div className="flex-1 overflow-y-auto max-h-[540px] lg:max-h-[620px] pt-3 pr-1 space-y-2.5 custom-scrollbar">
               {loadingRooms ? (
-                <div className="flex flex-col items-center justify-center h-48 text-slate-500 text-xs">
+                <div className="flex flex-col items-center justify-center h-48 text-slate-300 text-xs">
                   <Icon name="loader" className="w-6 h-6 animate-spin text-blue-500 mb-2" />
-                  <span>Discovering available canvases...</span>
+                  <span>Loading rooms…</span>
+                </div>
+              ) : roomsError ? (
+                <div className="flex flex-col items-center justify-center h-48 text-slate-300 text-xs text-center p-4 gap-3">
+                  <Icon name="alert-triangle" className="w-8 h-8 text-amber-400" />
+                  <p className="font-semibold text-slate-200">{roomsError}</p>
+                  <button
+                    type="button"
+                    onClick={handleManualRefresh}
+                    className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold transition cursor-pointer"
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : filteredRooms.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-48 text-slate-500 text-xs text-center p-4">
-                  <Icon name="search" className="w-8 h-8 text-slate-600 mb-2" />
-                  <p className="font-semibold text-slate-400">No rooms found</p>
-                  <p className="text-[11px] mt-1 text-slate-600">
-                    No canvases matched your filter. You can create a new room using the form on the left.
+                <div className="flex flex-col items-center justify-center h-48 text-slate-300 text-xs text-center p-4">
+                  <Icon name="search" className="w-8 h-8 text-slate-400 mb-2" />
+                  <p className="font-semibold text-slate-200">
+                    {hasActiveFilters ? 'No matching rooms' : 'No rooms yet'}
                   </p>
+                  <p className="text-[11px] mt-1 text-slate-400 max-w-xs">
+                    {hasActiveFilters
+                      ? 'Try another search, or create a new room with any room code.'
+                      : 'Create a new room using any room code.'}
+                  </p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setRoomFilter('all');
+                      }}
+                      className="mt-3 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold transition cursor-pointer"
+                    >
+                      Clear filters
+                    </button>
+                  )}
                 </div>
               ) : (
                 filteredRooms.map((room) => {
                   const isSelected = roomIdInput === room.id;
                   const isOnline = room.activeUsers > 0;
+                  const boardCount = room.tabCount || 1;
+                  const itemCount = room.elementsCount || 0;
 
                   return (
                     <div
                       key={room.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setRoomIdInput(room.id)}
+                      onDoubleClick={() => handle1ClickJoin(room.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setRoomIdInput(room.id);
+                        }
+                      }}
                       className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer ${
                         isSelected
                           ? 'bg-blue-950/30 border-blue-500/70 shadow-lg shadow-blue-500/10'
@@ -459,33 +555,31 @@ export default function Lobby({
                       {/* Room Details */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-sm text-slate-200 truncate">
+                          <h3 className="font-bold text-sm text-slate-100 truncate">
                             {room.name || room.id}
                           </h3>
-                          <span className="text-[10px] font-mono text-slate-500 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 shrink-0">
+                          <span className="text-[10px] font-mono text-slate-300 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 shrink-0">
                             #{room.id}
                           </span>
                         </div>
 
                         {/* Room stats & badges */}
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-slate-400">
-                          {/* Online status badge */}
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-slate-300">
                           <span
                             className={`px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 ${
                               isOnline
-                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                : 'bg-slate-800 text-slate-500'
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-slate-800 text-slate-300'
                             }`}
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
-                                isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
+                                isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'
                               }`}
                             />
                             <span>{room.activeUsers} online</span>
                           </span>
 
-                          {/* Save status badge */}
                           {room.hasSave && (
                             <span className="px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20 flex items-center gap-1">
                               <Icon name="save" className="w-3 h-3 text-purple-300" />
@@ -493,21 +587,18 @@ export default function Lobby({
                             </span>
                           )}
 
-                          {/* Canvas items info */}
-                          <span className="text-slate-500">
-                            {room.tabCount || 1} tab{room.tabCount === 1 ? '' : 's'} • {room.elementsCount || 0} item{room.elementsCount === 1 ? '' : 's'}
+                          <span className="text-slate-300">
+                            {boardCount} {boardCount === 1 ? 'board' : 'boards'} • {itemCount} {itemCount === 1 ? 'item' : 'items'}
                           </span>
 
-                          {/* Last active relative time */}
-                          <span className="text-slate-600 text-[10px]">
-                            • {formatLastActive(room.lastActive)}
+                          <span className="text-slate-400 text-[10px]">
+                            • {formatRelativeTime(room.lastActive)}
                           </span>
                         </div>
 
                         {/* Active users avatar preview */}
                         {room.users && room.users.length > 0 && (
                           <div className="flex items-center gap-1 mt-2">
-                            <span className="text-[10px] text-slate-500">Users:</span>
                             <div className="flex items-center -space-x-1.5 overflow-hidden">
                               {room.users.slice(0, 5).map((u) => (
                                 <div
@@ -521,7 +612,7 @@ export default function Lobby({
                               ))}
                             </div>
                             {room.users.length > 5 && (
-                              <span className="text-[9px] text-slate-500 ml-1">
+                              <span className="text-[10px] text-slate-400 ml-1">
                                 +{room.users.length - 5}
                               </span>
                             )}
@@ -536,14 +627,14 @@ export default function Lobby({
                           e.stopPropagation();
                           handle1ClickJoin(room.id);
                         }}
-                        disabled={!connected}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer ${
+                        disabled={!connected || isJoining}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                           isSelected
                             ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-500/20'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white'
                         }`}
                       >
-                        Join Room
+                        Join
                       </button>
                     </div>
                   );

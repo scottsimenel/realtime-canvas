@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { useUiStore } from '../../state/uiStore.js';
+import { isEditableTarget } from '../../lib/dom.js';
 
 /**
- * Hook to register the global shortcut ('\') for toggling Zen Mode.
+ * Hook to register the global shortcut ('\') for toggling Focus Mode.
  */
 export function useZenModeShortcut() {
   const { handleToggleZenMode } = useUiStore();
@@ -10,13 +11,7 @@ export function useZenModeShortcut() {
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
       if (e.key === '\\') {
-        const activeEl = document.activeElement;
-        const isInput = activeEl && (
-          activeEl.tagName === 'INPUT' || 
-          activeEl.tagName === 'TEXTAREA' || 
-          activeEl.isContentEditable
-        );
-        if (!isInput) {
+        if (!isEditableTarget(e.target) && !isEditableTarget(document.activeElement)) {
           e.preventDefault();
           handleToggleZenMode();
         }

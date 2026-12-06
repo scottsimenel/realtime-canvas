@@ -52,6 +52,7 @@ graph TD
     *   `saveHandler.js`: Scopes save creation, listing, loading, and deletion to `socket.roomId`.
 *   `/server/__tests__/`:
     *   `roomManager.test.js`: Suite of unit tests covering room isolation, user separation, save scoping, ID sanitization, room listing, and nested folder lifecycle/persistence.
+    *   `diceHandler.test.js`: Unit tests covering `dice-roll` / `dice-rolled` modifier clamping and `totalSum` calculations across d20 and pool dice.
 
 ### 3. Frontend Client (`/client`)
 *   `App.jsx`: The layout orchestrator. Manages parent React state bindings, establishes Socket.io event receivers, handles optimistic local merges, and arranges the grid panels.
@@ -63,7 +64,11 @@ graph TD
     *   `locks.js`: Maps raw array lock logs `[eId, uId][]` to index maps `{[eId]: uId}`.
     *   `ids.js`: Handles element, tab, asset, and roll ID template generation.
     *   `mergeElement.js`: Standardizes deep element and properties updates merging.
+    *   `dom.js`: Pure UI helpers including editable-target detection, clipboard copy with fallback, profile storage, room code sanitization, viewport popover clamping, relative time formatting, and angle/percent utilities.
+    *   `tooltipMath.js`: Pure bar/stat ID generation, value clamping, quick-adjust math, and bar color labeling helpers for `Info card`.
+    *   `dice.js`: Pure dice modifier/count clamping, signed modifier formatting, formula formatting, and roll total visibility helpers.
 *   `/client/src/state/`: Modular context stores mapping states.
+    *   `notificationStore.js`: App-wide non-blocking toast queue (`notify`) and promise-based confirmation dialog store (`confirm`).
     *   `uiStore.js`: Layout panel visibility state triggers, active tools, and Tabletop Touchscreen Mode (`isTabletopMode`) toggles.
     *   `diceStore.js`: Mixed dice roller bag totals, animations data, and roll triggers.
     *   `canvasStore.js`: Collaborative tabs, elements, locks, and room settings state.
@@ -80,6 +85,7 @@ graph TD
         *   `useTabs.js`: Collaborative tab CRUD triggers.
         *   `useElementActions.js`: Spawning shapes/images, reordering layers, and drag-and-drop helpers.
         *   `useSelectionActions.js`: Element selection, transformations, deletions, and lock toggles.
+        *   `useRoomReset.js`: Central reset hook clearing transient canvas, selection, upload, clipboard, history, dice, and UI state on room leave.
         *   `useSocketConnection.js`: Socket connection state and automatic room rejoin handler.
         *   `useUserEvents.js`: Listens to user join/leave, renaming, recoloring, and cursor movements.
         *   `useElementEvents.js`: Listens to element locks, creates, updates, and deletes.
@@ -90,6 +96,9 @@ graph TD
     *   `Icon.jsx`: Centralized Lucide-style vector SVG iconography component providing 45+ standardized icons with consistent 24x24 viewBox, stroke widths, and responsive sizing.
     *   `DieIcon.jsx`: Renders scalable vector SVG representations with subtle 3D polyhedral facet wireframes for d4, d6, d8, d10, d12, d20, and d100 dice shapes.
     *   `TabButton.jsx`: Render tab capsules in the workspace header supporting double-click renaming, custom delete controls, and inline active user indicators.
+    *   `ToastContainer.jsx`: Accessible toast stack viewport (`role="status"` / `role="alert"`) with pause-on-hover and tone icons.
+    *   `ConfirmDialog.jsx`: Accessible promise-backed confirmation dialog (`role="dialog"`, `aria-modal`, focus trap, Escape/backdrop dismissal) replacing browser native dialogs.
+    *   `ShortcutsModal.jsx`: Accessible keyboard shortcuts reference modal (`?`).
 *   `/client/src/components/lobby/`:
     *   `Lobby.jsx`: The welcome and discovery portal. Features live available rooms browser, user presence counts, 1-click room joining, random room identifier generation, profile customization, and deep link invite handling.
 *   `/client/src/components/header/`:

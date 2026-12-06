@@ -1,28 +1,71 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Icon from '../common/Icon.jsx';
 
 export default function SavesModal({
   saves,
+  isLoading = false,
+  error = '',
+  isSaving = false,
+  pendingSaveId = null,
+  onRetry,
   onClose,
   onCreateSave,
+  onOverwriteSave,
   onLoadSave,
   onDeleteSave,
 }) {
   const [saveName, setSaveName] = useState('');
+  const modalRef = useRef(null);
+  const inputRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   useEffect(() => {
+    previousFocusRef.current = document.activeElement;
+    const focusTimer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 0);
+
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
+    };
   }, [onClose]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!saveName.trim()) return;
-    onCreateSave(saveName.trim());
-    setSaveName('');
+    if (!saveName.trim() || isSaving) return;
+    const succeeded = await onCreateSave(saveName.trim());
+    if (succeeded !== false) {
+      setSaveName('');
+    }
   };
 
   const formatDate = (isoString) => {
@@ -41,27 +84,31 @@ export default function SavesModal({
   };
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 pointer-events-auto"
       onClick={onClose}
     >
-      {/* Modal Card */}
-      <div 
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="saves-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[85vh] backdrop-blur-xl bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col gap-4 text-slate-100 animate-in zoom-in-95 duration-200 select-none"
+        className="w-full max-w-lg max-h-[85vh] backdrop-blur-xl bg-slate-900/95 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col gap-4 text-slate-100 animate-in zoom-in-95 duration-200 select-none"
       >
-        
         {/* Header Title */}
         <div className="flex items-center justify-between border-b border-slate-800/80 pb-3 shrink-0">
           <div className="flex items-center gap-2">
             <Icon name="save" className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-sm sm:text-base font-bold text-slate-200">
-              Saved Canvas States
+            <h2 id="saves-modal-title" className="text-sm sm:text-base font-bold text-slate-100">
+              Saves
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition cursor-pointer"
+            aria-label="Close saves"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800/70 transition cursor-pointer"
             title="Close"
           >
             <Icon name="x" className="w-4 h-4" />
@@ -70,79 +117,131 @@ export default function SavesModal({
 
         {/* Create Save Form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-2 shrink-0">
-          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            Save Current State
+          <label htmlFor="new-save-name-input" className="text-[11px] font-bold text-slate-300 uppercase tracking-widest">
+            New save
           </label>
           <div className="flex items-center gap-2">
             <input
+              ref={inputRef}
+              id="new-save-name-input"
               type="text"
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
-              placeholder="e.g. Castle Map Layout, Pre-battle..."
+              placeholder="e.g., Castle map, Pre-battle"
               maxLength={40}
-              className="flex-1 bg-slate-950/60 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500/80 transition"
+              disabled={isSaving}
+              className="flex-1 bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/80 transition disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!saveName.trim()}
+              disabled={!saveName.trim() || isSaving}
               className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer shadow-md select-none active:scale-95 ${
-                saveName.trim()
+                saveName.trim() && !isSaving
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-indigo-500/10'
-                  : 'bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-slate-900 border border-slate-800 text-slate-400 cursor-not-allowed'
               }`}
             >
-              Save State
+              {isSaving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </form>
 
         {/* Saves List */}
         <div className="flex flex-col gap-2 flex-1 min-h-0">
-          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest shrink-0">
-            Available Sessions ({saves.length})
+          <h3 className="text-[11px] font-bold text-slate-300 uppercase tracking-widest shrink-0">
+            Saved versions ({saves.length})
           </h3>
-          
+
           <div className="max-h-[55vh] flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2 custom-scrollbar">
-            {saves.length === 0 ? (
-              <div className="text-center text-xs text-slate-500 py-8 border border-dashed border-slate-800/80 rounded-xl bg-slate-950/20">
-                No saved states found. State is auto-saved periodically in the background.
+            {isLoading ? (
+              <div className="flex flex-col items-center justify-center py-8 text-xs text-slate-300 gap-2">
+                <Icon name="loader" className="w-5 h-5 animate-spin text-indigo-400" />
+                <span>Loading saves…</span>
+              </div>
+            ) : error ? (
+              <div className="flex flex-col items-center justify-center py-8 text-xs text-slate-300 gap-3 border border-dashed border-rose-500/30 rounded-xl bg-rose-950/10 px-4 text-center">
+                <Icon name="alert-triangle" className="w-6 h-6 text-amber-400" />
+                <span>{error}</span>
+                {onRetry && (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold transition cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            ) : saves.length === 0 ? (
+              <div className="text-center text-xs text-slate-300 py-8 px-4 border border-dashed border-slate-800/80 rounded-xl bg-slate-950/20">
+                No saves yet. Your room auto-saves every 2 minutes.
               </div>
             ) : (
-              saves.map((save) => (
-                <div
-                  key={save.id}
-                  className="flex items-center justify-between p-3 rounded-xl bg-slate-950/40 border border-slate-850 hover:bg-slate-950/70 hover:border-slate-850 transition group"
-                >
-                  <div className="flex flex-col gap-0.5 text-left overflow-hidden mr-3">
-                    <span className="text-xs font-semibold text-slate-200 line-clamp-1">
-                      {save.name}
-                    </span>
-                    <span className="text-[9px] text-slate-500 font-mono">
-                      {formatDate(save.timestamp)}
-                    </span>
-                  </div>
-                  
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => onLoadSave(save.id)}
-                      className="px-3 py-1.5 bg-indigo-600/10 border border-indigo-500/20 text-indigo-400 hover:bg-indigo-600 hover:text-white rounded-lg text-[11px] font-bold transition active:scale-95 cursor-pointer"
-                      title="Load this save state"
-                    >
-                      Load
-                    </button>
-                    
-                    {save.id !== 'autosave' && (
+              saves.map((save) => {
+                const isAutosave = save.id === 'autosave';
+                const isPending = pendingSaveId === save.id;
+
+                return (
+                  <div
+                    key={save.id}
+                    className="flex items-center justify-between p-3 rounded-xl bg-slate-950/50 border border-slate-800/80 hover:bg-slate-950/80 transition group"
+                  >
+                    <div className="flex flex-col gap-0.5 text-left overflow-hidden mr-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-100 line-clamp-1">
+                          {save.name}
+                        </span>
+                        {isAutosave && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-semibold text-indigo-300 shrink-0">
+                            Auto
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {formatDate(save.timestamp)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
-                        onClick={() => onDeleteSave(save.id)}
-                        className="p-1.5 bg-slate-900 border border-slate-800/80 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 rounded-lg text-xs transition active:scale-95 cursor-pointer flex items-center justify-center"
-                        title="Delete this save state"
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => onLoadSave(save.id)}
+                        className="px-3 py-1.5 bg-indigo-600/15 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-600 hover:text-white rounded-lg text-[11px] font-bold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                        title="Load save"
                       >
-                        <Icon name="trash" className="w-3.5 h-3.5" />
+                        {isPending ? 'Working…' : 'Load'}
                       </button>
-                    )}
+
+                      {!isAutosave && onOverwriteSave && (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => onOverwriteSave(save)}
+                          aria-label={`Overwrite save ${save.name}`}
+                          className="px-2.5 py-1.5 bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg text-[11px] font-semibold transition active:scale-95 cursor-pointer disabled:opacity-50"
+                          title="Overwrite with current room"
+                        >
+                          Overwrite
+                        </button>
+                      )}
+
+                      {!isAutosave && (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => onDeleteSave(save.id, save.name)}
+                          aria-label={`Delete save ${save.name}`}
+                          className="w-8 h-8 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 rounded-lg text-xs transition active:scale-95 cursor-pointer flex items-center justify-center disabled:opacity-50"
+                          title="Delete save"
+                        >
+                          <Icon name="trash" className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

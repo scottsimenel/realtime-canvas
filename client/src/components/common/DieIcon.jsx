@@ -59,8 +59,12 @@ export default function DieIcon({ type, value, size = 'w-12 h-12', className = '
       break;
   }
 
+  const label = `d${type} rolled ${value}${isDiscarded ? ' (discarded)' : ''}`;
+
   return (
     <svg
+      role="img"
+      aria-label={label}
       viewBox="0 0 100 100"
       className={`${size} ${className}`}
       style={{ overflow: 'visible' }}
@@ -85,6 +89,7 @@ export default function DieIcon({ type, value, size = 'w-12 h-12', className = '
       <text
         x="50"
         y={textY}
+        aria-hidden="true"
         textAnchor="middle"
         dominantBaseline="middle"
         className={`${textClass} font-mono font-black text-[35px] transition-all duration-300`}

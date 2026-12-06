@@ -177,6 +177,19 @@ describe('State stores behavioral unit tests (Node mode)', () => {
     UiProvider({ children: null });
     value = reactMockValueCapture.captured;
     expect(value.isTabletopMode).toBe(true);
+
+    // Test pinned LeftSidebar prevents desktop auto-collapse
+    value.setShowLeftSidebar(true);
+    value.setLeftPanelCollapsed(false);
+    value.setIsLeftPanelPinned(true);
+    stateIndex = 0;
+    UiProvider({ children: null });
+    value = reactMockValueCapture.captured;
+    value.handleCanvasInteraction();
+    stateIndex = 0;
+    UiProvider({ children: null });
+    value = reactMockValueCapture.captured;
+    expect(value.leftPanelCollapsed).toBe(false);
   });
 
   test('ClipboardProvider copy and paste calculations', () => {

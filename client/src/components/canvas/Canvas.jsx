@@ -1,11 +1,15 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { EVENTS } from '../../../../shared/protocol.js';
 import Icon from '../common/Icon.jsx';
+import { isEditableTarget } from '../../lib/dom.js';
+import { useUiStore } from '../../state/uiStore.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
 import {
   getHandleAtCoords,
   checkEraserIntersectsPath,
   splitPathElement,
   getElementAtCoords,
+  getLockedElementAtCoords,
   getHoveredElement,
   getGroupBoundingBox,
   getGroupHandleAtCoords,
@@ -17,6 +21,9 @@ import {
   getSnappedCenter,
   canStartPointerTokenDrag,
   calculateSnappedDragPosition,
+  calculateMultiplicativeZoom,
+  formatZoomPercentage,
+  calculateTooltipLayout,
 } from './CanvasSelection.js';
 import {
   drawBackground,
@@ -90,7 +97,10 @@ export default function Canvas({
   adjustElementsToFront,
   isTabletopMode = false,
   onToggleTabletopMode,
+  roomId = 'canvas-default',
 }) {
+  const { viewportActionTrigger, setViewportActionTrigger } = useUiStore();
+  const { notify } = useNotificationStore();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -116,6 +126,73 @@ export default function Canvas({
   const [userZoom, setUserZoom] = useState(1);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const activePointersRef = useRef({}); // maps pointerId -> { clientX, clientY }
+  const userZoomRef = useRef(userZoom);
+  const panOffsetRef = useRef(panOffset);
+  const tabViewportsRef = useRef(new Map());
+  const prevTabIdRef = useRef(tabId);
+  const prevRoomIdRef = useRef(roomId);
+
+  useEffect(() => {
+    userZoomRef.current = userZoom;
+    panOffsetRef.current = panOffset;
+  }, [userZoom, panOffset]);
+
+  // Reset viewport memory on room change
+  useEffect(() => {
+    if (prevRoomIdRef.current !== roomId) {
+      prevRoomIdRef.current = roomId;
+      tabViewportsRef.current.clear();
+      setTimeout(() => {
+        setUserZoom(1);
+        setPanOffset({ x: 0, y: 0 });
+        setMeasurePoints(null);
+      }, 0);
+    }
+  }, [roomId]);
+
+  // Save and restore per-board viewport zoom/pan on board tab switch
+  useEffect(() => {
+    const prevTab = prevTabIdRef.current;
+    if (prevTab !== tabId) {
+      tabViewportsRef.current.set(prevTab, {
+        userZoom: userZoomRef.current,
+        panOffset: panOffsetRef.current,
+      });
+      prevTabIdRef.current = tabId;
+      const saved = tabViewportsRef.current.get(tabId) || { userZoom: 1, panOffset: { x: 0, y: 0 } };
+      setTimeout(() => {
+        setUserZoom(saved.userZoom);
+        setPanOffset(saved.panOffset);
+        setMeasurePoints(null);
+      }, 0);
+    }
+  }, [tabId]);
+
+  // Handle keyboard-triggered viewport actions (reset, zoom, clear-ruler)
+  useEffect(() => {
+    if (!viewportActionTrigger) return;
+    setTimeout(() => {
+      if (viewportActionTrigger.type === 'reset') {
+        setUserZoom(1);
+        setPanOffset({ x: 0, y: 0 });
+      } else if (viewportActionTrigger.type === 'zoom-in') {
+        setUserZoom((prev) => {
+          const next = calculateMultiplicativeZoom(prev, 'in');
+          setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
+          return next;
+        });
+      } else if (viewportActionTrigger.type === 'zoom-out') {
+        setUserZoom((prev) => {
+          const next = calculateMultiplicativeZoom(prev, 'out');
+          setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
+          return next;
+        });
+      } else if (viewportActionTrigger.type === 'clear-ruler') {
+        setMeasurePoints(null);
+      }
+      setViewportActionTrigger(null);
+    }, 0);
+  }, [viewportActionTrigger, setViewportActionTrigger]);
 
   // Handle locate element trigger
   useEffect(() => {
@@ -333,12 +410,17 @@ export default function Canvas({
     return `${socketUrl}${path}`;
   }, []);
 
-  // Get image from cache or load it
+  // Get image from cache or load it (allows retrying failed loads after 10s)
   const getOrLoadImage = useCallback((rawUrl) => {
     if (!rawUrl) return null;
     const url = getFullUrl(rawUrl);
-    if (imageCache.current[url]) {
-      return imageCache.current[url];
+    const cached = imageCache.current[url];
+    if (cached) {
+      if (cached.failedAt && Date.now() - cached.failedAt > 10000) {
+        delete imageCache.current[url];
+      } else {
+        return cached.img || cached;
+      }
     }
     const img = new Image();
     img.src = url;
@@ -349,7 +431,8 @@ export default function Canvas({
     img.onerror = () => {
       console.error(`Failed to load image: ${url}`);
       const errorPlaceholder = new Image();
-      imageCache.current[url] = errorPlaceholder;
+      imageCache.current[url] = { img: errorPlaceholder, failedAt: Date.now() };
+      triggerRedraw();
     };
     return null;
   }, [triggerRedraw, getFullUrl]);
@@ -475,56 +558,15 @@ export default function Canvas({
     }
   };
 
-  // Keyboard listener for element deletion
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (selectedElementIds.length > 0 && (e.key === 'Delete' || e.key === 'Backspace')) {
-        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') {
-          return;
-        }
-
-        const socket = socketRef.current;
-        if (socket && socket.connected) {
-          const unlockedIds = selectedElementIds.filter((id) => {
-            const el = elements.find((item) => item.id === id);
-            if (!el || el.properties?.locked) return false;
-            const lockHolderId = locks[id];
-            return !lockHolderId || lockHolderId === currentUser?.id;
-          });
-
-          if (unlockedIds.length === 0) return;
-
-          const deletedElements = unlockedIds
-            .map((id) => elements.find((el) => el.id === id))
-            .filter(Boolean)
-            .map((el) => JSON.parse(JSON.stringify(el)));
-
-          socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId }, (response) => {
-            if (response && response.success) {
-              setElements((prev) => prev.filter((el) => !unlockedIds.includes(el.id)));
-              setSelectedElementIds((prev) => prev.filter((id) => !unlockedIds.includes(id)));
-              if (pushHistoryAction) {
-                pushHistoryAction({
-                  type: 'delete',
-                  elements: deletedElements,
-                  tabId,
-                });
-              }
-            }
-          });
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedElementIds, elements, locks, currentUser, socketRef, setElements, setSelectedElementIds, tabId, pushHistoryAction]);
-
-  // Spacebar panning key listeners
+  // Spacebar panning key listeners (Delete/Backspace is handled centrally in useKeyboardShortcuts)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.code === 'Space') {
-        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') {
+        if (
+          isEditableTarget(e.target) ||
+          isEditableTarget(document.activeElement) ||
+          document.activeElement?.tagName === 'BUTTON'
+        ) {
           return;
         }
         e.preventDefault();
@@ -1182,10 +1224,7 @@ export default function Canvas({
   };
 
   const handleWheel = (e) => {
-    const zoomFactor = 1.08;
-    const nextZoom = e.deltaY < 0
-      ? Math.min(8.0, userZoom * zoomFactor)
-      : Math.max(0.5, userZoom / zoomFactor);
+    const nextZoom = calculateMultiplicativeZoom(userZoom, e.deltaY < 0 ? 'in' : 'out', 1.08, 0.25, 8.0);
 
     const canvas = canvasRef.current;
     if (canvas) {
@@ -1423,6 +1462,12 @@ export default function Canvas({
       const lockHolderId = locks[element.id];
       if (lockHolderId && lockHolderId !== currentUser?.id) {
         setSelectedElementIds([element.id]);
+        const lockHolder = users.find((u) => u.id === lockHolderId);
+        notify({
+          type: 'info',
+          message: `${lockHolder?.name || 'Someone'} is editing this item.`,
+          duration: 2400,
+        });
         return;
       }
 
@@ -1507,6 +1552,17 @@ export default function Canvas({
         }
       });
     } else {
+      const lockedEl = getLockedElementAtCoords(coords.x, coords.y, elements);
+      if (lockedEl && !e.shiftKey) {
+        setSelectedElementIds([lockedEl.id]);
+        notify({
+          type: 'info',
+          message: 'Item is locked — unlock it in Layers to edit.',
+          duration: 2800,
+        });
+        return;
+      }
+
       if (!e.shiftKey) {
         setSelectedElementIds([]);
       }
@@ -2138,26 +2194,14 @@ export default function Canvas({
   const activeTooltipElement = activeTooltipElId ? elements.find((el) => el.id === activeTooltipElId) : null;
   const showTooltip = Boolean(activeTooltipElement && activeTooltipElement.properties?.tooltip?.enabled);
 
-  let tooltipLeft = 0;
-  let tooltipTop = 0;
-  let isFlipped = false;
+  const tooltipLayout = showTooltip
+    ? calculateTooltipLayout(activeTooltipElement, offsetX, offsetY, scale, canvasSize.width)
+    : { left: 0, top: 0, isFlipped: false };
+  const tooltipLeft = tooltipLayout.left;
+  const tooltipTop = tooltipLayout.top;
+  const isFlipped = tooltipLayout.isFlipped;
 
-  if (showTooltip) {
-    const cx = activeTooltipElement.x + activeTooltipElement.width / 2;
-    const screenCx = offsetX + cx * scale;
-    const screenTopY = offsetY + activeTooltipElement.y * scale;
-    const screenH = activeTooltipElement.height * scale;
-
-    const halfTooltipWidth = 136;
-    tooltipLeft = Math.max(halfTooltipWidth, Math.min(canvasSize.width - halfTooltipWidth, screenCx));
-
-    if (screenTopY < 165) {
-      tooltipTop = screenTopY + screenH + 10;
-      isFlipped = true;
-    } else {
-      tooltipTop = screenTopY - 10;
-    }
-  }
+  const isViewportModified = userZoom !== 1 || panOffset.x !== 0 || panOffset.y !== 0;
 
   return (
     <div
@@ -2179,7 +2223,19 @@ export default function Canvas({
     >
       <canvas ref={canvasRef} style={{ touchAction: 'none' }} className="touch-none absolute inset-0" />
 
-      {/* Floating Tooltip Card */}
+      {/* Subtle empty-board onboarding state */}
+      {elements.length === 0 && !roomSettings?.backgroundImageUrl && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+          <div className="max-w-xs text-center bg-slate-950/60 border border-slate-800/70 backdrop-blur-sm rounded-2xl px-5 py-4 shadow-lg">
+            <p className="text-xs font-semibold text-slate-200">Empty board</p>
+            <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+              Add shapes or images from the Library, or start drawing with Pen (P).
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Info Card */}
       {showTooltip && (
         <div
           style={{
@@ -2193,11 +2249,8 @@ export default function Canvas({
           className="w-64 p-4 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-800/80 text-left shadow-2xl flex flex-col gap-3 transition-all duration-150 select-none"
         >
           <div className="border-b border-slate-800/85 pb-1.5 flex items-center justify-between">
-            <span className="font-bold text-slate-100 text-sm truncate max-w-[190px]">
-              {activeTooltipElement.properties.tooltip.title || (activeTooltipElement.type.charAt(0).toUpperCase() + activeTooltipElement.type.slice(1))}
-            </span>
-            <span className="text-[9px] text-sky-400/80 bg-sky-500/10 px-1.5 py-0.5 rounded font-mono uppercase">
-              {activeTooltipElement.type}
+            <span className="font-bold text-slate-100 text-sm truncate max-w-[210px]">
+              {activeTooltipElement.properties.tooltip.title || 'Info'}
             </span>
           </div>
 
@@ -2219,10 +2272,10 @@ export default function Canvas({
                 
                 return (
                   <div key={tracker.id} className="space-y-1">
-                    <div className="flex justify-between items-center text-[10px] font-bold text-slate-400">
+                    <div className="flex justify-between items-center text-[10px] font-bold text-slate-300">
                       <span className="uppercase tracking-wider truncate max-w-[120px]">{tracker.label}</span>
-                      <span className="font-mono text-slate-300">
-                        {val} <span className="text-slate-600">/</span> {max}
+                      <span className="font-mono text-slate-200">
+                        {val} <span className="text-slate-500">/</span> {max}
                       </span>
                     </div>
                     <div className="w-full h-2 rounded bg-slate-900 overflow-hidden border border-slate-800/40">
@@ -2244,7 +2297,7 @@ export default function Canvas({
                   key={stat.id}
                   className="px-2 py-1.5 rounded-lg bg-slate-900/50 border border-slate-800/60 flex flex-col min-w-0"
                 >
-                  <span className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest truncate">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">
                     {stat.label}
                   </span>
                   <span className="text-xs font-bold text-slate-200 truncate mt-0.5">
@@ -2308,73 +2361,82 @@ export default function Canvas({
           );
         })}
 
-      {/* Floating Zoom & Reset Controls */}
+      {/* Floating Zoom & Tabletop Controls */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-20 sm:bottom-4 right-4 z-20 flex items-center gap-1 sm:gap-2 bg-slate-900/80 backdrop-blur-md border border-slate-800 rounded-xl p-1 sm:p-1.5 shadow-lg select-none"
+        className="absolute top-3 right-3 sm:top-auto sm:bottom-4 sm:right-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl p-1 sm:p-1.5 shadow-lg select-none"
       >
         {onToggleTabletopMode && (
           <>
             <button
               type="button"
               onClick={onToggleTabletopMode}
+              aria-label="Tabletop mode"
               aria-pressed={isTabletopMode}
-              className={`h-8 px-2 rounded-lg transition flex items-center gap-1.5 text-xs font-semibold select-none cursor-pointer active:scale-95 border ${
+              className={`h-9 px-2.5 rounded-lg transition flex items-center gap-1.5 text-xs font-semibold select-none cursor-pointer active:scale-95 border ${
                 isTabletopMode
-                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
-                  : 'text-slate-400 border-transparent hover:bg-slate-800 hover:text-slate-200'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'text-slate-300 border-transparent hover:bg-slate-800 hover:text-white'
               }`}
               title={
                 isTabletopMode
-                  ? 'Tabletop Touchscreen Mode: ON (Multi-touch token dragging active; pinch-zoom & marquee box disabled)'
-                  : 'Enable Tabletop Touchscreen Mode (Continuous multi-touch for physical figures)'
+                  ? 'Tabletop mode: On — drag multiple pieces with touch (pinch zoom off)'
+                  : 'Tabletop mode — enable multi-touch piece dragging'
               }
             >
               <Icon name="touchscreen" className="w-4 h-4" />
-              <span className="hidden sm:inline">{isTabletopMode ? 'Tabletop ON' : 'Tabletop'}</span>
+              <span className="hidden sm:inline">{isTabletopMode ? 'Tabletop: On' : 'Tabletop'}</span>
             </button>
             <div className="w-px h-5 bg-slate-800 shrink-0" />
           </>
         )}
         <button
           type="button"
+          aria-label="Zoom out"
           onClick={() => {
             setUserZoom((prev) => {
-              const next = Math.max(0.5, prev - 0.1);
+              const next = calculateMultiplicativeZoom(prev, 'out');
               setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
               return next;
             });
             triggerRedraw();
           }}
-          className="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition flex items-center justify-center font-bold text-lg select-none cursor-pointer active:scale-95"
-          title="Zoom Out"
+          className="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center justify-center font-bold text-lg select-none cursor-pointer active:scale-95"
+          title="Zoom out (-)"
         >
           <Icon name="minus" className="w-4 h-4" />
         </button>
         <button
           type="button"
+          aria-label="Reset view"
           onClick={() => {
             setUserZoom(1);
             setPanOffset({ x: 0, y: 0 });
             triggerRedraw();
           }}
-          className="px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-slate-200 transition flex items-center justify-center text-xs font-semibold select-none cursor-pointer active:scale-95"
-          title="Reset Zoom & Pan to Fit Screen"
+          className={`h-9 px-2.5 rounded-lg transition flex items-center justify-center gap-1.5 text-xs font-semibold select-none cursor-pointer active:scale-95 border ${
+            isViewportModified
+              ? 'bg-sky-500/15 border-sky-500/30 text-sky-300 hover:bg-sky-500/25'
+              : 'border-slate-800/80 text-slate-200 hover:bg-slate-800 hover:text-white'
+          }`}
+          title="Reset view (0)"
         >
-          {Math.round(userZoom * 100)}%
+          {isViewportModified && <Icon name="rotate-ccw" className="w-3 h-3" />}
+          <span>{formatZoomPercentage(userZoom)}</span>
         </button>
         <button
           type="button"
+          aria-label="Zoom in"
           onClick={() => {
             setUserZoom((prev) => {
-              const next = Math.min(8.0, prev + 0.1);
+              const next = calculateMultiplicativeZoom(prev, 'in');
               setPanOffset((pan) => scalePanOffsetForZoom(pan, prev, next));
               return next;
             });
             triggerRedraw();
           }}
-          className="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition flex items-center justify-center font-bold text-lg select-none cursor-pointer active:scale-95"
-          title="Zoom In"
+          className="w-9 h-9 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center justify-center font-bold text-lg select-none cursor-pointer active:scale-95"
+          title="Zoom in (+)"
         >
           <Icon name="plus" className="w-4 h-4" />
         </button>

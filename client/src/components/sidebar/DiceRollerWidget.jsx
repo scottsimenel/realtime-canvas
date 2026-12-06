@@ -1,5 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import DieIcon from '../common/DieIcon.jsx';
 import Icon from '../common/Icon.jsx';
+import {
+  clampD20Count,
+  clampDiceModifier,
+  clampDiePoolCount,
+  formatDiceFormula,
+  formatSignedModifier,
+  shouldShowRollTotal,
+} from '../../lib/dice.js';
+import { isEditableTarget } from '../../lib/dom.js';
 
 export default function DiceRollerWidget({
   showDiceRoller,
@@ -12,42 +22,108 @@ export default function DiceRollerWidget({
   setD20Count,
   d20Mode,
   setD20Mode,
+  modifier = 0,
+  setModifier = () => {},
   mixedDice,
   setMixedDice,
   rollHistory,
   setRollHistory,
   setHoveredRoll,
   handleRollDice,
+  handleReroll,
 }) {
+  const panelRef = useRef(null);
+  const [expandedRollId, setExpandedRollId] = useState(null);
+  const [modifierInput, setModifierInput] = useState(String(modifier));
+  const [prevModifier, setPrevModifier] = useState(modifier);
+
+  if (modifier !== prevModifier) {
+    setPrevModifier(modifier);
+    setModifierInput(String(modifier));
+  }
+
+  const formula = formatDiceFormula({ d20Count, d20Mode, mixedDice, modifier });
+  const isDisabled = !formula;
+  const hasAnySelection = d20Count > 0 || modifier !== 0 || Object.values(mixedDice).some((v) => v > 0);
+
+  useEffect(() => {
+    if (!showDiceRoller) return undefined;
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowDiceRoller(false);
+        setHoveredRoll(null);
+        return;
+      }
+
+      if (e.key === 'Enter' && !isDisabled) {
+        const target = e.target;
+        const inModifierInput = target?.dataset?.diceModifier === 'true';
+        const inEditable = isEditableTarget(target);
+        if ((!inEditable || inModifierInput) && target?.tagName !== 'BUTTON') {
+          if (panelRef.current && panelRef.current.contains(target)) {
+            e.preventDefault();
+            if (inModifierInput) {
+              const clamped = clampDiceModifier(modifierInput);
+              setModifier(clamped);
+              setModifierInput(String(clamped));
+            }
+            handleRollDice();
+          }
+        }
+      }
+    };
+
+    const onPointerDown = (e) => {
+      const target = e.target;
+      if (
+        panelRef.current?.contains(target) ||
+        target?.closest?.('[data-dice-toggle="true"]') ||
+        target?.closest?.('[data-dice-toast="true"]')
+      ) {
+        return;
+      }
+      setShowDiceRoller(false);
+      setHoveredRoll(null);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [
+    showDiceRoller,
+    isDisabled,
+    modifierInput,
+    setModifier,
+    handleRollDice,
+    setShowDiceRoller,
+    setHoveredRoll,
+  ]);
+
   if (!showDiceRoller) return null;
 
-  const getRollFormula = () => {
-    const parts = [];
-    if (d20Count > 0) {
-      let modeSuffix = '';
-      if (d20Mode === 'advantage') modeSuffix = ' (Adv)';
-      else if (d20Mode === 'disadvantage') modeSuffix = ' (Dis)';
-      parts.push(`${d20Count}d20${modeSuffix}`);
-    }
-    Object.entries(mixedDice).forEach(([key, val]) => {
-      if (val > 0) {
-        parts.push(`${val}${key}`);
-      }
-    });
-    return parts.join(' + ');
+  const commitModifierInput = (rawValue) => {
+    const clamped = clampDiceModifier(rawValue);
+    setModifier(clamped);
+    setModifierInput(String(clamped));
   };
-  const formula = getRollFormula();
-  const isDisabled = !formula;
 
   return (
-    <div 
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label="Dice roller"
       className="fixed bottom-24 left-1/2 -translate-x-1/2 w-[calc(100vw-2rem)] sm:w-[400px] max-h-[82vh] bg-slate-950/90 backdrop-blur-lg border border-slate-800/80 rounded-3xl p-5 shadow-2xl z-40 flex flex-col gap-4 overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-5 fade-in duration-200 select-none"
     >
       {/* Card Header */}
       <div className="flex items-center justify-between border-b border-slate-800 pb-2">
         <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2">
           <Icon name="dices" className="w-4 h-4 text-indigo-400" />
-          <span>Dice Roller</span>
+          <span>Dice roller</span>
         </h2>
         <button
           type="button"
@@ -55,8 +131,9 @@ export default function DiceRollerWidget({
             setShowDiceRoller(false);
             setHoveredRoll(null);
           }}
+          aria-label="Close dice roller"
           className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center"
-          title="Close Roller"
+          title="Close dice roller"
         >
           <Icon name="x" className="w-4 h-4" />
         </button>
@@ -65,34 +142,38 @@ export default function DiceRollerWidget({
       {/* 3D Dice Toggle */}
       <div className="flex flex-col gap-3 bg-slate-900/40 p-3 rounded-xl border border-slate-800/50">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-            Enable 3D Dice Roll
-          </span>
+          <label htmlFor="dice-3d-toggle" className="text-xs font-semibold text-slate-300 cursor-pointer">
+            3D dice
+          </label>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
+              id="dice-3d-toggle"
               type="checkbox"
+              aria-label="3D dice"
               checked={enable3dDice}
               onChange={(e) => setEnable3dDice(e.target.checked)}
               className="sr-only peer"
             />
-            <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-350 after:border-slate-350 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500 peer-checked:after:bg-white"></div>
+            <div className="w-9 h-5 bg-slate-800 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-300 after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500 peer-checked:after:bg-white"></div>
           </label>
         </div>
-        
+
         {enable3dDice && (
           <div className="space-y-1.5 border-t border-slate-800/40 pt-2 select-none animate-in slide-in-from-top-2 duration-200">
-            <div className="flex justify-between text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-              <span>3D Dice Size</span>
+            <div className="flex justify-between text-[11px] text-slate-300 font-semibold">
+              <label htmlFor="dice-size-slider">Dice size</label>
               <span className="text-indigo-400 font-mono">{diceSizeMultiplier.toFixed(1)}x</span>
             </div>
             <input
+              id="dice-size-slider"
               type="range"
+              aria-label="Dice size"
               min="0.5"
               max="2.5"
               step="0.1"
               value={diceSizeMultiplier}
               onChange={(e) => setDiceSizeMultiplier(parseFloat(e.target.value))}
-              className="w-full accent-indigo-500 h-1 bg-slate-800 rounded-lg cursor-pointer"
+              className="w-full accent-indigo-500 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
             />
           </div>
         )}
@@ -100,29 +181,61 @@ export default function DiceRollerWidget({
 
       {/* d20 Configuration */}
       <div className="space-y-2">
-        <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-          d20 Advantage / Disadvantage
-        </label>
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-300">
+            d20
+          </span>
+          {d20Count > 0 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setD20Count((prev) => clampD20Count(prev - 1))}
+                aria-label="Decrease d20 count"
+                title="Decrease d20 count"
+                className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 transition cursor-pointer"
+              >
+                <Icon name="minus" className="w-3 h-3" />
+              </button>
+              <span className="text-xs font-bold w-5 text-center text-slate-200 font-mono">
+                {d20Count}
+              </span>
+              <button
+                type="button"
+                onClick={() => setD20Count((prev) => clampD20Count(prev + 1))}
+                disabled={d20Count >= 10}
+                aria-label="Increase d20 count"
+                title="Increase d20 count"
+                className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-30 transition text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Icon name="plus" className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+        </div>
         <div className="grid grid-cols-4 gap-1.5 bg-slate-900/60 p-1 border border-slate-800 rounded-xl">
           {[
-            { label: 'None', count: 0, mode: 'normal' },
-            { label: 'Normal', count: 1, mode: 'normal' },
-            { label: 'Adv', count: 1, mode: 'advantage' },
-            { label: 'Dis', count: 1, mode: 'disadvantage' }
+            { label: 'Off', nextCount: 0, mode: 'normal', title: 'No d20' },
+            { label: 'Normal', nextCount: d20Count > 0 ? d20Count : 1, mode: 'normal', title: 'Standard d20 roll' },
+            { label: 'Adv', nextCount: d20Count > 0 ? d20Count : 1, mode: 'advantage', title: 'Advantage — roll two d20s and keep the higher' },
+            { label: 'Dis', nextCount: d20Count > 0 ? d20Count : 1, mode: 'disadvantage', title: 'Disadvantage — roll two d20s and keep the lower' },
           ].map((opt) => {
-            const isActive = d20Count === opt.count && (opt.count === 0 || d20Mode === opt.mode);
+            const isActive = opt.nextCount === 0
+              ? d20Count === 0
+              : d20Count > 0 && d20Mode === opt.mode;
             return (
               <button
                 key={opt.label}
                 type="button"
+                title={opt.title}
+                aria-pressed={isActive}
                 onClick={() => {
-                  setD20Count(opt.count);
+                  setD20Count(opt.nextCount);
                   setD20Mode(opt.mode);
                 }}
                 className={`py-2 px-1 text-xs font-bold rounded-lg transition-all cursor-pointer active:scale-95 text-center ${
                   isActive
                     ? 'bg-indigo-600 text-white shadow-sm font-extrabold'
-                    : 'text-slate-500 hover:text-slate-300'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -132,22 +245,23 @@ export default function DiceRollerWidget({
         </div>
       </div>
 
-      {/* Mixed Dice Bag */}
+      {/* Dice bag */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            Dice Bag (Custom Pool)
-          </label>
-          {(d20Count > 0 || Object.values(mixedDice).some(v => v > 0)) && (
+          <span className="text-xs font-semibold text-slate-300">
+            Dice bag
+          </span>
+          {hasAnySelection && (
             <button
               type="button"
               onClick={() => {
                 setMixedDice({ d4: 0, d6: 0, d8: 0, d10: 0, d12: 0, d100: 0 });
                 setD20Count(0);
+                setModifier(0);
               }}
-              className="text-xs text-rose-455 hover:text-rose-350 transition font-bold cursor-pointer"
+              className="text-xs text-rose-400 hover:text-rose-300 transition font-bold cursor-pointer"
             >
-              Reset Bag
+              Reset
             </button>
           )}
         </div>
@@ -158,31 +272,32 @@ export default function DiceRollerWidget({
             return (
               <div
                 key={type}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl border transition ${
+                className={`flex items-center justify-between px-2.5 py-2 rounded-xl border transition ${
                   count > 0
-                    ? 'bg-indigo-600/10 border-indigo-500/30 text-indigo-205'
-                    : 'bg-slate-905 border-slate-800 text-slate-500'
+                    ? 'bg-indigo-600/10 border-indigo-500/30 text-indigo-200'
+                    : 'bg-slate-900/70 border-slate-800 text-slate-400'
                 }`}
               >
-                <span className={`text-sm font-black ${count > 0 ? 'text-indigo-400' : 'text-slate-405'}`}>
+                <span className={`text-sm font-black ${count > 0 ? 'text-indigo-400' : 'text-slate-300'}`}>
                   {type}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setMixedDice((prev) => ({
                         ...prev,
-                        [type]: Math.max(0, count - 1)
+                        [type]: clampDiePoolCount(count - 1),
                       }));
                     }}
                     disabled={count === 0}
-                    className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-slate-900 transition text-slate-400 cursor-pointer disabled:cursor-not-allowed"
-                    title="Decrease count"
+                    aria-label={`Decrease ${type}`}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-slate-900 transition text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+                    title={`Decrease ${type}`}
                   >
-                    <Icon name="minus" className="w-3 h-3" />
+                    <Icon name="minus" className="w-3.5 h-3.5" />
                   </button>
-                  <span className="text-sm font-bold w-4 text-center text-slate-205">
+                  <span className="text-sm font-bold w-5 text-center text-slate-200 font-mono">
                     {count}
                   </span>
                   <button
@@ -190,13 +305,15 @@ export default function DiceRollerWidget({
                     onClick={() => {
                       setMixedDice((prev) => ({
                         ...prev,
-                        [type]: Math.min(30, count + 1)
+                        [type]: clampDiePoolCount(count + 1),
                       }));
                     }}
-                    className="w-6 h-6 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 transition text-slate-355 cursor-pointer"
-                    title="Increase count"
+                    disabled={count >= 30}
+                    aria-label={`Increase ${type}`}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-30 transition text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+                    title={`Increase ${type}`}
                   >
-                    <Icon name="plus" className="w-3 h-3" />
+                    <Icon name="plus" className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -205,22 +322,72 @@ export default function DiceRollerWidget({
         </div>
       </div>
 
+      {/* Roll Modifier */}
+      <div className="flex items-center justify-between bg-slate-900/50 px-3 py-2 rounded-xl border border-slate-800/80">
+        <label htmlFor="dice-modifier-input" className="text-xs font-semibold text-slate-300">
+          Modifier
+        </label>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setModifier((prev) => clampDiceModifier(prev - 1))}
+            disabled={modifier <= -99}
+            aria-label="Decrease modifier"
+            title="Decrease modifier"
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-30 transition text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Icon name="minus" className="w-3.5 h-3.5" />
+          </button>
+          <input
+            id="dice-modifier-input"
+            data-dice-modifier="true"
+            type="number"
+            aria-label="Modifier"
+            min={-99}
+            max={99}
+            value={modifierInput}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setModifierInput(raw);
+              if (raw !== '' && raw !== '-') {
+                setModifier(clampDiceModifier(raw));
+              }
+            }}
+            onBlur={() => commitModifierInput(modifierInput)}
+            className="w-14 h-8 text-center text-sm font-bold font-mono bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:border-indigo-500"
+          />
+          <button
+            type="button"
+            onClick={() => setModifier((prev) => clampDiceModifier(prev + 1))}
+            disabled={modifier >= 99}
+            aria-label="Increase modifier"
+            title="Increase modifier"
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-30 transition text-slate-300 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Icon name="plus" className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
       {/* Roll Button */}
       <button
         type="button"
-        onClick={handleRollDice}
+        onClick={() => {
+          commitModifierInput(modifierInput);
+          handleRollDice();
+        }}
         disabled={isDisabled}
         className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm rounded-xl shadow-xl shadow-indigo-950/40 hover:shadow-indigo-600/10 border border-indigo-500/30 transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer active:scale-97 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:from-indigo-600 disabled:hover:to-violet-600"
       >
         <Icon name="dices" className="w-4 h-4" />
-        <span>{isDisabled ? 'Select Dice to Roll' : `Roll ${formula}`}</span>
+        <span>{isDisabled ? 'Select dice to roll' : `Roll ${formula}`}</span>
       </button>
 
-      {/* Roll History logs */}
+      {/* Roll history */}
       <div className="border-t border-slate-800/80 pt-3">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-            History Log
+          <span className="text-xs font-semibold text-slate-300">
+            Roll history
           </span>
           {rollHistory.length > 0 && (
             <button
@@ -228,8 +395,10 @@ export default function DiceRollerWidget({
               onClick={() => {
                 setRollHistory([]);
                 setHoveredRoll(null);
+                setExpandedRollId(null);
               }}
-              className="text-xs text-slate-500 hover:text-slate-400 cursor-pointer font-bold flex items-center gap-1"
+              aria-label="Clear roll history"
+              className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer font-bold flex items-center gap-1"
             >
               <Icon name="trash" className="w-3 h-3" />
               <span>Clear</span>
@@ -238,30 +407,22 @@ export default function DiceRollerWidget({
         </div>
 
         {rollHistory.length === 0 ? (
-          <p className="text-xs text-slate-600 text-center py-4 bg-slate-950/10 border border-dashed border-slate-800/60 rounded-xl">
+          <p className="text-xs text-slate-400 text-center py-4 bg-slate-950/10 border border-dashed border-slate-800/60 rounded-xl">
             No rolls yet.
           </p>
         ) : (
           <div className="max-h-72 sm:max-h-80 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar">
             {rollHistory.map((roll) => {
-              const getFormulaText = (r) => {
-                const parts = [];
-                if (r.d20 && r.d20.count > 0) {
-                  let modeSuffix = '';
-                  if (r.d20.mode === 'advantage') modeSuffix = ' (Adv)';
-                  else if (r.d20.mode === 'disadvantage') modeSuffix = ' (Dis)';
-                  parts.push(`${r.d20.count}d20${modeSuffix}`);
-                }
-                if (r.dice && Array.isArray(r.dice)) {
-                  r.dice.forEach((g) => {
-                    parts.push(`${g.count}d${g.type}`);
-                  });
-                }
-                return parts.join(' + ');
-              };
-              const form = getFormulaText(roll);
+              const form = formatDiceFormula({
+                d20: roll.d20,
+                dice: roll.dice,
+                modifier: roll.modifier || 0,
+              });
               const hasD20 = roll.d20 && roll.d20.count > 0;
-              const hasCustomDice = roll.dice && roll.dice.length > 0;
+              const hasPool = roll.dice && roll.dice.length > 0;
+              const showTotal = shouldShowRollTotal(roll);
+              const isExpanded = expandedRollId === roll.rollId;
+              const modText = formatSignedModifier(roll.modifier || 0);
 
               return (
                 <div
@@ -273,29 +434,55 @@ export default function DiceRollerWidget({
                   onMouseLeave={() => setHoveredRoll(null)}
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
-                    setHoveredRoll((prev) => (prev?.rollId === roll.rollId ? null : { ...roll, clientTop: rect.top }));
+                    setHoveredRoll((prev) =>
+                      prev?.rollId === roll.rollId ? null : { ...roll, clientTop: rect.top }
+                    );
+                    setExpandedRollId((prev) => (prev === roll.rollId ? null : roll.rollId));
                   }}
                   className="text-xs p-3 rounded-xl bg-slate-900 border border-slate-800/60 hover:bg-slate-850 hover:border-slate-700 flex flex-col gap-2 transition duration-150 cursor-pointer"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 font-bold">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-bold min-w-0">
                       <span
-                        className="w-2.5 h-2.5 rounded-full border border-white/10"
+                        className="w-2.5 h-2.5 rounded-full border border-white/10 shrink-0"
                         style={{ backgroundColor: roll.userColor }}
                       />
-                      <span className="text-slate-200 truncate max-w-[130px] font-black text-xs">{roll.userName}</span>
+                      <span className="text-slate-200 truncate max-w-[130px] font-black text-xs">
+                        {roll.userName}
+                      </span>
                     </div>
-                    <span className="text-slate-500 text-[10px]">
-                      {new Date(roll.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-slate-400 text-[10px]">
+                        {new Date(roll.timestamp).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </span>
+                      {handleReroll && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleReroll(roll);
+                          }}
+                          aria-label={`Roll ${form} again`}
+                          title="Roll again"
+                          className="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-300 hover:text-indigo-300 hover:border-indigo-500/40 transition cursor-pointer"
+                        >
+                          <Icon name="refresh" className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between mt-0.5">
+
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
                     <span className="text-indigo-400 font-extrabold truncate max-w-[180px] text-xs">
                       {form}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {hasD20 && (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 flex-wrap justify-end">
                           {roll.d20.rolls.map((r, idx) => (
                             <span key={idx} className="flex items-center gap-0.5">
                               <DieIcon
@@ -319,13 +506,48 @@ export default function DiceRollerWidget({
                           ))}
                         </div>
                       )}
-                      {hasCustomDice && (
-                        <span className="text-indigo-400 font-black ml-1 bg-indigo-500/10 px-2 py-0.5 rounded text-[11px]">
+                      {showTotal && (
+                        <span className="text-indigo-300 font-black ml-1 bg-indigo-500/15 px-2 py-0.5 rounded text-[11px]">
                           ={roll.totalSum}
                         </span>
                       )}
                     </div>
                   </div>
+
+                  {/* Mobile / narrow viewport inline roll breakdown */}
+                  {isExpanded && (
+                    <div className="min-[880px]:hidden border-t border-slate-800/80 pt-2 mt-1 flex flex-col gap-2">
+                      {hasPool && (
+                        <div className="flex flex-wrap gap-3">
+                          {roll.dice.map((group, gIdx) => (
+                            <div key={gIdx} className="flex flex-col gap-1">
+                              <span className="text-[10px] font-bold text-indigo-300">
+                                {group.count}d{group.type}
+                              </span>
+                              <div className="flex flex-wrap gap-1">
+                                {group.rolls.map((val, idx) => (
+                                  <DieIcon
+                                    key={idx}
+                                    type={group.type}
+                                    value={val}
+                                    size="w-6 h-6"
+                                    isKept={true}
+                                    userColor={roll.userColor}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {modText && (
+                        <div className="flex items-center justify-between text-[11px] text-slate-300">
+                          <span>Modifier</span>
+                          <span className="font-mono font-bold text-indigo-300">{modText}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

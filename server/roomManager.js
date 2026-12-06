@@ -15,7 +15,7 @@ const baseSavesDir = path.join(__dirname, 'saves');
  * @returns {string}
  */
 function formatRoomName(id) {
-  if (!id) return 'Canvas Default';
+  if (!id || id === 'canvas-default') return 'Main Room';
   return id
     .split(/[-_]+/)
     .map(word => word.charAt(0).toUpperCase() + word.slice(1))
@@ -204,7 +204,7 @@ export class RoomManager {
       try {
         // Only autosave rooms that have elements, tabs, or users
         if (registry.users.size > 0 || registry.tabs.size > 0) {
-          registry.saveState('Autosave (Auto)', 'autosave');
+          registry.saveState('Auto-save', 'autosave');
           savedCount++;
         }
       } catch (err) {

@@ -850,3 +850,36 @@ We implemented **Tabletop Touchscreen Mode** (`isTabletopMode`) to support conti
 
 
 
+
+---
+
+## ✨ WS26–WS31 — UX Usability, UX Friction & AI Copy Remediation (Pass 1)
+
+Following three comprehensive Pass 1 audits (UX Usability, UX Friction, AI Copy), we executed a coordinated six-workstream polish overhaul across client foundations, state hygiene, modals/lobby/header, canvas/shortcuts, sidebars/inspector, and dice rolling.
+
+### Key Improvements Delivered
+- **Notifications, Confirmations & Keyboard Discovery (`WS26`)**:
+  - Replaced every blocking browser `alert()` and `confirm()` call across client hooks and sidebars with non-blocking accessible toasts ([notificationStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/notificationStore.js), [ToastContainer.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ToastContainer.jsx)) and a focus-trapped ARIA confirmation modal ([ConfirmDialog.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ConfirmDialog.jsx)).
+  - Added an interactive keyboard shortcuts reference modal ([ShortcutsModal.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/ShortcutsModal.jsx)) opened via `?` or the Header help button.
+  - Added shared DOM/math/dice pure helpers ([dom.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/dom.js), [tooltipMath.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/tooltipMath.js), [dice.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/dice.js)) and `:focus-visible`, `.custom-scrollbar`, `.touch-visible`, and `prefers-reduced-motion` rules in [index.css](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/index.css).
+- **State Hygiene, Optimistic Rollbacks & Canonical Copy (`WS27`)**:
+  - Added [useRoomReset.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useRoomReset.js) to clear room-scoped stores and transient overlays on room leave, eliminated duplicate mount `JOIN_ROOM` emissions in [useSocketConnection.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSocketConnection.js), and added a non-blocking offline status banner in [AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx).
+  - Added optimistic rollbacks + toast feedback on server errors across clipboard, history, uploads, saves, boards, selection actions, and user/room settings.
+  - Standardized user-facing copy across server and client on the canonical Product Glossary (`Room`, `Board`, `Item`/`Shape`/`Drawing`/`Layers`, `Add`, `Uploads`/`Presets`/`Main library`, `Saves`/`Auto-save`, `"{name} is editing"`, `Locked on board`, `Info card`/`Bars`/`Stats`, sentence case, proper singular/plural grammar).
+- **Lobby, Header, Tabs & SavesModal (`WS28`)**:
+  - Updated [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx), [Header.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/header/Header.jsx), [TabButton.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/TabButton.jsx), and [SavesModal.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/saves/SavesModal.jsx) with accessible triggers, click-only popovers, focus traps, loading/error/retry states, and Save overwrite support.
+- **Canvas, Dock & Keyboard Navigation (`WS29`)**:
+  - Expanded [useKeyboardShortcuts.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useKeyboardShortcuts.js) (`V/H/P/E/R`, `Ctrl+A/D`, `Delete`/`Backspace`, Arrow nudging, `0`/`+`/`-`, `?`, `Escape`) guarded by `isEditableTarget`.
+  - Updated [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx), [CanvasDock.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/CanvasDock.jsx), and [CanvasRenderer.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/CanvasRenderer.js) with per-board viewport memory, empty-board hint, locked-element feedback, failed-image retry, clean ruler measurements, and responsive zoom/tabletop controls.
+- **Sidebars, Inspector & Info Card (`WS30`)**:
+  - Fixed nested interactive buttons in [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx), added keyboard-accessible layers & inline renaming in [RightSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/RightSidebar.jsx), added draft dimension inputs and mixed multi-select semantics in [InspectorWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/InspectorWidget.jsx), and added quick `-1`/`+1` bar adjustment in [TooltipInspector.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/TooltipInspector.jsx).
+- **Dice Roller & Server Modifier Support (`WS31`)**:
+  - Extended [protocol.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/shared/protocol.js), [diceHandler.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/handlers/diceHandler.js), and [diceStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/diceStore.js) with clamped `[-99, 99]` integer roll modifiers included in `totalSum`.
+  - Updated [DiceRollerWidget.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/DiceRollerWidget.jsx), [ActiveRollsIndicator.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/dice/ActiveRollsIndicator.jsx), and [DieIcon.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/common/DieIcon.jsx) with ARIA dialog semantics, Escape/click-outside dismissal, 1-click Re-roll, mobile inline roll breakdown, and dismissible roll notifications.
+
+### Verification Suite (Pass 1)
+- **ESLint (`npm --prefix client run lint`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 19/19 test files passed, 124/124 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 13/13 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 2.20s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

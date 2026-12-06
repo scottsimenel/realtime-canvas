@@ -1,0 +1,54 @@
+import { describe, expect, test } from 'vitest';
+import {
+  isEditableTarget,
+  sanitizeRoomCodeInput,
+  clampPopoverPosition,
+  loadSavedProfile,
+  saveProfile,
+  formatPercent,
+  clampIntRange,
+  radToDeg,
+  degToRad,
+} from '../dom.js';
+
+describe('dom helpers', () => {
+  test('isEditableTarget detects inputs, textareas, selects, and contentEditable', () => {
+    expect(isEditableTarget({ tagName: 'INPUT' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'TEXTAREA' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'SELECT' })).toBe(true);
+    expect(isEditableTarget({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+    expect(isEditableTarget({ tagName: 'BUTTON', isContentEditable: false })).toBe(false);
+    expect(isEditableTarget(null)).toBe(false);
+  });
+
+  test('sanitizeRoomCodeInput converts spaces to hyphens and limits length', () => {
+    expect(sanitizeRoomCodeInput('Dragon Lair 42')).toBe('dragon-lair-42');
+    expect(sanitizeRoomCodeInput('My   Room!!  Name')).toBe('my-room-name');
+    expect(sanitizeRoomCodeInput('a'.repeat(50)).length).toBe(32);
+  });
+
+  test('clampPopoverPosition keeps floating card within viewport bounds', () => {
+    const pos = clampPopoverPosition(10, 1280, 800);
+    expect(pos.top).toBe(80);
+    expect(pos.left).toBeLessThanOrEqual(1280 - 340);
+
+    const lowPos = clampPopoverPosition(790, 1280, 800);
+    expect(lowPos.top).toBe(800 - 260);
+  });
+
+  test('loadSavedProfile falls back cleanly when storage is unavailable', () => {
+    const res = loadSavedProfile('Silver Fox', '#38bdf8');
+    expect(res).toEqual({ name: 'Silver Fox', color: '#38bdf8' });
+    expect(() => saveProfile('New Name', '#10b981')).not.toThrow();
+  });
+
+  test('formatPercent, clampIntRange, radToDeg, and degToRad behave accurately', () => {
+    expect(formatPercent(0.75)).toBe('75%');
+    expect(clampIntRange(5, 10, 2000)).toBe(10);
+    expect(clampIntRange(5000, 10, 2000)).toBe(2000);
+    expect(clampIntRange('', 10, 2000)).toBeNull();
+    expect(radToDeg(Math.PI)).toBe(180);
+    expect(radToDeg(-Math.PI / 2)).toBe(270);
+    expect(degToRad(180)).toBeCloseTo(Math.PI, 5);
+  });
+});

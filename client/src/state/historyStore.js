@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useCallback, createElement } from 
 import { getSocket } from '../lib/socket.js';
 import { useSelectionStore } from './selectionStore.js';
 import { useCanvasStore } from './canvasStore.js';
+import { useNotificationStore } from './notificationStore.js';
 
 const HistoryContext = createContext(null);
 
@@ -12,9 +13,15 @@ const HistoryContext = createContext(null);
  */
 export function HistoryProvider({ children }) {
   const { setSelectedElementIds } = useSelectionStore();
-  const { setTabs, activeTabId, setActiveTabId } = useCanvasStore();
+  const { tabs, setTabs, activeTabId, setActiveTabId } = useCanvasStore();
+  const { notify } = useNotificationStore();
   const [history, setHistory] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
+
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    setRedoStack([]);
+  }, []);
 
   const pushHistoryAction = useCallback((action) => {
     setHistory((prev) => {
@@ -31,14 +38,27 @@ export function HistoryProvider({ children }) {
     if (history.length === 0) return;
     const action = history[0];
     const socket = getSocket();
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
 
     const targetTabId = action.tabId || 'tab-default';
 
     if (activeTabId !== targetTabId) {
       setActiveTabId(targetTabId);
       socket.emit(EVENTS.TAB_SWITCH, { tabId: targetTabId });
+      const targetTab = (tabs || []).find((t) => t.id === targetTabId);
+      if (targetTab) {
+        notify({ type: 'info', message: `Switched to "${targetTab.name}" to undo.`, duration: 2200 });
+      }
     }
+
+    const restoreOnError = () => {
+      setRedoStack((prev) => prev.filter((item) => item !== action));
+      setHistory((prev) => [action, ...prev]);
+      notify({ type: 'error', message: "Couldn't undo that action." });
+    };
 
     switch (action.type) {
       case 'create': {
@@ -56,6 +76,8 @@ export function HistoryProvider({ children }) {
               )
             );
             setSelectedElementIds((prev) => prev.filter((id) => !elementIds.includes(id)));
+          } else {
+            restoreOnError();
           }
         });
         break;
@@ -144,6 +166,8 @@ export function HistoryProvider({ children }) {
                   : t
               )
             );
+          } else {
+            restoreOnError();
           }
         });
         break;
@@ -218,6 +242,8 @@ export function HistoryProvider({ children }) {
                 };
               })
             );
+          } else {
+            restoreOnError();
           }
         });
         break;
@@ -228,20 +254,33 @@ export function HistoryProvider({ children }) {
 
     setRedoStack((prev) => [action, ...prev]);
     setHistory((prev) => prev.slice(1));
-  }, [history, activeTabId, setActiveTabId, setTabs, setSelectedElementIds]);
+  }, [history, tabs, activeTabId, setActiveTabId, setTabs, setSelectedElementIds, notify]);
 
   const handleRedo = useCallback(() => {
     if (redoStack.length === 0) return;
     const action = redoStack[0];
     const socket = getSocket();
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
 
     const targetTabId = action.tabId || 'tab-default';
 
     if (activeTabId !== targetTabId) {
       setActiveTabId(targetTabId);
       socket.emit(EVENTS.TAB_SWITCH, { tabId: targetTabId });
+      const targetTab = (tabs || []).find((t) => t.id === targetTabId);
+      if (targetTab) {
+        notify({ type: 'info', message: `Switched to "${targetTab.name}" to redo.`, duration: 2200 });
+      }
     }
+
+    const restoreRedoOnError = () => {
+      setHistory((prev) => prev.filter((item) => item !== action));
+      setRedoStack((prev) => [action, ...prev]);
+      notify({ type: 'error', message: "Couldn't redo that action." });
+    };
 
     switch (action.type) {
       case 'create': {
@@ -260,6 +299,8 @@ export function HistoryProvider({ children }) {
                     : t
                 )
               );
+            } else {
+              restoreRedoOnError();
             }
           });
         });
@@ -280,6 +321,8 @@ export function HistoryProvider({ children }) {
               )
             );
             setSelectedElementIds((prev) => prev.filter((id) => !elementIds.includes(id)));
+          } else {
+            restoreRedoOnError();
           }
         });
         break;
@@ -385,6 +428,8 @@ export function HistoryProvider({ children }) {
                 };
               })
             );
+          } else {
+            restoreRedoOnError();
           }
         });
         break;
@@ -395,7 +440,7 @@ export function HistoryProvider({ children }) {
 
     setHistory((prev) => [action, ...prev]);
     setRedoStack((prev) => prev.slice(1));
-  }, [redoStack, activeTabId, setActiveTabId, setTabs, setSelectedElementIds]);
+  }, [redoStack, tabs, activeTabId, setActiveTabId, setTabs, setSelectedElementIds, notify]);
 
   const value = {
     history,
@@ -404,7 +449,8 @@ export function HistoryProvider({ children }) {
     setRedoStack,
     pushHistoryAction,
     handleUndo,
-    handleRedo
+    handleRedo,
+    clearHistory
   };
 
   return createElement(HistoryContext.Provider, { value }, children);

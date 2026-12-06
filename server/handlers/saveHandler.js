@@ -22,7 +22,7 @@ export function registerSaveHandlers(io, socket, roomManager) {
     } catch (err) {
       console.error('Failed to create save:', err);
       if (typeof callback === 'function') {
-        callback({ success: false, error: err.message });
+        callback({ success: false, error: 'Could not create save.' });
       }
     }
   });
@@ -40,7 +40,7 @@ export function registerSaveHandlers(io, socket, roomManager) {
     } catch (err) {
       console.error('Failed to list saves:', err);
       if (typeof callback === 'function') {
-        callback({ success: false, error: err.message });
+        callback({ success: false, error: 'Could not load saves.' });
       }
     }
   });
@@ -52,7 +52,7 @@ export function registerSaveHandlers(io, socket, roomManager) {
     const { saveId } = data || {};
     if (!saveId) {
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'Save ID is required' });
+        callback({ success: false, error: 'Save not specified.' });
       }
       return;
     }
@@ -85,13 +85,13 @@ export function registerSaveHandlers(io, socket, roomManager) {
         }
       } else {
         if (typeof callback === 'function') {
-          callback({ success: false, error: 'Save file not found' });
+          callback({ success: false, error: 'That save could not be found.' });
         }
       }
     } catch (err) {
       console.error('Failed to load save:', err);
       if (typeof callback === 'function') {
-        callback({ success: false, error: err.message });
+        callback({ success: false, error: 'Could not load that save.' });
       }
     }
   });
@@ -103,7 +103,7 @@ export function registerSaveHandlers(io, socket, roomManager) {
     const { saveId } = data || {};
     if (!saveId) {
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'Save ID is required' });
+        callback({ success: false, error: 'Save not specified.' });
       }
       return;
     }
@@ -118,13 +118,13 @@ export function registerSaveHandlers(io, socket, roomManager) {
         }
       } else {
         if (typeof callback === 'function') {
-          callback({ success: false, error: 'Save file not found or failed to delete' });
+          callback({ success: false, error: 'That save could not be deleted.' });
         }
       }
     } catch (err) {
       console.error('Failed to delete save:', err);
       if (typeof callback === 'function') {
-        callback({ success: false, error: err.message });
+        callback({ success: false, error: 'Could not delete that save.' });
       }
     }
   });

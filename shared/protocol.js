@@ -1,6 +1,23 @@
 /**
  * Shared Socket.io event protocols and constants.
  * This serves as a tool-agnostic contract between client and server.
+ *
+ * @typedef {Object} DiceRollRequestPayload
+ * @property {{ count?: number, mode?: 'normal'|'advantage'|'disadvantage' }} [d20]
+ * @property {Array<{ type: number, count: number }>} [dice]
+ * @property {number} [modifier] - Optional integer modifier clamped to [-99, 99].
+ * @property {string} [userColor]
+ *
+ * @typedef {Object} DiceRolledPayload
+ * @property {string} rollId
+ * @property {string} timestamp
+ * @property {string} userId
+ * @property {string} userName
+ * @property {string} userColor
+ * @property {{ count: number, mode: string, rolls: Array<{ roll1: number, roll2: number|null, kept: number, discarded: number|null }> } | null} d20
+ * @property {Array<{ type: number, count: number, rolls: number[], sum: number }>} dice
+ * @property {number} modifier - Clamped integer modifier applied to totalSum.
+ * @property {number} totalSum - Combined sum of kept d20 results, dice pool sums, and modifier.
  */
 
 export const EVENTS = {

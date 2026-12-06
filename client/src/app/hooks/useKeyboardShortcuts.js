@@ -1,45 +1,246 @@
 import { useEffect } from 'react';
+import { EVENTS } from '../../../../shared/protocol.js';
+import { getSocket } from '../../lib/socket.js';
+import { isEditableTarget } from '../../lib/dom.js';
+import { calculateNudgedPosition } from '../../components/canvas/CanvasSelection.js';
 import { useHistoryStore } from '../../state/historyStore.js';
 import { useClipboardStore } from '../../state/clipboardStore.js';
+import { useUiStore } from '../../state/uiStore.js';
+import { useCanvasStore } from '../../state/canvasStore.js';
+import { useSelectionStore } from '../../state/selectionStore.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
 
 /**
- * Hook to register global keyboard shortcuts for undo, redo, copy, cut, and paste.
+ * Hook to register global workspace keyboard shortcuts for editing, tools,
+ * selection, nudging, and viewport zoom/reset.
  */
 export function useKeyboardShortcuts() {
-  const { handleUndo, handleRedo } = useHistoryStore();
+  const { handleUndo, handleRedo, pushHistoryAction } = useHistoryStore();
   const { handleCopy, handleCut, handlePaste } = useClipboardStore();
+  const {
+    activeTool,
+    setActiveTool,
+    showShortcutsModal,
+    setShowShortcutsModal,
+    showSavesModal,
+    showDiceRoller,
+    setViewportActionTrigger,
+  } = useUiStore();
+  const { elements, setTabs, activeTabId, locks } = useCanvasStore();
+  const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
+  const { notify } = useNotificationStore();
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (
-        document.activeElement?.tagName === 'INPUT' ||
-        document.activeElement?.tagName === 'TEXTAREA' ||
-        document.activeElement?.tagName === 'SELECT' ||
-        document.activeElement?.contentEditable === 'true'
-      ) {
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
+        return;
+      }
+
+      if (showShortcutsModal || showSavesModal) {
         return;
       }
 
       const key = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && key === 'z') {
+      const hasMod = e.ctrlKey || e.metaKey;
+
+      if (hasMod && key === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
           handleRedo();
         } else {
           handleUndo();
         }
-      } else if ((e.ctrlKey || e.metaKey) && key === 'y') {
+        return;
+      }
+      if (hasMod && key === 'y') {
         e.preventDefault();
         handleRedo();
-      } else if ((e.ctrlKey || e.metaKey) && key === 'c') {
+        return;
+      }
+      if (hasMod && key === 'c') {
         e.preventDefault();
         handleCopy();
-      } else if ((e.ctrlKey || e.metaKey) && key === 'x') {
+        return;
+      }
+      if (hasMod && key === 'x') {
         e.preventDefault();
         handleCut();
-      } else if ((e.ctrlKey || e.metaKey) && key === 'v') {
+        return;
+      }
+      if (hasMod && key === 'v') {
         e.preventDefault();
         handlePaste();
+        return;
+      }
+      if (hasMod && key === 'a') {
+        e.preventDefault();
+        const unlockedIds = elements
+          .filter((el) => !el.properties?.locked)
+          .map((el) => el.id);
+        setSelectedElementIds(unlockedIds);
+        return;
+      }
+      if (hasMod && key === 'd') {
+        e.preventDefault();
+        if (selectedElementIds.length > 0) {
+          handleCopy();
+          handlePaste();
+        }
+        return;
+      }
+
+      // Help modal ('?')
+      if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        setShowShortcutsModal((prev) => !prev);
+        return;
+      }
+
+      // Escape: priority clear-ruler -> deselect -> return to select tool (when DiceRoller isn't handling Escape)
+      if (e.key === 'Escape' && !showDiceRoller) {
+        if (activeTool === 'measure') {
+          setViewportActionTrigger({ type: 'clear-ruler', ts: Date.now() });
+        }
+        if (selectedElementIds.length > 0) {
+          setSelectedElementIds([]);
+        } else if (activeTool !== 'select') {
+          setActiveTool('select');
+        }
+        return;
+      }
+
+      // Delete / Backspace on selected items (preserving _layerIndex)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElementIds.length > 0) {
+        e.preventDefault();
+        const socket = getSocket();
+        if (!socket || !socket.connected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+          return;
+        }
+        const unlockedIds = selectedElementIds.filter((id) => {
+          const el = elements.find((item) => item.id === id);
+          if (!el || el.properties?.locked) return false;
+          const lockHolderId = locks[id];
+          return !lockHolderId || lockHolderId === socket.id;
+        });
+        if (unlockedIds.length === 0) {
+          notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+          return;
+        }
+        const elementsToDelete = unlockedIds
+          .map((id) => {
+            const index = elements.findIndex((item) => item.id === id);
+            const el = index !== -1 ? elements[index] : null;
+            if (!el) return null;
+            return { ...JSON.parse(JSON.stringify(el)), _layerIndex: index };
+          })
+          .filter(Boolean);
+
+        socket.emit(EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
+          if (res && res.success) {
+            setTabs((prev) =>
+              prev.map((t) =>
+                t.id === activeTabId
+                  ? { ...t, elements: t.elements.filter((el) => !unlockedIds.includes(el.id)) }
+                  : t
+              )
+            );
+            setSelectedElementIds((prev) => prev.filter((id) => !unlockedIds.includes(id)));
+            pushHistoryAction({ type: 'delete', elements: elementsToDelete, tabId: activeTabId });
+          } else {
+            notify({ type: 'error', message: "Couldn't delete the selected items." });
+          }
+        });
+        return;
+      }
+
+      // Arrow key nudging
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && selectedElementIds.length > 0) {
+        e.preventDefault();
+        const socket = getSocket();
+        if (!socket || !socket.connected) return;
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+
+        const movableIds = selectedElementIds.filter((id) => {
+          const el = elements.find((item) => item.id === id);
+          if (!el || el.properties?.locked) return false;
+          const holder = locks[id];
+          return !holder || holder === socket.id;
+        });
+        if (movableIds.length === 0) {
+          notify({ type: 'warning', message: 'Selected items are locked.' });
+          return;
+        }
+
+        const elementsBefore = movableIds
+          .map((id) => elements.find((item) => item.id === id))
+          .filter(Boolean)
+          .map((el) => JSON.parse(JSON.stringify(el)));
+
+        const batch = elementsBefore.map((el) => {
+          const pos = calculateNudgedPosition(el, dx, dy);
+          return { elementId: el.id, updates: pos };
+        });
+
+        const elementsAfter = elementsBefore.map((el) => {
+          const match = batch.find((b) => b.elementId === el.id);
+          return match ? { ...el, ...match.updates } : el;
+        });
+
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === activeTabId
+              ? {
+                  ...t,
+                  elements: t.elements.map((el) => {
+                    const match = batch.find((b) => b.elementId === el.id);
+                    return match ? { ...el, ...match.updates } : el;
+                  }),
+                }
+              : t
+          )
+        );
+
+        socket.emit(EVENTS.ELEMENT_UPDATE, { batch, tabId: activeTabId }, (res) => {
+          if (res && res.success) {
+            pushHistoryAction({
+              type: 'transform',
+              elementsBefore,
+              elementsAfter,
+              tabId: activeTabId,
+            });
+          }
+        });
+        return;
+      }
+
+      if (hasMod || e.altKey) {
+        if (hasMod && key === '0') {
+          e.preventDefault();
+          setViewportActionTrigger({ type: 'reset', ts: Date.now() });
+        }
+        return;
+      }
+
+      // Single-key tool & zoom shortcuts
+      if (key === 'v') {
+        setActiveTool('select');
+      } else if (key === 'h') {
+        setActiveTool('pan');
+      } else if (key === 'p') {
+        setActiveTool('pen');
+      } else if (key === 'e') {
+        setActiveTool('eraser');
+      } else if (key === 'r') {
+        setActiveTool('measure');
+      } else if (key === '0') {
+        setViewportActionTrigger({ type: 'reset', ts: Date.now() });
+      } else if (e.key === '=' || e.key === '+') {
+        setViewportActionTrigger({ type: 'zoom-in', ts: Date.now() });
+      } else if (e.key === '-') {
+        setViewportActionTrigger({ type: 'zoom-out', ts: Date.now() });
       }
     };
 
@@ -47,5 +248,26 @@ export function useKeyboardShortcuts() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleUndo, handleRedo, handleCopy, handleCut, handlePaste]);
+  }, [
+    handleUndo,
+    handleRedo,
+    handleCopy,
+    handleCut,
+    handlePaste,
+    pushHistoryAction,
+    activeTool,
+    setActiveTool,
+    showShortcutsModal,
+    setShowShortcutsModal,
+    showSavesModal,
+    showDiceRoller,
+    setViewportActionTrigger,
+    elements,
+    setTabs,
+    activeTabId,
+    locks,
+    selectedElementIds,
+    setSelectedElementIds,
+    notify,
+  ]);
 }

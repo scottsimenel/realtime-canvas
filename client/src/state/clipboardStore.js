@@ -5,6 +5,7 @@ import { newElementId } from '../lib/ids.js';
 import { useHistoryStore } from './historyStore.js';
 import { useSelectionStore } from './selectionStore.js';
 import { useCanvasStore } from './canvasStore.js';
+import { useNotificationStore } from './notificationStore.js';
 
 const ClipboardContext = createContext(null);
 
@@ -18,8 +19,14 @@ export function ClipboardProvider({
   const { pushHistoryAction } = useHistoryStore();
   const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
   const { elements, setElements, activeTabId, locks } = useCanvasStore();
+  const { notify } = useNotificationStore();
   const clipboardRef = useRef([]);
   const pasteOffsetRef = useRef(20);
+
+  const clearClipboard = useCallback(() => {
+    clipboardRef.current = [];
+    pasteOffsetRef.current = 20;
+  }, []);
 
   const handleCopy = useCallback(() => {
     if (selectedElementIds.length === 0) return;
@@ -28,13 +35,23 @@ export function ClipboardProvider({
       .filter(Boolean)
       .map((el) => JSON.parse(JSON.stringify(el)));
 
+    if (elementsToCopy.length === 0) return;
     clipboardRef.current = elementsToCopy;
     pasteOffsetRef.current = 20;
-  }, [selectedElementIds, elements]);
+    notify({
+      type: 'info',
+      message: elementsToCopy.length === 1 ? 'Copied 1 item.' : `Copied ${elementsToCopy.length} items.`,
+      duration: 2200,
+    });
+  }, [selectedElementIds, elements, notify]);
 
   const handleCut = useCallback(() => {
     const socket = getSocket();
-    if (!socket || !socket.connected || selectedElementIds.length === 0) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+    if (selectedElementIds.length === 0) return;
 
     const unlockedIds = selectedElementIds.filter((id) => {
       const el = elements.find((item) => item.id === id);
@@ -43,7 +60,10 @@ export function ClipboardProvider({
       return !lockHolderId || lockHolderId === socket.id;
     });
 
-    if (unlockedIds.length === 0) return;
+    if (unlockedIds.length === 0) {
+      notify({ type: 'warning', message: 'Selected items are locked — unlock them in Layers first.' });
+      return;
+    }
 
     const elementsToCut = unlockedIds
       .map((id) => elements.find((item) => item.id === id))
@@ -62,13 +82,27 @@ export function ClipboardProvider({
           elements: elementsToCut,
           tabId: activeTabId,
         });
+        notify({
+          type: 'info',
+          message: elementsToCut.length === 1 ? 'Cut 1 item.' : `Cut ${elementsToCut.length} items.`,
+          duration: 2200,
+        });
+      } else {
+        notify({ type: 'error', message: "Couldn't cut the selected items." });
       }
     });
-  }, [selectedElementIds, elements, locks, pushHistoryAction, setElements, setSelectedElementIds, activeTabId]);
+  }, [selectedElementIds, elements, locks, pushHistoryAction, setElements, setSelectedElementIds, activeTabId, notify]);
 
   const handlePaste = useCallback(() => {
     const socket = getSocket();
-    if (!socket || !socket.connected || clipboardRef.current.length === 0) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+    if (clipboardRef.current.length === 0) {
+      notify({ type: 'info', message: 'Clipboard is empty.', duration: 2200 });
+      return;
+    }
 
     const offset = pasteOffsetRef.current;
     pasteOffsetRef.current += 20;
@@ -87,26 +121,38 @@ export function ClipboardProvider({
     setElements((prev) => [...prev, ...newElements]);
     setSelectedElementIds(newElements.map((el) => el.id));
 
+    const succeededElements = [];
+    let completedCount = 0;
+
     newElements.forEach((element) => {
       socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId: activeTabId }, (res) => {
-        if (!res || !res.success) {
-          console.error('Failed to create pasted element:', res?.error);
+        completedCount += 1;
+        if (res && res.success) {
+          succeededElements.push(element);
+        } else {
+          // Rollback failed optimistic paste
+          setElements((prev) => prev.filter((el) => el.id !== element.id));
+          setSelectedElementIds((prev) => prev.filter((id) => id !== element.id));
+          notify({ type: 'error', message: "Couldn't paste item to the board." });
+        }
+
+        if (completedCount === newElements.length && succeededElements.length > 0) {
+          pushHistoryAction({
+            type: 'create',
+            elements: succeededElements,
+            tabId: activeTabId,
+          });
         }
       });
     });
-
-    pushHistoryAction({
-      type: 'create',
-      elements: newElements,
-      tabId: activeTabId,
-    });
-  }, [setElements, setSelectedElementIds, pushHistoryAction, activeTabId]);
+  }, [setElements, setSelectedElementIds, pushHistoryAction, activeTabId, notify]);
 
   const value = useMemo(() => ({
     handleCopy,
     handleCut,
-    handlePaste
-  }), [handleCopy, handleCut, handlePaste]);
+    handlePaste,
+    clearClipboard,
+  }), [handleCopy, handleCut, handlePaste, clearClipboard]);
 
   // eslint-disable-next-line react-hooks/refs
   return createElement(ClipboardContext.Provider, { value }, children);

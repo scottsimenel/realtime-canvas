@@ -10,9 +10,13 @@ import SavesModal from '../components/saves/SavesModal.jsx';
 import CanvasDock from '../components/canvas/CanvasDock.jsx';
 import CanvasTabsBar from '../components/canvas/CanvasTabsBar.jsx';
 import ActiveRollsIndicator from '../components/dice/ActiveRollsIndicator.jsx';
+import ShortcutsModal from '../components/common/ShortcutsModal.jsx';
+import Icon from '../components/common/Icon.jsx';
 import { getSocket } from '../lib/socket.js';
 import { getFullUrl } from '../lib/url.js';
+import { saveProfile } from '../lib/dom.js';
 import { useUploadStore } from '../state/uploadStore.js';
+import { useNotificationStore } from '../state/notificationStore.js';
 import { useElementActions } from './hooks/useElementActions.js';
 import { useSelectionActions } from './hooks/useSelectionActions.js';
 import { useSocketConnection } from './hooks/useSocketConnection.js';
@@ -28,6 +32,7 @@ import { useHistoryStore } from '../state/historyStore.js';
 import { useCanvasStore } from '../state/canvasStore.js';
 import { useTabs } from './hooks/useTabs.js';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.js';
+import { useZenModeShortcut } from './hooks/useZenModeShortcut.js';
 
 /**
  * AppContent Component.
@@ -62,8 +67,10 @@ export default function AppContent({
     eraserSize,
     showCursorNames, setShowCursorNames,
     isTabletopMode, handleToggleTabletopMode,
-    locateElementTrigger, setLocateElementTrigger
+    locateElementTrigger, setLocateElementTrigger,
+    showShortcutsModal, setShowShortcutsModal
   } = useUiStore();
+  const { notify } = useNotificationStore();
 
   const {
     selectedElementIds,
@@ -87,8 +94,13 @@ export default function AppContent({
 
   const {
     saves,
+    isLoadingSaves,
+    savesError,
+    isSaving,
+    pendingSaveId,
     fetchSaves,
     handleCreateSave,
+    handleOverwriteSave,
     handleLoadSave,
     handleDeleteSave
   } = useSaveEvents();
@@ -159,8 +171,9 @@ export default function AppContent({
     handleRedo
   } = useHistoryStore();
 
-  // Register keyboard shortcuts hook
+  // Register keyboard shortcuts & Zen Mode hooks (active only inside workspace)
   useKeyboardShortcuts();
+  useZenModeShortcut();
 
   // Clear selection when active tab changes
   useEffect(() => {
@@ -171,13 +184,15 @@ export default function AppContent({
     mixedDice, setMixedDice,
     d20Count, setD20Count,
     d20Mode, setD20Mode,
+    modifier, setModifier,
     activeRolls, setActiveRolls,
     rollHistory, setRollHistory,
     enable3dDice, setEnable3dDice,
     hoveredRoll, setHoveredRoll,
     shakeClass,
     diceSizeMultiplier, setDiceSizeMultiplier,
-    handleCriticalRoll, handleRollDice: storeRollDice
+    handleCriticalRoll, handleRollDice: storeRollDice,
+    handleReroll: storeReroll
   } = useDiceStore();
 
 
@@ -191,27 +206,40 @@ export default function AppContent({
 
   const handleUpdateRoomSettings = useCallback((updates) => {
     const socket = socketRef.current;
-    if (socket && socket.connected) {
-      setTabs((prev) =>
-        prev.map((t) =>
-          t.id === activeTabId
-            ? { ...t, roomSettings: { ...t.roomSettings, ...updates } }
-            : t
-        )
-      );
-      socket.emit(EVENTS.ROOM_SETTINGS_UPDATE, { updates, tabId: activeTabId }, (res) => {
-        if (res && res.success && res.roomSettings) {
-          setTabs((prev) =>
-            prev.map((t) =>
-              t.id === activeTabId
-                ? { ...t, roomSettings: res.roomSettings }
-                : t
-            )
-          );
-        }
-      });
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
     }
-  }, [activeTabId, setTabs, socketRef]);
+
+    const previousSettings = roomSettings;
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === activeTabId
+          ? { ...t, roomSettings: { ...t.roomSettings, ...updates } }
+          : t
+      )
+    );
+    socket.emit(EVENTS.ROOM_SETTINGS_UPDATE, { updates, tabId: activeTabId }, (res) => {
+      if (res && res.success && res.roomSettings) {
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === activeTabId
+              ? { ...t, roomSettings: res.roomSettings }
+              : t
+          )
+        );
+      } else {
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === activeTabId
+              ? { ...t, roomSettings: previousSettings }
+              : t
+          )
+        );
+        notify({ type: 'error', message: "Couldn't update board settings." });
+      }
+    });
+  }, [activeTabId, roomSettings, setTabs, socketRef, notify]);
 
   const nameRef = useRef('');
   const colorRef = useRef('');
@@ -228,23 +256,32 @@ export default function AppContent({
 
   const handleRenameUser = useCallback((newName) => {
     const socket = socketRef.current;
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     if (!newName.trim()) return;
 
-    socket.emit(EVENTS.USER_RENAME, { name: newName.trim() }, (res) => {
+    const trimmed = newName.trim();
+    socket.emit(EVENTS.USER_RENAME, { name: trimmed }, (res) => {
       if (res && res.success) {
-        nameRef.current = newName.trim();
+        nameRef.current = trimmed;
+        saveProfile(trimmed, colorRef.current);
       } else {
-        alert(res?.error || 'Failed to rename user.');
+        notify({ type: 'error', message: "Couldn't update your name. Please try again." });
       }
     });
-  }, [socketRef]);
+  }, [socketRef, notify]);
 
   const handleRecolorUser = useCallback((newColor) => {
     const socket = socketRef.current;
-    if (!socket || !socket.connected) return;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
     if (!newColor) return;
 
+    const previousColor = colorRef.current || currentUser?.color;
     // Optimistically update local states immediately
     setCurrentUser((prev) => (prev ? { ...prev, color: newColor } : null));
     setUsers((prev) =>
@@ -260,17 +297,33 @@ export default function AppContent({
 
     socket.emit(EVENTS.USER_RECOLOR, { color: newColor }, (res) => {
       if (res && res.success) {
-        // Optimistic update succeeded
+        saveProfile(nameRef.current, newColor);
       } else {
-        console.error(res?.error || 'Failed to update color.');
+        // Rollback optimistic color update
+        setCurrentUser((prev) => (prev ? { ...prev, color: previousColor } : null));
+        setUsers((prev) =>
+          prev.map((u) => (u.id === socket.id ? { ...u, color: previousColor } : u))
+        );
+        setRollHistory((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userColor: previousColor } : r))
+        );
+        setActiveRolls((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userColor: previousColor } : r))
+        );
+        colorRef.current = previousColor;
+        notify({ type: 'error', message: "Couldn't update your color." });
       }
     });
-  }, [setCurrentUser, setUsers, setActiveRolls, setRollHistory, socketRef]);
+  }, [currentUser, setCurrentUser, setUsers, setActiveRolls, setRollHistory, socketRef, notify]);
 
 
   const handleRollDice = useCallback(() => {
     storeRollDice(currentUser?.color);
   }, [storeRollDice, currentUser]);
+
+  const handleReroll = useCallback((roll) => {
+    storeReroll(roll, currentUser?.color);
+  }, [storeReroll, currentUser]);
 
   // Connect socket and register general listeners
   useEffect(() => {
@@ -280,6 +333,18 @@ export default function AppContent({
 
   return (
     <div className={`flex-1 flex flex-col bg-[#070b13] overflow-hidden text-slate-100 h-full min-h-[100dvh] ${shakeClass}`}>
+      {/* Non-blocking Offline Banner (visible even in Zen mode) */}
+      {!connected && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2 pointer-events-none"
+        >
+          <Icon name="alert-triangle" className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Connection lost — reconnecting… Editing is paused.</span>
+        </div>
+      )}
+
       {/* Header */}
       <Header
         showHeader={showHeader}
@@ -291,13 +356,14 @@ export default function AppContent({
         handleRecolorUser={handleRecolorUser}
         handleRenameUser={handleRenameUser}
         handleUndo={handleUndo}
-        undoDisabled={history.length === 0}
+        undoDisabled={!connected || history.length === 0}
         handleRedo={handleRedo}
-        redoDisabled={redoStack.length === 0}
+        redoDisabled={!connected || redoStack.length === 0}
         onOpenSaves={() => {
           fetchSaves();
           setShowSavesModal(true);
         }}
+        onOpenShortcuts={() => setShowShortcutsModal(true)}
         onLeaveRoom={handleLeaveRoom}
       />
 
@@ -380,6 +446,7 @@ export default function AppContent({
               adjustElementsToFront={adjustElementsToFront}
               isTabletopMode={isTabletopMode}
               onToggleTabletopMode={handleToggleTabletopMode}
+              roomId={roomIdInput}
             />
           </div>
         </main>
@@ -439,6 +506,8 @@ export default function AppContent({
         setD20Count={setD20Count}
         d20Mode={d20Mode}
         setD20Mode={setD20Mode}
+        modifier={modifier}
+        setModifier={setModifier}
         mixedDice={mixedDice}
         setMixedDice={setMixedDice}
         rollHistory={rollHistory}
@@ -446,6 +515,7 @@ export default function AppContent({
         hoveredRoll={hoveredRoll}
         setHoveredRoll={setHoveredRoll}
         handleRollDice={handleRollDice}
+        handleReroll={handleReroll}
         currentUser={currentUser}
       />
 
@@ -459,11 +529,21 @@ export default function AppContent({
       {showSavesModal && (
         <SavesModal
           saves={saves}
+          isLoading={isLoadingSaves}
+          error={savesError}
+          isSaving={isSaving}
+          pendingSaveId={pendingSaveId}
+          onRetry={fetchSaves}
           onClose={() => setShowSavesModal(false)}
           onCreateSave={handleCreateSave}
+          onOverwriteSave={handleOverwriteSave}
           onLoadSave={(saveId) => handleLoadSave(saveId, () => setShowSavesModal(false))}
           onDeleteSave={handleDeleteSave}
         />
+      )}
+
+      {showShortcutsModal && (
+        <ShortcutsModal onClose={() => setShowShortcutsModal(false)} />
       )}
     </div>
   );

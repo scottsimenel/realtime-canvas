@@ -102,7 +102,7 @@ describe('folderTree pure math & hierarchy tests', () => {
     // 2. No-op move to same parent
     const same = canMoveFolder('f-sub-1', 'f-root-1', sampleFolders);
     expect(same.valid).toBe(false);
-    expect(same.error).toContain('already in this location');
+    expect(same.error).toContain('already here');
 
     // 3. Move into itself
     const self = canMoveFolder('f-root-1', 'f-root-1', sampleFolders);
@@ -111,7 +111,7 @@ describe('folderTree pure math & hierarchy tests', () => {
     // 4. Move into descendant (cycle prevention)
     const cycle = canMoveFolder('f-root-1', 'f-sub-2', sampleFolders);
     expect(cycle.valid).toBe(false);
-    expect(cycle.error).toContain('own subfolders');
+    expect(cycle.error).toContain('subfolders');
 
     // 5. Exceeding MAX_FOLDER_DEPTH (5)
     // f-root-1 subtree has depth 4 (root -> sub1 -> sub2 -> sub3)
@@ -131,7 +131,7 @@ describe('folderTree pure math & hierarchy tests', () => {
     // Trying to move f-sub-1 (subtree height 2) under f-branch-4 (depth 4) would be 4 + 1 + 2 = 7 > 5
     const tooDeep = canMoveFolder('f-sub-1', 'f-branch-4', extraDeepFolders);
     expect(tooDeep.valid).toBe(false);
-    expect(tooDeep.error).toContain('Exceeds maximum folder nesting limit');
+    expect(tooDeep.error).toContain('nested 5 levels deep');
 
     // 6. Sibling duplicate name conflict
     const conflictFolders = [
@@ -142,7 +142,7 @@ describe('folderTree pure math & hierarchy tests', () => {
     // Moving f-c to root should fail because root already has "Town"
     const nameConflict = canMoveFolder('f-c', null, conflictFolders);
     expect(nameConflict.valid).toBe(false);
-    expect(nameConflict.error).toContain('already exists in the destination');
+    expect(nameConflict.error).toContain('already exists there');
   });
 
   test('buildFolderTree and flattenFolderTree create structured hierarchy and indented paths', () => {

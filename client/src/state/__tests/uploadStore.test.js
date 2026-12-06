@@ -273,7 +273,7 @@ describe('uploadStore behavioral unit tests', () => {
     stateIndex = 0;
     UploadProvider({ children: null });
     store = reactMockValueCapture.captured;
-    expect(store.uploadError).toBe('A folder with that name already exists in this folder.');
+    expect(store.uploadError).toBe('A folder with that name already exists here.');
     expect(store.folders.length).toBe(1);
 
     // 3. Sibling-scoped uniqueness allows same name in different branch
@@ -360,14 +360,14 @@ describe('uploadStore behavioral unit tests', () => {
     stateIndex = 0;
     UploadProvider({ children: null });
     store = reactMockValueCapture.captured;
-    expect(store.uploadError).toBe('Maximum folder nesting limit of 5 levels reached.');
+    expect(store.uploadError).toBe('Folders can only be nested 5 levels deep.');
 
     // 2. Attempt to move an ancestor into its own descendant (cycle prevention)
     store.handleMoveFolder('l1', 'l3');
     stateIndex = 0;
     UploadProvider({ children: null });
     store = reactMockValueCapture.captured;
-    expect(store.uploadError).toBe('Cannot move a folder into one of its own subfolders.');
+    expect(store.uploadError).toBe("You can't move a folder into one of its subfolders.");
   });
 
   test('useUploadStore throws error outside provider', () => {

@@ -15,7 +15,7 @@ export function registerConnectionHandlers(io, socket, roomManager) {
     } catch (err) {
       console.error('Failed to list rooms:', err);
       if (typeof callback === 'function') {
-        callback({ success: false, error: err.message });
+        callback({ success: false, error: 'Could not load rooms.' });
       }
     }
   });
@@ -131,17 +131,17 @@ export function registerConnectionHandlers(io, socket, roomManager) {
   socket.on(EVENTS.USER_RENAME, (data, callback) => {
     const { name } = data || {};
     if (!name || typeof name !== 'string' || !name.trim()) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Name is required' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Please enter a name.' });
       return;
     }
     if (!socket.roomId) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Not in a room' });
+      if (typeof callback === 'function') callback({ success: false, error: 'You are not in a room.' });
       return;
     }
 
     const registry = roomManager.getRoom(socket.roomId);
     if (!registry) {
-      if (typeof callback === 'function') callback({ success: false, error: 'Room not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'This room could not be found.' });
       return;
     }
 
@@ -151,7 +151,7 @@ export function registerConnectionHandlers(io, socket, roomManager) {
       io.emit(EVENTS.ROOMS_UPDATED, roomManager.listRooms());
       if (typeof callback === 'function') callback({ success: true, user: updatedUser });
     } else {
-      if (typeof callback === 'function') callback({ success: false, error: 'User not found' });
+      if (typeof callback === 'function') callback({ success: false, error: 'Could not update your name.' });
     }
   });
 

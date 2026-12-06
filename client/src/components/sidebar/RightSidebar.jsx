@@ -1,8 +1,20 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import InspectorWidget from './InspectorWidget.jsx';
 import Icon from '../common/Icon.jsx';
 import { EVENTS } from '../../../../shared/protocol.js';
 import { getFullUrl } from '../../lib/url.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
+
+const TYPE_LABEL_MAP = {
+  path: 'Drawing',
+  rectangle: 'Rectangle',
+  circle: 'Circle',
+  triangle: 'Triangle',
+  star: 'Star',
+  hexagon: 'Hexagon',
+  image: 'Image',
+  text: 'Text',
+};
 
 export default function RightSidebar({
   showRightSidebar,
@@ -41,12 +53,99 @@ export default function RightSidebar({
   setLocateElementTrigger,
   activeTabId,
 }) {
+  const { notify } = useNotificationStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'selected', 'images', 'shapes'
+  const [editingLayerId, setEditingLayerId] = useState(null);
+  const [editingLayerTitle, setEditingLayerTitle] = useState('');
+  const isSubmittingLayerNameRef = useRef(false);
+
+  const commitLayerRename = (el) => {
+    if (isSubmittingLayerNameRef.current || editingLayerId !== el.id) return;
+    isSubmittingLayerNameRef.current = true;
+    const trimmed = editingLayerTitle.trim();
+    const prevTitle = el.properties?.tooltip?.title || '';
+    setEditingLayerId(null);
+
+    if (trimmed !== prevTitle) {
+      const socket = socketRef.current;
+      const targetTabId = activeTabId || 'tab-default';
+      const beforeSnapshot = JSON.parse(JSON.stringify(el));
+      const nextProperties = {
+        ...(el.properties || {}),
+        tooltip: {
+          enabled: el.properties?.tooltip?.enabled ?? false,
+          trackers: el.properties?.tooltip?.trackers || [],
+          stats: el.properties?.tooltip?.stats || [],
+          ...(el.properties?.tooltip || {}),
+          title: trimmed,
+        },
+      };
+
+      setElements((prev) =>
+        prev.map((item) => (item.id === el.id ? { ...item, properties: nextProperties } : item))
+      );
+
+      if (socket && socket.connected) {
+        socket.emit(
+          EVENTS.ELEMENT_UPDATE,
+          { batch: [{ elementId: el.id, updates: { properties: nextProperties } }], tabId: targetTabId },
+          (res) => {
+            if (res && res.success) {
+              if (pushHistoryAction) {
+                pushHistoryAction({
+                  type: 'transform',
+                  elementsBefore: [beforeSnapshot],
+                  elementsAfter: [{ ...beforeSnapshot, properties: nextProperties }],
+                  tabId: targetTabId,
+                });
+              }
+            } else {
+              setElements((prev) =>
+                prev.map((item) => (item.id === el.id ? beforeSnapshot : item))
+              );
+              notify({ type: 'error', message: "Couldn't rename layer." });
+            }
+          }
+        );
+      }
+    }
+
+    setTimeout(() => {
+      isSubmittingLayerNameRef.current = false;
+    }, 0);
+  };
+
+  const handleDeleteSingleLayer = (el, originalIndex) => {
+    const socket = socketRef.current;
+    if (!socket || !socket.connected) {
+      notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+      return;
+    }
+    const targetTabId = activeTabId || 'tab-default';
+    const elementToDelete = {
+      ...JSON.parse(JSON.stringify(el)),
+      _layerIndex: originalIndex !== -1 ? originalIndex : elements.length - 1,
+    };
+    socket.emit(EVENTS.ELEMENT_DELETE, { elementId: el.id, elementIds: [el.id], tabId: targetTabId }, (response) => {
+      if (response && response.success) {
+        setElements((prev) => prev.filter((item) => item.id !== el.id));
+        setSelectedElementIds((prev) => prev.filter((id) => id !== el.id));
+        if (pushHistoryAction) {
+          pushHistoryAction({
+            type: 'delete',
+            elements: [elementToDelete],
+            tabId: targetTabId,
+          });
+        }
+      } else {
+        notify({ type: 'error', message: "Couldn't delete that item." });
+      }
+    });
+  };
 
   const renderElementsAndLocks = () => {
     const filteredElements = elements.filter((el) => {
-      // 1. Filter by category
       if (activeFilter === 'selected') {
         if (!selectedElementIds.includes(el.id)) return false;
       } else if (activeFilter === 'images') {
@@ -55,15 +154,13 @@ export default function RightSidebar({
         if (el.type === 'image') return false;
       }
 
-      // 2. Filter by search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const typeMatch = el.type.toLowerCase().includes(q);
         const titleMatch = el.properties?.tooltip?.title?.toLowerCase().includes(q);
         const textMatch = el.properties?.text?.toLowerCase().includes(q);
-        
-        const shapeName = (el.type.charAt(0).toUpperCase() + el.type.slice(1)).toLowerCase();
-        const shapeMatch = shapeName.includes(q);
+        const labelName = (TYPE_LABEL_MAP[el.type] || el.type).toLowerCase();
+        const shapeMatch = labelName.includes(q);
 
         if (!typeMatch && !titleMatch && !textMatch && !shapeMatch) {
           return false;
@@ -73,35 +170,43 @@ export default function RightSidebar({
       return true;
     });
 
+    const isFiltered = searchQuery.trim().length > 0 || activeFilter !== 'all';
+    const countLabel = isFiltered
+      ? `${filteredElements.length} / ${elements.length}`
+      : `${elements.length} ${elements.length === 1 ? 'item' : 'items'}`;
+
     return (
       <div className="space-y-4">
         {/* Title & Count */}
         <div className="flex items-center justify-between border-b border-slate-800/85 pb-2">
-          <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-            <span>Layers & locks</span>
+          <h2 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+            Layers
           </h2>
-          <span className="text-xs bg-slate-800 text-slate-300 border border-slate-700/50 font-bold px-2 py-0.5 rounded-full">
-            {elements.length} items
+          <span className="text-xs bg-slate-800 text-slate-200 border border-slate-700/50 font-bold px-2 py-0.5 rounded-full">
+            {countLabel}
           </span>
         </div>
 
         {/* Search Input */}
         <div className="relative">
-          <Icon name="search" className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500 pointer-events-none" />
+          <Icon name="search" className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search elements..."
+            aria-label="Search layers"
+            placeholder="Search layers…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full px-3 py-2 pl-9 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-205 placeholder-slate-650 focus:outline-none focus:border-sky-500 transition"
+            className="w-full px-3 py-2 pl-9 pr-8 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500 transition"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-200 cursor-pointer"
-              title="Clear Search"
+              aria-label="Clear layer search"
+              className="absolute right-2 top-1.5 w-6 h-6 flex items-center justify-center rounded text-slate-300 hover:text-white cursor-pointer"
+              title="Clear search"
             >
-              <Icon name="x" className="w-3 h-3" />
+              <Icon name="x" className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -119,11 +224,12 @@ export default function RightSidebar({
               <button
                 key={f.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setActiveFilter(f.id)}
                 className={`px-3 py-1 rounded-full text-[11px] font-bold border transition duration-150 active:scale-95 cursor-pointer ${
                   isActive
-                    ? 'bg-sky-500/15 border-sky-500/50 text-sky-400'
-                    : 'bg-slate-900 border-slate-800 text-slate-450 hover:bg-slate-850 hover:text-slate-300'
+                    ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-850 hover:text-white'
                 }`}
               >
                 {f.label}
@@ -133,38 +239,38 @@ export default function RightSidebar({
         </div>
 
         {filteredElements.length === 0 ? (
-          <p className="text-xs text-slate-500 text-center py-6 bg-slate-900/20 rounded-xl border border-dashed border-slate-800">
+          <p className="text-xs text-slate-300 text-center py-6 px-3 bg-slate-900/20 rounded-xl border border-dashed border-slate-800">
             {elements.length === 0
-              ? "No items on canvas. Use the left panel to spawn something."
-              : "No items match your search or filter."}
+              ? 'No items on this board yet. Add shapes or images from the Library.'
+              : 'No items match your search or filter.'}
           </p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {[...filteredElements].reverse().map((el) => {
               const lockHolderId = locks[el.id];
               const isLocked = !!lockHolderId;
               const lockHolder = isLocked ? users.find((u) => u.id === lockHolderId) : null;
               const isLockedByOther = isLocked && lockHolderId !== currentUser?.id;
               const isSelected = selectedElementIds.includes(el.id);
-              const shapeName = el.type.charAt(0).toUpperCase() + el.type.slice(1);
+              const typeLabel = TYPE_LABEL_MAP[el.type] || (el.type.charAt(0).toUpperCase() + el.type.slice(1));
 
               const originalIndex = elements.findIndex((item) => item.id === el.id);
-              const isFirst = originalIndex === elements.length - 1; // front-most (top of stack)
-              const isLast = originalIndex === 0; // back-most (bottom of stack)
+              const isFirst = originalIndex === elements.length - 1;
+              const isLast = originalIndex === 0;
 
               const isDragging = draggedElementId === el.id;
               const isDragOver = dragOverElementId === el.id;
 
               const tooltipTitle = el.properties?.tooltip?.title;
-              const customName = tooltipTitle ? `"${tooltipTitle}"` : '';
-              
               const textSnippet = el.type === 'text' && el.properties?.text
-                ? `"${el.properties.text.length > 15 ? el.properties.text.slice(0, 15) + '...' : el.properties.text}"`
+                ? `"${el.properties.text.length > 15 ? el.properties.text.slice(0, 15) + '…' : el.properties.text}"`
                 : '';
-              
-              const displayName = el.type === 'text' && textSnippet
+
+              const displayName = tooltipTitle
+                ? tooltipTitle
+                : el.type === 'text' && textSnippet
                 ? `Text: ${textSnippet}`
-                : `${shapeName}${customName ? `: ${customName}` : ''}`;
+                : typeLabel;
 
               const renderPreview = () => {
                 if (el.type === 'image') {
@@ -172,19 +278,18 @@ export default function RightSidebar({
                     <img
                       src={getFullUrl(el.properties?.url)}
                       alt=""
-                      className="w-6 h-6 rounded object-cover border border-slate-750 flex-shrink-0"
+                      className="w-6 h-6 rounded object-cover border border-slate-750 shrink-0"
                     />
                   );
                 }
 
-                // Draw colored shape swatch
                 const fill = el.type === 'path'
                   ? (el.properties?.stroke || '#3b82f6')
                   : (el.properties?.fill || '#3b82f6');
-                
+
                 return (
                   <div
-                    className="w-5 h-5 border border-slate-700/50 flex-shrink-0"
+                    className="w-5 h-5 border border-slate-700/50 shrink-0"
                     style={{
                       backgroundColor: fill,
                       borderRadius: el.type === 'circle' ? '50%' : '4px',
@@ -196,12 +301,21 @@ export default function RightSidebar({
               return (
                 <div
                   key={el.id}
+                  role="button"
+                  tabIndex={0}
                   draggable="true"
                   onDragStart={(e) => handleDragStart(e, el.id)}
                   onDragOver={(e) => handleDragOver(e, el.id)}
                   onDragLeave={handleDragLeave}
                   onDragEnd={handleDragEnd}
                   onDrop={(e) => handleDrop(e, el.id)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget || editingLayerId === el.id) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedElementIds([el.id]);
+                    }
+                  }}
                   onClick={(e) => {
                     if (e.shiftKey || e.ctrlKey || e.metaKey) {
                       setSelectedElementIds((prev) =>
@@ -213,94 +327,61 @@ export default function RightSidebar({
                       setSelectedElementIds([el.id]);
                     }
                   }}
-                  className={`p-3 rounded-xl flex flex-col gap-2 transition cursor-grab active:cursor-grabbing select-none ${
+                  className={`p-2.5 rounded-xl flex flex-col gap-2 transition cursor-grab active:cursor-grabbing select-none ${
                     isSelected
                       ? 'bg-sky-500/10 border border-sky-500/80 shadow-md shadow-sky-500/5'
-                      : 'bg-slate-900/40 border border-slate-800/50 hover:border-slate-800'
+                      : 'bg-slate-900/40 border border-slate-800/50 hover:border-slate-700'
                   } ${isDragging ? 'opacity-40' : ''} ${
                     isDragOver ? 'border-dashed border-sky-400 bg-sky-500/5 scale-[1.02]' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="text-slate-600 hover:text-slate-400 cursor-grab text-[13px] select-none mr-0.5 flex-shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className="flex items-center gap-2 min-w-0 flex-1"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setEditingLayerId(el.id);
+                        setEditingLayerTitle(el.properties?.tooltip?.title || '');
+                      }}
+                    >
+                      <div className="text-slate-400 hover:text-slate-200 cursor-grab select-none shrink-0">
                         <Icon name="grip-vertical" className="w-3.5 h-3.5" />
                       </div>
                       {renderPreview()}
-                      <span className="text-xs font-bold text-slate-350 truncate">
-                        {displayName}
-                      </span>
+                      {editingLayerId === el.id ? (
+                        <input
+                          type="text"
+                          aria-label="Layer name"
+                          maxLength={40}
+                          autoFocus
+                          value={editingLayerTitle}
+                          onChange={(e) => setEditingLayerTitle(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          onBlur={() => commitLayerRename(el)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitLayerRename(el);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              isSubmittingLayerNameRef.current = true;
+                              setEditingLayerId(null);
+                              setTimeout(() => {
+                                isSubmittingLayerNameRef.current = false;
+                              }, 0);
+                            }
+                          }}
+                          placeholder={typeLabel}
+                          className="w-full px-1.5 py-0.5 rounded bg-slate-950 border border-sky-500 text-xs text-slate-100 focus:outline-none"
+                        />
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-200 truncate" title={`${displayName} (double-click to rename)`}>
+                          {displayName}
+                        </span>
+                      )}
                     </div>
-                    
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <button
-                        type="button"
-                        disabled={isFirst}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          adjustElementLayer(el.id, 'front');
-                        }}
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] border transition active:scale-95 cursor-pointer ${
-                          isFirst
-                            ? 'border-slate-800 text-slate-750 cursor-not-allowed bg-slate-950/20'
-                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-700 hover:bg-slate-800'
-                        }`}
-                        title="Bring to Front"
-                        draggable="false"
-                      >
-                        <Icon name="chevrons-up" className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isFirst}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          adjustElementLayer(el.id, 'forward');
-                        }}
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs border transition active:scale-95 cursor-pointer ${
-                          isFirst
-                            ? 'border-slate-800 text-slate-700 cursor-not-allowed bg-slate-950/20'
-                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-700 hover:bg-slate-800'
-                        }`}
-                        title="Bring Forward"
-                        draggable="false"
-                      >
-                        <Icon name="chevron-up" className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isLast}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          adjustElementLayer(el.id, 'backward');
-                        }}
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs border transition active:scale-95 cursor-pointer ${
-                          isLast
-                            ? 'border-slate-800 text-slate-700 cursor-not-allowed bg-slate-950/20'
-                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-700 hover:bg-slate-800'
-                        }`}
-                        title="Send Backward"
-                        draggable="false"
-                      >
-                        <Icon name="chevron-down" className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isLast}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          adjustElementLayer(el.id, 'back');
-                        }}
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] border transition active:scale-95 cursor-pointer ${
-                          isLast
-                            ? 'border-slate-800 text-slate-750 cursor-not-allowed bg-slate-950/20'
-                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-700 hover:bg-slate-800'
-                        }`}
-                        title="Send to Back"
-                        draggable="false"
-                      >
-                        <Icon name="chevrons-down" className="w-3 h-3" />
-                      </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -311,8 +392,9 @@ export default function RightSidebar({
                             setLocateElementTrigger(el.id);
                           }
                         }}
-                        className="w-6 h-6 rounded-lg flex items-center justify-center text-xs border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer"
-                        title="Locate on Canvas"
+                        aria-label={`Locate ${displayName} on board`}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800 transition active:scale-95 cursor-pointer"
+                        title="Locate on board"
                         draggable="false"
                       >
                         <Icon name="locate" className="w-3.5 h-3.5" />
@@ -324,92 +406,150 @@ export default function RightSidebar({
                           e.stopPropagation();
                           handleToggleSelectionLock(el.id);
                         }}
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs border transition active:scale-95 cursor-pointer ${
+                        aria-label={el.properties?.locked ? `Unlock ${displayName}` : `Lock ${displayName}`}
+                        aria-pressed={!!el.properties?.locked}
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 cursor-pointer ${
                           isLockedByOther
-                            ? 'border-slate-800/40 text-slate-700 cursor-not-allowed bg-slate-950/10'
+                            ? 'border-slate-800/40 text-slate-600 cursor-not-allowed bg-slate-950/10'
                             : el.properties?.locked
-                            ? 'border-amber-500/35 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 hover:border-amber-500/50 shadow-sm shadow-amber-500/5'
-                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-700 hover:bg-slate-800'
+                            ? 'border-amber-500/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50'
+                            : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-800'
                         }`}
-                        title={isLockedByOther ? "Cannot lock/unlock: currently being edited" : el.properties?.locked ? "Click to unlock selection on canvas" : "Click to lock selection on canvas (Sidebar only)"}
+                        title={
+                          isLockedByOther
+                            ? 'In use by another person'
+                            : el.properties?.locked
+                            ? 'Unlock on board'
+                            : 'Lock on board'
+                        }
                         draggable="false"
                       >
-                        <Icon name={el.properties?.locked ? "lock" : "unlock"} className="w-3.5 h-3.5" />
+                        <Icon name={el.properties?.locked ? 'lock' : 'unlock'} className="w-3.5 h-3.5" />
                       </button>
+                      {!isLockedByOther && !el.properties?.locked && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSingleLayer(el, originalIndex);
+                          }}
+                          aria-label={`Delete ${displayName}`}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center border border-slate-800 bg-slate-900 text-slate-400 hover:text-rose-400 hover:border-rose-500/30 hover:bg-rose-500/10 transition active:scale-95 cursor-pointer"
+                          title="Delete item"
+                          draggable="false"
+                        >
+                          <Icon name="trash" className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Lock Status Bar */}
-                  {isLocked ? (
-                    <div
-                      style={{
-                        borderColor: lockHolder?.color ? `${lockHolder.color}20` : '#38bdf820',
-                        backgroundColor: lockHolder?.color ? `${lockHolder.color}08` : '#38bdf808',
-                      }}
-                      className="flex items-center justify-between border rounded-lg px-2.5 py-1 text-xs"
-                    >
-                      <span className="text-slate-400 flex items-center gap-1.5">
-                        <Icon name="lock" className="w-3 h-3 text-slate-400" />
-                        <span>Editing: Locked by </span>
-                        <span
-                          style={{ color: lockHolder?.color }}
-                          className="font-extrabold"
+                  {/* Layer ordering row when selected */}
+                  {isSelected && (
+                    <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-800/60">
+                      <span className="text-[10px] text-slate-400 font-semibold">Order</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isFirst}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            adjustElementLayer(el.id, 'front');
+                          }}
+                          aria-label={`Bring ${displayName} to front`}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
+                            isFirst
+                              ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
+                              : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
+                          }`}
+                          title="Bring to front"
+                          draggable="false"
                         >
-                          {lockHolder?.name || 'Unknown'}
-                        </span>
-                      </span>
-                    </div>
-                  ) : el.properties?.locked ? (
-                    <div className="flex items-center justify-between border border-amber-500/25 bg-amber-500/5 rounded-lg px-2.5 py-1 text-xs text-amber-400">
-                      <span className="flex items-center gap-1">
-                        <Icon name="lock" className="w-3 h-3 text-amber-400" />
-                        <span>Canvas Selection Locked</span>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between border border-slate-800/80 bg-slate-950/20 rounded-lg px-2.5 py-1 text-xs text-slate-500">
-                      <span className="flex items-center gap-1">
-                        <Icon name="unlock" className="w-3 h-3 text-slate-500" />
-                        <span>Unlocked & Editable</span>
-                      </span>
+                          <Icon name="chevrons-up" className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isFirst}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            adjustElementLayer(el.id, 'forward');
+                          }}
+                          aria-label={`Bring ${displayName} forward`}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
+                            isFirst
+                              ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
+                              : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
+                          }`}
+                          title="Bring forward"
+                          draggable="false"
+                        >
+                          <Icon name="chevron-up" className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLast}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            adjustElementLayer(el.id, 'backward');
+                          }}
+                          aria-label={`Send ${displayName} backward`}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
+                            isLast
+                              ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
+                              : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
+                          }`}
+                          title="Send backward"
+                          draggable="false"
+                        >
+                          <Icon name="chevron-down" className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLast}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            adjustElementLayer(el.id, 'back');
+                          }}
+                          aria-label={`Send ${displayName} to back`}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center border transition active:scale-95 ${
+                            isLast
+                              ? 'border-slate-800 text-slate-600 cursor-not-allowed bg-slate-950/20'
+                              : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer'
+                          }`}
+                          title="Send to back"
+                          draggable="false"
+                        >
+                          <Icon name="chevrons-down" className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  {/* Delete Element Button */}
-                  {isSelected && !isLockedByOther && !el.properties?.locked && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const socket = socketRef.current;
-                        if (socket && socket.connected) {
-                          const targetTabId = activeTabId || 'tab-default';
-                          const elementToDelete = {
-                            ...JSON.parse(JSON.stringify(el)),
-                            _layerIndex: originalIndex !== -1 ? originalIndex : elements.length - 1,
-                          };
-                          socket.emit(EVENTS.ELEMENT_DELETE, { elementId: el.id, elementIds: [el.id], tabId: targetTabId }, (response) => {
-                            if (response && response.success) {
-                              setElements((prev) => prev.filter((item) => item.id !== el.id));
-                              setSelectedElementIds((prev) => prev.filter((id) => id !== el.id));
-                              if (pushHistoryAction) {
-                                pushHistoryAction({
-                                  type: 'delete',
-                                  elements: [elementToDelete],
-                                  tabId: targetTabId,
-                                });
-                              }
-                            }
-                          });
-                        }
+                  {/* Lock Status Bar (only when locked or actively being edited) */}
+                  {isLocked ? (
+                    <div
+                      style={{
+                        borderColor: lockHolder?.color ? `${lockHolder.color}30` : '#38bdf830',
+                        backgroundColor: lockHolder?.color ? `${lockHolder.color}10` : '#38bdf810',
                       }}
-                      className="mt-1 w-full py-2 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-500/50 text-xs text-rose-400 font-bold transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-                      draggable="false"
+                      className="flex items-center justify-between border rounded-lg px-2.5 py-1 text-[11px]"
                     >
-                      <Icon name="trash" className="w-3.5 h-3.5" />
-                      <span>Delete Element</span>
-                    </button>
-                  )}
+                      <span className="text-slate-300 flex items-center gap-1.5">
+                        <Icon name="lock" className="w-3 h-3 text-slate-300" />
+                        <span style={{ color: lockHolder?.color }} className="font-bold">
+                          {lockHolder?.name || 'Someone'}
+                        </span>
+                        <span>is editing</span>
+                      </span>
+                    </div>
+                  ) : el.properties?.locked ? (
+                    <div className="flex items-center justify-between border border-amber-500/25 bg-amber-500/10 rounded-lg px-2.5 py-1 text-[11px] text-amber-300">
+                      <span className="flex items-center gap-1.5">
+                        <Icon name="lock" className="w-3 h-3 text-amber-300" />
+                        <span>Locked on board</span>
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
@@ -420,32 +560,42 @@ export default function RightSidebar({
   };
 
   return (
-    <aside 
-      className={`group fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-40 flex flex-col bg-slate-950/80 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
+    <aside
+      aria-label="Inspector and Layers"
+      className={`group fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-80 top-20 sm:top-24 bottom-24 sm:bottom-28 z-30 flex flex-col bg-slate-950/85 backdrop-blur-md border border-slate-850 rounded-2xl p-4 sm:p-5 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out select-none ${
         showRightSidebar
           ? 'opacity-100 scale-100 pointer-events-auto'
           : 'opacity-0 translate-x-10 scale-95 pointer-events-none'
       } ${
-        rightPanelCollapsed ? 'translate-x-[calc(100%-12px)] opacity-40 hover:opacity-100 hover:border-sky-500/50 cursor-pointer' : 'translate-x-0'
+        rightPanelCollapsed ? 'translate-x-[calc(100%-24px)] opacity-80 hover:opacity-100 hover:border-sky-500/50' : 'translate-x-0'
       }`}
       onMouseEnter={rightPanelCollapsed ? () => setRightPanelCollapsed(false) : undefined}
-      onClick={rightPanelCollapsed ? () => setRightPanelCollapsed(false) : undefined}
     >
-      {/* Collapsed Indicator Strip */}
+      {/* Collapsed Expand Button */}
       {rightPanelCollapsed && (
-        <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-sky-500/50 group-hover:bg-sky-500 transition-colors" />
+        <button
+          type="button"
+          onClick={() => setRightPanelCollapsed(false)}
+          aria-expanded="false"
+          aria-label="Expand Inspector"
+          title="Expand Inspector"
+          className="absolute left-0 top-0 bottom-0 w-6 bg-slate-900/90 hover:bg-sky-500/20 border-r border-slate-800 flex items-center justify-center text-sky-400 cursor-pointer z-20 transition-colors"
+        >
+          <Icon name="chevron-left" className="w-4 h-4" />
+        </button>
       )}
 
       {/* Header */}
       <div className="flex items-center justify-between mb-4 shrink-0 border-b border-slate-800/85 pb-2">
-        <h2 className="text-sm font-bold text-slate-355 uppercase tracking-widest">
-          {selectedElementIds.length > 0 ? 'Properties' : 'Inspector'}
+        <h2 className="text-sm font-bold text-slate-200 uppercase tracking-widest">
+          Inspector
         </h2>
         <button
           type="button"
           onClick={() => { setShowRightSidebar(false); setRightPanelCollapsed(false); }}
-          className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center animate-in duration-200"
-          title="Close Panel"
+          aria-label="Close Inspector"
+          className="text-slate-300 hover:text-white p-1.5 rounded-lg bg-slate-900 border border-slate-800 transition cursor-pointer active:scale-95 flex items-center justify-center"
+          title="Close"
         >
           <Icon name="x" className="w-4 h-4" />
         </button>
@@ -476,15 +626,13 @@ export default function RightSidebar({
             {renderElementsAndLocks()}
           </div>
         ) : (
-          <div className="space-y-5 animate-in fade-in duration-200">
-            <div className="flex flex-col justify-center items-center text-center p-6 text-slate-550">
-              <Icon name="search" className="w-8 h-8 text-slate-600 mb-3" strokeWidth={1.5} />
-              <p className="text-sm font-semibold text-slate-400">No Selection</p>
-              <p className="text-xs text-slate-500 max-w-[200px] leading-relaxed mt-1">
-                Select an element on the canvas or from the layers list below to inspect.
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-900/40 border border-slate-800/70 text-slate-300">
+              <Icon name="mouse-pointer-click" className="w-4 h-4 text-sky-400 shrink-0" />
+              <p className="text-xs leading-snug">
+                Select an item on the board or in Layers below to inspect.
               </p>
             </div>
-            <hr className="border-slate-850" />
             {renderElementsAndLocks()}
           </div>
         )}

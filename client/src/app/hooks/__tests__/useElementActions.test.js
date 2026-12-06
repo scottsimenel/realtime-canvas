@@ -7,6 +7,8 @@ vi.mock('react', () => ({
   useState: (init) => [typeof init === 'function' ? init() : init, vi.fn()],
   useRef: (init) => ({ current: init }),
   useEffect: () => {},
+  createContext: () => ({}),
+  useContext: () => null,
 }));
 
 import { useElementActions } from '../useElementActions.js';
@@ -50,6 +52,7 @@ vi.mock('../../../state/historyStore.js', () => ({
 vi.mock('../../../state/selectionStore.js', () => ({
   useSelectionStore: () => ({
     selectedElementIds: mockSelectedElementIds,
+    setSelectedElementIds: vi.fn(),
   }),
 }));
 
@@ -64,6 +67,8 @@ vi.mock('../../../state/uploadStore.js', () => ({
 vi.mock('../../../state/uiStore.js', () => ({
   useUiStore: () => ({
     activeVirtualDimensions: { width: 1920, height: 1080 },
+    activeTool: 'select',
+    setActiveTool: vi.fn(),
   }),
 }));
 

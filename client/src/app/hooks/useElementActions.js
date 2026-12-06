@@ -7,6 +7,7 @@ import { useHistoryStore } from '../../state/historyStore.js';
 import { useSelectionStore } from '../../state/selectionStore.js';
 import { useUploadStore } from '../../state/uploadStore.js';
 import { useUiStore } from '../../state/uiStore.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
 
 /**
  * Hook to manage element spawning, layer ordering, and drag-reordering.
@@ -15,8 +16,9 @@ import { useUiStore } from '../../state/uiStore.js';
 export function useElementActions() {
   const { setElements, activeTabId } = useCanvasStore();
   const { pushHistoryAction } = useHistoryStore();
-  const { selectedElementIds } = useSelectionStore();
-  const { activeVirtualDimensions } = useUiStore();
+  const { selectedElementIds, setSelectedElementIds } = useSelectionStore();
+  const { activeVirtualDimensions, activeTool, setActiveTool } = useUiStore();
+  const { notify } = useNotificationStore();
   const {
     draggedElementId,
     setDraggedElementId,
@@ -55,12 +57,18 @@ export function useElementActions() {
       };
 
       setElements((prev) => [...prev, element]);
+      setSelectedElementIds([id]);
+      if (activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'measure') {
+        setActiveTool('select');
+      }
 
       socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId: activeTabId }, (response) => {
         if (!response || !response.success) {
           // Rollback
           setElements((prev) => prev.filter((el) => el.id !== id));
+          setSelectedElementIds((prev) => prev.filter((selId) => selId !== id));
           console.error('Failed to create shape element:', response?.error);
+          notify({ type: 'error', message: "Couldn't add shape to the board." });
         } else {
           pushHistoryAction({
             type: 'create',
@@ -70,7 +78,7 @@ export function useElementActions() {
         }
       });
     },
-    [setElements, pushHistoryAction, activeTabId, activeVirtualDimensions]
+    [setElements, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
   );
 
   const handleSpawnImage = useCallback(
@@ -108,12 +116,18 @@ export function useElementActions() {
         };
 
         setElements((prev) => [...prev, element]);
+        setSelectedElementIds([id]);
+        if (activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'measure') {
+          setActiveTool('select');
+        }
 
         socket.emit(EVENTS.ELEMENT_CREATE, { element, tabId: activeTabId }, (response) => {
           if (!response || !response.success) {
             // Rollback
             setElements((prev) => prev.filter((el) => el.id !== id));
+            setSelectedElementIds((prev) => prev.filter((selId) => selId !== id));
             console.error('Failed to create image element:', response?.error);
+            notify({ type: 'error', message: "Couldn't add image to the board." });
           } else {
             pushHistoryAction({
               type: 'create',
@@ -147,7 +161,7 @@ export function useElementActions() {
         spawnWithDimensions(Math.round(160 * (150 / 110)), 150);
       };
     },
-    [setElements, pushHistoryAction, activeTabId, activeVirtualDimensions]
+    [setElements, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, notify]
   );
 
   /**

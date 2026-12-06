@@ -234,58 +234,72 @@ export const splitPathElement = (ex, ey, eraserRad, pathEl) => {
   });
 };
 
-// Check if coordinates hit an element, checking top-most first
+// Shared single-element hit test
+const isPointInElement = (x, y, el) => {
+  const local = getLocalCoords(x, y, el);
+  const hw = el.width / 2;
+  const hh = el.height / 2;
+
+  if (el.type === 'rectangle' || el.type === 'image' || el.type === 'star') {
+    return local.x >= -hw && local.x <= hw && local.y >= -hh && local.y <= hh;
+  }
+  if (el.type === 'circle') {
+    const dx = local.x / hw;
+    const dy = local.y / hh;
+    return dx * dx + dy * dy <= 1;
+  }
+  if (el.type === 'triangle') {
+    const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    const d1 = sign(local, { x: 0, y: -hh }, { x: hw, y: hh });
+    const d2 = sign(local, { x: hw, y: hh }, { x: -hw, y: hh });
+    const d3 = sign(local, { x: -hw, y: hh }, { x: 0, y: -hh });
+    const has_neg = d1 < 0 || d2 < 0 || d3 < 0;
+    const has_pos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(has_neg && has_pos);
+  }
+  if (el.type === 'hexagon') {
+    for (let j = 0; j < 6; j++) {
+      const a1 = (Math.PI / 3) * j;
+      const a2 = (Math.PI / 3) * (j + 1);
+      const p1 = { x: hw * Math.cos(a1), y: hh * Math.sin(a1) };
+      const p2 = { x: hw * Math.cos(a2), y: hh * Math.sin(a2) };
+      const cross = (p2.x - p1.x) * (local.y - p1.y) - (p2.y - p1.y) * (local.x - p1.x);
+      if (cross < 0) return false;
+    }
+    return true;
+  }
+  if (el.type === 'path') {
+    return checkEraserIntersectsPath(x, y, 8, el);
+  }
+  return false;
+};
+
+// Check if coordinates hit an unlocked element, checking top-most first
 export const getElementAtCoords = (x, y, elements) => {
   for (let i = elements.length - 1; i >= 0; i--) {
     const el = elements[i];
     if (el.properties?.locked) continue;
-    const local = getLocalCoords(x, y, el);
-    const hw = el.width / 2;
-    const hh = el.height / 2;
+    if (isPointInElement(x, y, el)) {
+      return el;
+    }
+  }
+  return null;
+};
 
-    if (el.type === 'rectangle' || el.type === 'image') {
-      if (local.x >= -hw && local.x <= hw && local.y >= -hh && local.y <= hh) {
-        return el;
-      }
-    } else if (el.type === 'circle') {
-      const dx = local.x / hw;
-      const dy = local.y / hh;
-      if (dx * dx + dy * dy <= 1) {
-        return el;
-      }
-    } else if (el.type === 'triangle') {
-      // Vertices: A(0, -hh), B(hw, hh), C(-hw, hh)
-      const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
-      const d1 = sign(local, { x: 0, y: -hh }, { x: hw, y: hh });
-      const d2 = sign(local, { x: hw, y: hh }, { x: -hw, y: hh });
-      const d3 = sign(local, { x: -hw, y: hh }, { x: 0, y: -hh });
-      const has_neg = (d1 < 0) || (d2 < 0) || (d3 < 0);
-      const has_pos = (d1 > 0) || (d2 > 0) || (d3 > 0);
-      if (!(has_neg && has_pos)) {
-        return el;
-      }
-    } else if (el.type === 'hexagon') {
-      let inside = true;
-      for (let j = 0; j < 6; j++) {
-        const a1 = (Math.PI / 3) * j;
-        const a2 = (Math.PI / 3) * (j + 1);
-        const p1 = { x: hw * Math.cos(a1), y: hh * Math.sin(a1) };
-        const p2 = { x: hw * Math.cos(a2), y: hh * Math.sin(a2) };
-        const cross = (p2.x - p1.x) * (local.y - p1.y) - (p2.y - p1.y) * (local.x - p1.x);
-        if (cross < 0) {
-          inside = false;
-          break;
-        }
-      }
-      if (inside) return el;
-    } else if (el.type === 'star') {
-      if (local.x >= -hw && local.x <= hw && local.y >= -hh && local.y <= hh) {
-        return el;
-      }
-    } else if (el.type === 'path') {
-      if (checkEraserIntersectsPath(x, y, 8, el)) {
-        return el;
-      }
+/**
+ * Returns a board-locked element at (x, y) when no unlocked element covers it.
+ * @param {number} x - Virtual X coordinate.
+ * @param {number} y - Virtual Y coordinate.
+ * @param {Array<Object>} elements - Canvas elements array.
+ * @returns {Object|null} The top-most locked element hit, or null.
+ */
+export const getLockedElementAtCoords = (x, y, elements) => {
+  if (!Array.isArray(elements)) return null;
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const el = elements[i];
+    if (!el.properties?.locked) continue;
+    if (isPointInElement(x, y, el)) {
+      return el;
     }
   }
   return null;
@@ -785,6 +799,74 @@ export const calculateSnappedDragPosition = (
   }
 
   return { x: newX, y: newY };
+};
+
+/**
+ * Computes the next zoom level multiplicatively and clamps within [min, max].
+ * @param {number} currentZoom - Current zoom ratio.
+ * @param {'in'|'out'} direction - Zoom direction.
+ * @param {number} [factor=1.25] - Step multiplier.
+ * @param {number} [min=0.25] - Minimum zoom ratio.
+ * @param {number} [max=8.0] - Maximum zoom ratio.
+ * @returns {number} Clamped next zoom level rounded to 3 decimals.
+ */
+export const calculateMultiplicativeZoom = (
+  currentZoom,
+  direction,
+  factor = 1.25,
+  min = 0.25,
+  max = 8.0
+) => {
+  const safeZoom = Number.isFinite(currentZoom) && currentZoom > 0 ? currentZoom : 1;
+  const rawNext = direction === 'in' ? safeZoom * factor : safeZoom / factor;
+  const clamped = Math.max(min, Math.min(max, rawNext));
+  return Math.round(clamped * 1000) / 1000;
+};
+
+/**
+ * Formats a numeric zoom ratio into a human-readable percentage label.
+ * @param {number} zoom - Current zoom ratio.
+ * @returns {string}
+ */
+export const formatZoomPercentage = (zoom) => {
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  return `${Math.round(safeZoom * 100)}%`;
+};
+
+/**
+ * Calculates a nudged element position by (dx, dy) in virtual space.
+ * @param {{ x: number, y: number }} element - Element with x/y coordinates.
+ * @param {number} dx - Horizontal delta.
+ * @param {number} dy - Vertical delta.
+ * @returns {{ x: number, y: number }}
+ */
+export const calculateNudgedPosition = (element, dx, dy) => ({
+  x: Math.round((element?.x || 0) + (dx || 0)),
+  y: Math.round((element?.y || 0) + (dy || 0)),
+});
+
+/**
+ * Calculates clamped screen coordinates for the canvas info card tooltip.
+ * @param {{ x: number, y: number, width: number, height: number }} element
+ * @param {number} offsetX
+ * @param {number} offsetY
+ * @param {number} scale
+ * @param {number} canvasWidth
+ * @returns {{ left: number, top: number, isFlipped: boolean }}
+ */
+export const calculateTooltipLayout = (element, offsetX, offsetY, scale, canvasWidth) => {
+  const cx = element.x + element.width / 2;
+  const screenCx = offsetX + cx * scale;
+  const screenTopY = offsetY + element.y * scale;
+  const screenH = element.height * scale;
+
+  const halfTooltipWidth = 136;
+  const left = Math.max(halfTooltipWidth, Math.min((canvasWidth || 800) - halfTooltipWidth, screenCx));
+
+  if (screenTopY < 165) {
+    return { left, top: screenTopY + screenH + 10, isFlipped: true };
+  }
+  return { left, top: screenTopY - 10, isFlipped: false };
 };
 
 

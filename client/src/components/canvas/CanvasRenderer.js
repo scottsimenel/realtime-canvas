@@ -258,18 +258,24 @@ export const drawElements = (ctx, elements, locks, users, currentUser, getOrLoad
       if (img && img.width > 0) {
         ctx.drawImage(img, -w / 2, -h / 2, w, h);
       } else {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-w / 2, -h / 2, w, h);
+        ctx.clip();
         ctx.fillStyle = '#1e293b';
         ctx.fillRect(-w / 2, -h / 2, w, h);
 
-        ctx.fillStyle = '#64748b';
-        ctx.font = '12px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#94a3b8';
+        const fallbackFontSize = Math.max(9, Math.min(13, 12 / scale));
+        ctx.font = `500 ${fallbackFontSize}px Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
-          img ? 'Failed to load Image' : 'Loading Image...',
+          img ? 'Image failed to load' : 'Loading image…',
           0,
           0
         );
+        ctx.restore();
       }
 
       ctx.strokeStyle = '#334155';
@@ -317,24 +323,7 @@ export const drawElements = (ctx, elements, locks, users, currentUser, getOrLoad
       if (isLockedByOther && lockHolder) {
         ctx.fillStyle = lockColor;
         ctx.font = `600 ${11 / scale}px Inter, system-ui, sans-serif`;
-        const labelText = `Locked by ${lockHolder.name}`;
-        const textWidth = ctx.measureText(labelText).width;
-
-        ctx.fillRect(
-          -w / 2 - 6 / scale,
-          -h / 2 - 30 / scale,
-          textWidth + 12 / scale,
-          20 / scale
-        );
-
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(labelText, -w / 2, -h / 2 - 20 / scale);
-      } else if (isLockedByMe) {
-        ctx.fillStyle = lockColor;
-        ctx.font = `600 ${11 / scale}px Inter, system-ui, sans-serif`;
-        const labelText = 'Transforming';
+        const labelText = `${lockHolder.name} is editing`;
         const textWidth = ctx.measureText(labelText).width;
 
         ctx.fillRect(
@@ -654,7 +643,8 @@ export const drawMeasurementRule = (ctx, measurePoints, roomSettings, scale) => 
     badgeY = current.y - 15 / scale;
   }
 
-  const label = `${scaledDistance.toFixed(1)} ${gridScaleUnit}`;
+  const formattedDist = Number(scaledDistance.toFixed(1));
+  const label = `${formattedDist} ${gridScaleUnit}`;
   const fontSize = Math.max(10, Math.min(14, 12 / scale));
   ctx.font = `bold ${fontSize}px Inter, system-ui, sans-serif`;
   const textWidth = ctx.measureText(label).width;

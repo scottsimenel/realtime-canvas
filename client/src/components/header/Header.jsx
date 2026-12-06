@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import ActiveUsersWidget from '../sidebar/ActiveUsersWidget.jsx';
 import Icon from '../common/Icon.jsx';
+import { copyTextToClipboard } from '../../lib/dom.js';
+import { useNotificationStore } from '../../state/notificationStore.js';
 
 export default function Header({
   showHeader,
@@ -16,13 +18,16 @@ export default function Header({
   handleRedo,
   redoDisabled,
   onOpenSaves,
+  onOpenShortcuts,
   onLeaveRoom,
 }) {
+  const { notify } = useNotificationStore();
   const [showUsersPopover, setShowUsersPopover] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
   const [copied, setCopied] = useState(false);
   const usersPopoverRef = useRef(null);
+  const isSubmittingNameRef = useRef(false);
 
   useEffect(() => {
     if (!showUsersPopover) return;
@@ -31,105 +36,152 @@ export default function Header({
         setShowUsersPopover(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowUsersPopover(false);
+      }
+    };
     document.addEventListener('pointerdown', handleOutsideClick);
-    return () => document.removeEventListener('pointerdown', handleOutsideClick);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsideClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [showUsersPopover]);
 
-  const handleCopyInvite = () => {
+  const handleCopyInvite = async () => {
     try {
       const url = new URL(window.location.href);
+      url.searchParams.delete('roomId');
       url.searchParams.set('room', roomIdInput);
-      navigator.clipboard.writeText(url.toString());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const ok = await copyTextToClipboard(url.toString());
+      if (ok) {
+        setCopied(true);
+        notify({ type: 'success', message: 'Invite link copied.', duration: 2200 });
+        setTimeout(() => setCopied(false), 2000);
+      } else {
+        notify({ type: 'error', message: "Couldn't copy the invite link." });
+      }
     } catch {
-      // Ignore clipboard write failure
+      notify({ type: 'error', message: "Couldn't copy the invite link." });
     }
   };
 
+  const commitNameEdit = () => {
+    if (isSubmittingNameRef.current) return;
+    isSubmittingNameRef.current = true;
+    setIsEditingName(false);
+    const trimmed = tempName.trim();
+    if (trimmed && trimmed !== currentUser?.name) {
+      handleRenameUser(trimmed);
+    }
+    setTimeout(() => {
+      isSubmittingNameRef.current = false;
+    }, 0);
+  };
+
   return (
-    <header className={`transition-all duration-300 ease-in-out flex items-center justify-between z-50 ${
+    <header className={`transition-all duration-300 ease-in-out flex items-center justify-between gap-2 z-50 ${
       showHeader
-        ? 'h-16 px-4 sm:px-6 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
+        ? 'h-16 px-2.5 sm:px-6 border-b border-slate-800/80 bg-slate-900/30 backdrop-blur-md opacity-100 overflow-visible'
         : 'h-0 py-0 px-6 border-b-0 opacity-0 pointer-events-none overflow-hidden'
     }`}>
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20 shrink-0">
           AG
         </div>
-        <div>
-          <h1 className="text-sm sm:text-base font-bold tracking-tight text-slate-200 line-clamp-1">
+        <div className="min-w-0">
+          <h1 className="hidden sm:block text-sm sm:text-base font-bold tracking-tight text-slate-200 line-clamp-1">
             Antigravity Canvas
           </h1>
-          <div className="flex items-center gap-2">
-            <p className="text-[10px] text-slate-500 font-mono">
-              Room: <span className="text-indigo-400 font-semibold">{roomIdInput}</span>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <p className="text-[10px] text-slate-400 font-mono truncate max-w-[90px] sm:max-w-[180px]">
+              <span className="hidden sm:inline">Room: </span>
+              <span className="text-indigo-300 font-semibold">{roomIdInput}</span>
             </p>
             <button
+              type="button"
               onClick={handleCopyInvite}
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border transition flex items-center gap-1 cursor-pointer select-none active:scale-95 ${
+              aria-label="Copy invite link"
+              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border transition flex items-center gap-1 cursor-pointer select-none active:scale-95 shrink-0 ${
                 copied
                   ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
-                  : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-indigo-300 hover:border-indigo-500/50'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:text-indigo-300 hover:border-indigo-500/50'
               }`}
-              title="Copy room invite link"
+              title="Copy invite link"
             >
-              <Icon name={copied ? "check" : "link"} className="w-3 h-3" />
-              <span>{copied ? 'Copied' : 'Invite'}</span>
+              <Icon name={copied ? 'check' : 'link'} className="w-3 h-3" />
+              <span className="hidden xs:inline sm:inline">{copied ? 'Link copied' : 'Invite'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-4">
-        {/* Undo / Redo Actions Group */}
-        <div className="flex items-center gap-1.5">
-          {/* Undo button */}
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        {/* Undo / Redo / Saves / Shortcuts / Lobby */}
+        <div className="flex items-center gap-1 sm:gap-1.5">
           <button
+            type="button"
             onClick={handleUndo}
             disabled={undoDisabled}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
+            aria-label="Undo (Ctrl+Z)"
+            className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
               undoDisabled
-                ? 'bg-slate-900/20 border-slate-800/40 text-slate-650 cursor-not-allowed'
-                : 'bg-slate-950/60 border-slate-800 text-slate-350 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md'
+                ? 'bg-slate-900/20 border-slate-800/40 text-slate-500 cursor-not-allowed'
+                : 'bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md'
             }`}
-            title="Undo last action (Ctrl+Z)"
+            title="Undo (Ctrl+Z)"
           >
             <Icon name="undo" className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Undo</span>
           </button>
 
-          {/* Redo button */}
           <button
+            type="button"
             onClick={handleRedo}
             disabled={redoDisabled}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
+            aria-label="Redo (Ctrl+Shift+Z)"
+            className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 ${
               redoDisabled
-                ? 'bg-slate-900/20 border-slate-800/40 text-slate-650 cursor-not-allowed'
-                : 'bg-slate-950/60 border-slate-800 text-slate-350 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md'
+                ? 'bg-slate-900/20 border-slate-800/40 text-slate-500 cursor-not-allowed'
+                : 'bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md'
             }`}
-            title="Redo last action (Ctrl+Shift+Z)"
+            title="Redo (Ctrl+Shift+Z)"
           >
             <Icon name="redo" className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Redo</span>
           </button>
 
-          {/* Saves button */}
           <button
+            type="button"
             onClick={onOpenSaves}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-350 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md"
-            title="Manage saved states"
+            aria-label="Open saves"
+            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 cursor-pointer shadow-md"
+            title="Open saves"
           >
             <Icon name="save" className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Saves</span>
           </button>
 
-          {/* Switch Room / Lobby button */}
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              aria-label="Keyboard shortcuts"
+              className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-700 cursor-pointer shadow-md"
+              title="Keyboard shortcuts (?)"
+            >
+              <Icon name="keyboard" className="w-3.5 h-3.5" />
+            </button>
+          )}
+
           {onLeaveRoom && (
             <button
+              type="button"
               onClick={onLeaveRoom}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-350 hover:bg-slate-900 hover:border-slate-700 hover:text-indigo-300 cursor-pointer shadow-md"
-              title="Return to room browser lobby"
+              aria-label="Back to lobby"
+              className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold border transition select-none active:scale-95 bg-slate-950/60 border-slate-800 text-slate-200 hover:bg-slate-900 hover:border-slate-700 hover:text-indigo-300 cursor-pointer shadow-md"
+              title="Back to lobby"
             >
               <Icon name="log-out" className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Lobby</span>
@@ -138,42 +190,55 @@ export default function Header({
         </div>
 
         {/* Connection status badge */}
-        <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs">
+        <div
+          className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs"
+          title={connected ? 'Connected' : 'Reconnecting…'}
+        >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
               connected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
             }`}
           />
-          <span className="font-semibold text-slate-300 hidden sm:inline">
-            {connected ? 'Live Syncing' : 'Reconnecting'}
+          <span className="font-semibold text-slate-200">
+            {connected ? 'Connected' : 'Reconnecting…'}
           </span>
         </div>
 
         {/* User count badge */}
-        <div 
-          ref={usersPopoverRef}
-          className="relative"
-          onMouseEnter={() => setShowUsersPopover(true)}
-          onMouseLeave={() => setShowUsersPopover(false)}
-        >
+        <div ref={usersPopoverRef} className="relative">
           <button
             type="button"
             onClick={() => setShowUsersPopover((prev) => !prev)}
-            className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs text-slate-300 cursor-pointer hover:bg-slate-900 transition"
-            title="Toggle online users list"
+            aria-expanded={showUsersPopover}
+            aria-haspopup="dialog"
+            aria-label={`People in this room (${users.length} online)`}
+            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-800/60 text-xs text-slate-200 cursor-pointer hover:bg-slate-900 transition"
+            title="People in this room"
           >
-            <Icon name="users" className="w-3.5 h-3.5 text-slate-400" />
+            <Icon name="users" className="w-3.5 h-3.5 text-slate-300" />
             <span className="font-bold">{users.length}</span>
             <span className="hidden sm:inline"> online</span>
           </button>
           {showUsersPopover && (
-            <div 
-              className="absolute top-full pt-2 right-0 z-50 animate-in fade-in duration-200"
+            <div
+              role="dialog"
+              aria-label="In this room"
+              className="absolute top-full pt-2 right-0 z-50 animate-in fade-in duration-150"
             >
-              <div className="w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-slate-950/95 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 text-left">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-800/80 pb-2">
-                  Online Room Users
-                </h3>
+              <div className="w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-slate-950/95 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 text-left">
+                <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
+                  <h3 className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+                    In this room
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowUsersPopover(false)}
+                    aria-label="Close people list"
+                    className="w-6 h-6 flex items-center justify-center rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    <Icon name="x" className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                 <ActiveUsersWidget
                   users={users}
                   currentUser={currentUser}
@@ -188,14 +253,15 @@ export default function Header({
         </div>
 
         {/* User profile capsule */}
-        <div className="flex items-center gap-2 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-800">
-          <div 
-            className="relative w-4 h-4 rounded-full border border-white/20 shadow-sm shrink-0 cursor-pointer overflow-hidden group hover:scale-110 active:scale-95 transition" 
+        <div className="flex items-center gap-1.5 sm:gap-2.5 pl-1.5 sm:pl-3 border-l border-slate-800">
+          <div
+            className="relative w-6 h-6 rounded-full border border-white/25 shadow-sm shrink-0 cursor-pointer overflow-hidden hover:scale-110 active:scale-95 transition"
             style={{ backgroundColor: currentUser?.color }}
-            title="Change your cursor color"
+            title="Cursor color"
           >
             <input
               type="color"
+              aria-label="Change your cursor color"
               value={currentUser?.color || '#3b82f6'}
               onChange={(e) => handleRecolorUser(e.target.value)}
               className="absolute inset-0 w-full h-full p-0 border-0 opacity-0 cursor-pointer"
@@ -204,44 +270,44 @@ export default function Header({
           {isEditingName ? (
             <input
               type="text"
+              aria-label="Your name"
+              maxLength={20}
               value={tempName}
               onChange={(e) => setTempName(e.target.value)}
-              onBlur={() => {
-                setIsEditingName(false);
-                if (tempName.trim() && tempName.trim() !== currentUser?.name) {
-                  handleRenameUser(tempName.trim());
-                }
-              }}
+              onBlur={commitNameEdit}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  setIsEditingName(false);
-                  if (tempName.trim() && tempName.trim() !== currentUser?.name) {
-                     handleRenameUser(tempName.trim());
-                  }
+                  commitNameEdit();
                 } else if (e.key === 'Escape') {
+                  isSubmittingNameRef.current = true;
                   setIsEditingName(false);
                   setTempName(currentUser?.name || '');
+                  setTimeout(() => {
+                    isSubmittingNameRef.current = false;
+                  }, 0);
                 }
               }}
               autoFocus
               className="bg-slate-900 border border-sky-500 rounded px-1.5 py-0.5 text-xs text-sky-300 font-semibold focus:outline-none w-20 sm:w-28"
             />
           ) : (
-            <div 
-              className="flex items-center gap-1 group cursor-pointer max-w-[90px] sm:max-w-[140px]"
+            <button
+              type="button"
+              className="flex items-center gap-1 group cursor-pointer max-w-[72px] sm:max-w-[140px] rounded px-1 py-0.5 hover:bg-slate-800/50 transition"
               onClick={() => {
                 setTempName(currentUser?.name || '');
                 setIsEditingName(true);
               }}
-              title="Click to rename"
+              aria-label="Edit your name"
+              title="Edit name"
             >
-              <span className="font-semibold text-xs sm:text-sm text-slate-200 hover:text-white transition truncate">
+              <span className="font-semibold text-xs sm:text-sm text-slate-200 group-hover:text-white transition truncate">
                 {currentUser?.name}
               </span>
-              <span className="text-slate-500 hover:text-slate-350 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0">
+              <span className="text-slate-400 group-hover:text-slate-200 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0">
                 <Icon name="pencil" className="w-2.5 h-2.5" />
               </span>
-            </div>
+            </button>
           )}
         </div>
       </div>

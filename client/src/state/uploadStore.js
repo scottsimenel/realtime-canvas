@@ -10,6 +10,7 @@ import {
   resolveUniqueSiblingName,
   getAncestorFolderIds
 } from '../lib/folderTree.js';
+import { useNotificationStore } from './notificationStore.js';
 
 const UploadContext = createContext(null);
 
@@ -18,6 +19,7 @@ const UploadContext = createContext(null);
  * Manages images/assets list, hidden/visible filters, and upload states.
  */
 export function UploadProvider({ children }) {
+  const { notify } = useNotificationStore();
   const [assets, setAssets] = useState([]);
   const [hiddenAssetUrls, setHiddenAssetUrls] = useState(() => {
     try {
@@ -35,6 +37,16 @@ export function UploadProvider({ children }) {
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'presets' | 'uploads'
   const [folders, setFolders] = useState([]);
   const [currentRoomId, setCurrentRoomId] = useState('canvas-default');
+
+  const clearUploadState = useCallback(() => {
+    setAssets([]);
+    setFolders([]);
+    setSearchQuery('');
+    setUploadError('');
+    setShowHiddenMode(false);
+    setDraggedElementId(null);
+    setDragOverElementId(null);
+  }, []);
 
   const toggleHideAsset = useCallback((url) => {
     setHiddenAssetUrls((prev) => {
@@ -62,20 +74,24 @@ export function UploadProvider({ children }) {
 
     if (validFiles.length === 0) {
       if (invalidFiles.length > 0) {
-        setUploadError('None of the selected files are valid images under 20MB.');
+        const msg = 'Please select image files (PNG, JPG, GIF, or WebP) under 20 MB.';
+        setUploadError(msg);
+        notify({ type: 'warning', message: msg });
       }
       return;
     }
 
     let warningText = '';
     if (filesArray.length > 50) {
-      warningText = 'Only the first 50 files will be uploaded. ';
+      warningText = 'You can upload up to 50 images at a time. Only the first 50 were uploaded. ';
     }
     if (invalidFiles.length > 0) {
-      warningText += `${invalidFiles.length} file(s) skipped (must be images under 20MB).`;
+      warningText += `${invalidFiles.length === 1 ? '1 file was' : `${invalidFiles.length} files were`} skipped (must be images under 20 MB).`;
     }
     if (warningText) {
-      setUploadError(warningText);
+      const trimmedWarn = warningText.trim();
+      setUploadError(trimmedWarn);
+      notify({ type: 'warning', message: trimmedWarn });
     } else {
       setUploadError('');
     }
@@ -113,51 +129,69 @@ export function UploadProvider({ children }) {
             socket.emit(EVENTS.ASSET_CREATE, { asset: newAsset }, (res) => {
               if (res && res.success) {
                 setAssets((prev) => [...prev.filter((a) => a.id !== res.asset.id), res.asset]);
+              } else {
+                notify({ type: 'error', message: `Couldn't add "${assetName}" to the library.` });
               }
             });
           } else {
             setAssets((prev) => [...prev, newAsset]);
           }
         });
+        notify({
+          type: 'success',
+          message: data.files.length === 1 ? 'Uploaded 1 image.' : `Uploaded ${data.files.length} images.`,
+          duration: 2800,
+        });
       } else {
-        setUploadError(data.error || 'Failed to upload images.');
+        const msg = data.error || "Couldn't upload your images. Please try again.";
+        setUploadError(msg);
+        notify({ type: 'error', message: msg });
       }
     } catch (err) {
       console.error('Error uploading images:', err);
-      setUploadError('Server connection error.');
+      const msg = "Couldn't reach the server. Check your connection and try again.";
+      setUploadError(msg);
+      notify({ type: 'error', message: msg });
     } finally {
       setIsUploading(false);
     }
-  }, [currentRoomId]);
+  }, [currentRoomId, notify]);
 
   const handleRenameAsset = useCallback((assetId, newName) => {
     if (!newName || !newName.trim()) return;
+    const trimmed = newName.trim();
+    const previousAssets = assets;
+    setAssets((prev) => prev.map((a) => (a.id === assetId ? { ...a, name: trimmed } : a)));
+
     const socket = getSocket();
     if (socket && socket.connected) {
-      socket.emit(EVENTS.ASSET_RENAME, { assetId, name: newName.trim() }, (res) => {
+      socket.emit(EVENTS.ASSET_RENAME, { assetId, name: trimmed }, (res) => {
         if (res && res.success && res.asset) {
           setAssets((prev) => prev.map((a) => (a.id === assetId ? res.asset : a)));
+        } else {
+          setAssets(previousAssets);
+          notify({ type: 'error', message: res?.error || "Couldn't rename that image." });
         }
       });
-    } else {
-      setAssets((prev) =>
-        prev.map((a) => (a.id === assetId ? { ...a, name: newName.trim() } : a))
-      );
     }
-  }, []);
+  }, [assets, notify]);
 
   const handleDeleteAsset = useCallback((assetId) => {
+    const previousAssets = assets;
+    setAssets((prev) => prev.filter((a) => a.id !== assetId));
+
     const socket = getSocket();
     if (socket && socket.connected) {
       socket.emit(EVENTS.ASSET_DELETE, { assetId }, (res) => {
         if (res && res.success) {
-          setAssets((prev) => prev.filter((a) => a.id !== assetId));
+          notify({ type: 'info', message: 'Image deleted.', duration: 2500 });
+        } else {
+          setAssets(previousAssets);
+          notify({ type: 'error', message: res?.error || "Couldn't delete that image." });
         }
       });
-    } else {
-      setAssets((prev) => prev.filter((a) => a.id !== assetId));
     }
-  }, []);
+  }, [assets, notify]);
 
   const handleCreateFolder = useCallback((name, parentId = null) => {
     const trimmed = name ? name.trim() : '';
@@ -167,13 +201,17 @@ export function UploadProvider({ children }) {
     if (safeParentId) {
       const depth = getFolderDepth(safeParentId, folders);
       if (depth >= MAX_FOLDER_DEPTH) {
-        setUploadError(`Maximum folder nesting limit of ${MAX_FOLDER_DEPTH} levels reached.`);
+        const msg = `Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep.`;
+        setUploadError(msg);
+        notify({ type: 'warning', message: msg });
         return;
       }
     }
 
     if (folders.some((f) => (f.parentId || null) === safeParentId && f.name.toLowerCase() === trimmed.toLowerCase())) {
-      setUploadError('A folder with that name already exists in this folder.');
+      const msg = 'A folder with that name already exists here.';
+      setUploadError(msg);
+      notify({ type: 'warning', message: msg });
       return;
     }
     setUploadError('');
@@ -192,11 +230,13 @@ export function UploadProvider({ children }) {
         } else {
           // Rollback on failure
           setFolders((prev) => prev.filter((f) => f.id !== folderId));
-          if (res?.error) setUploadError(res.error);
+          const msg = res?.error || "Couldn't create that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
         }
       });
     }
-  }, [folders]);
+  }, [folders, notify]);
 
   const handleRenameFolder = useCallback((folderId, name) => {
     const trimmed = name ? name.trim() : '';
@@ -206,7 +246,9 @@ export function UploadProvider({ children }) {
 
     const safeParentId = current.parentId || null;
     if (folders.some((f) => f.id !== folderId && (f.parentId || null) === safeParentId && f.name.toLowerCase() === trimmed.toLowerCase())) {
-      setUploadError('A folder with that name already exists in this folder.');
+      const msg = 'A folder with that name already exists here.';
+      setUploadError(msg);
+      notify({ type: 'warning', message: msg });
       return;
     }
     setUploadError('');
@@ -223,17 +265,22 @@ export function UploadProvider({ children }) {
         } else {
           // Rollback on failure
           setFolders(previousFolders);
-          if (res?.error) setUploadError(res.error);
+          const msg = res?.error || "Couldn't rename that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
         }
       });
     }
-  }, [folders]);
+  }, [folders, notify]);
 
   const handleMoveFolder = useCallback((folderId, targetParentId = null) => {
     const safeTargetParentId = targetParentId || null;
     const validation = canMoveFolder(folderId, safeTargetParentId, folders);
     if (!validation.valid) {
-      if (validation.error) setUploadError(validation.error);
+      if (validation.error) {
+        setUploadError(validation.error);
+        notify({ type: 'warning', message: validation.error });
+      }
       return;
     }
     setUploadError('');
@@ -252,11 +299,13 @@ export function UploadProvider({ children }) {
         } else {
           // Rollback on failure
           setFolders(previousFolders);
-          if (res?.error) setUploadError(res.error);
+          const msg = res?.error || "Couldn't move that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
         }
       });
     }
-  }, [folders]);
+  }, [folders, notify]);
 
   const handleDeleteFolder = useCallback((folderId) => {
     const target = folders.find((f) => f.id === folderId);
@@ -300,32 +349,40 @@ export function UploadProvider({ children }) {
               return prev.map((f) => promotedMap.get(f.id) || f);
             });
           }
+          notify({ type: 'info', message: `Deleted folder "${target.name}".`, duration: 2500 });
         } else {
           // Rollback on failure
           setFolders(previousFolders);
           setAssets(previousAssets);
-          if (res?.error) setUploadError(res.error);
+          const msg = res?.error || "Couldn't delete that folder.";
+          setUploadError(msg);
+          notify({ type: 'error', message: msg });
         }
       });
     }
-  }, [folders, assets]);
+  }, [folders, assets, notify]);
 
   const handleMoveAsset = useCallback((assetId, folderId) => {
+    const previousAssets = assets;
+    const safeFolderId = folderId || null;
+    setAssets((prev) =>
+      prev.map((a) => (a.id === assetId ? { ...a, folderId: safeFolderId } : a))
+    );
+
     const socket = getSocket();
     if (socket && socket.connected) {
-      socket.emit(EVENTS.ASSET_MOVE, { assetId, folderId }, (res) => {
+      socket.emit(EVENTS.ASSET_MOVE, { assetId, folderId: safeFolderId }, (res) => {
         if (res && res.success && res.asset) {
           setAssets((prev) =>
             prev.map((a) => (a.id === assetId ? { ...a, folderId: res.asset.folderId } : a))
           );
+        } else {
+          setAssets(previousAssets);
+          notify({ type: 'error', message: res?.error || "Couldn't move that image." });
         }
       });
-    } else {
-      setAssets((prev) =>
-        prev.map((a) => (a.id === assetId ? { ...a, folderId: folderId || null } : a))
-      );
     }
-  }, []);
+  }, [assets, notify]);
 
   const allImageAssets = useMemo(() => {
     const list = [];
@@ -435,7 +492,8 @@ export function UploadProvider({ children }) {
     handleDeleteFolder,
     handleMoveAsset,
     currentRoomId,
-    setCurrentRoomId
+    setCurrentRoomId,
+    clearUploadState
   }), [
     assets,
     hiddenAssetUrls,
@@ -459,7 +517,8 @@ export function UploadProvider({ children }) {
     handleMoveFolder,
     handleDeleteFolder,
     handleMoveAsset,
-    currentRoomId
+    currentRoomId,
+    clearUploadState
   ]);
 
   return createElement(UploadContext.Provider, { value }, children);

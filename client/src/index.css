@@ -46,6 +46,23 @@
   scrollbar-width: none;
 }
 
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 #0f172a;
+}
+
+:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .touch-visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}
+
 body {
   margin: 0;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -94,4 +111,11 @@ body {
   animation: shake-fail 0.6s cubic-bezier(.36,.07,.19,.97) both;
   backface-visibility: hidden;
   perspective: 1000px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake-success,
+  .animate-shake-fail {
+    animation: none;
+  }
 }

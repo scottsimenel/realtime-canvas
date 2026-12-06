@@ -6,7 +6,11 @@ export function registerDiceHandlers(io, socket, roomManager) {
    * Generates random values for mixed dice groups and d20 (with advantage/disadvantage), then broadcasts.
    */
   socket.on(EVENTS.DICE_ROLL, (data) => {
-    const { d20, dice } = data || {};
+    const { d20, dice, modifier } = data || {};
+    const parsedModifier = parseInt(modifier, 10);
+    const safeModifier = Number.isFinite(parsedModifier)
+      ? Math.max(-99, Math.min(99, parsedModifier))
+      : 0;
     const room = socket.roomId || socket.room || 'canvas-default';
     const registry = roomManager.getRoom(room);
 
@@ -24,6 +28,7 @@ export function registerDiceHandlers(io, socket, roomManager) {
 
     // 1. Process d20 roll(s)
     let d20Result = null;
+    let d20Sum = 0;
     if (d20 && typeof d20 === 'object' && d20.count > 0) {
       const safeD20Count = Math.max(1, Math.min(10, parseInt(d20.count, 10) || 0));
       const safeD20Mode = ['normal', 'advantage', 'disadvantage'].includes(d20.mode) ? d20.mode : 'normal';
@@ -45,6 +50,7 @@ export function registerDiceHandlers(io, socket, roomManager) {
           discarded = null;
         }
 
+        d20Sum += kept;
         rolls.push({
           roll1: r1,
           roll2: safeD20Mode !== 'normal' ? r2 : null,
@@ -62,7 +68,7 @@ export function registerDiceHandlers(io, socket, roomManager) {
 
     // 2. Process other custom dice groups
     const diceResults = [];
-    let totalSum = 0;
+    let poolSum = 0;
 
     if (dice && Array.isArray(dice)) {
       for (const group of dice) {
@@ -81,10 +87,16 @@ export function registerDiceHandlers(io, socket, roomManager) {
             sum
           });
 
-          totalSum += sum;
+          poolSum += sum;
         }
       }
     }
+
+    if (!d20Result && diceResults.length === 0) {
+      return;
+    }
+
+    const totalSum = d20Sum + poolSum + safeModifier;
 
     const payload = {
       rollId,
@@ -94,6 +106,7 @@ export function registerDiceHandlers(io, socket, roomManager) {
       userColor: (data && data.userColor) || user.color || '#4f46e5',
       d20: d20Result,
       dice: diceResults,
+      modifier: safeModifier,
       totalSum
     };
 

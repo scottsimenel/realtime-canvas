@@ -215,31 +215,31 @@ export function resolveUniqueSiblingName(baseName, targetParentId, folders, excl
  * @returns {{ valid: boolean, error?: string }} Validation result.
  */
 export function canMoveFolder(folderId, targetParentId, folders) {
-  if (!folderId) return { valid: false, error: 'Folder ID is required.' };
-  if (!Array.isArray(folders)) return { valid: false, error: 'Folders must be an array.' };
+  if (!folderId) return { valid: false, error: "Couldn't move that folder." };
+  if (!Array.isArray(folders)) return { valid: false, error: "Couldn't move that folder." };
 
   const currentFolder = folders.find((f) => f.id === folderId);
-  if (!currentFolder) return { valid: false, error: 'Folder not found.' };
+  if (!currentFolder) return { valid: false, error: 'That folder no longer exists.' };
 
   const safeTargetParentId = targetParentId || null;
   const currentParentId = currentFolder.parentId || null;
 
   if (safeTargetParentId === currentParentId) {
-    return { valid: false, error: 'Folder is already in this location.' };
+    return { valid: false, error: 'That folder is already here.' };
   }
 
   if (safeTargetParentId === folderId) {
-    return { valid: false, error: 'Cannot move a folder into itself.' };
+    return { valid: false, error: "You can't move a folder into itself." };
   }
 
   if (safeTargetParentId !== null) {
     const targetFolder = folders.find((f) => f.id === safeTargetParentId);
     if (!targetFolder) {
-      return { valid: false, error: 'Target parent folder not found.' };
+      return { valid: false, error: 'That destination folder no longer exists.' };
     }
 
     if (isDescendantFolder(safeTargetParentId, folderId, folders)) {
-      return { valid: false, error: 'Cannot move a folder into one of its own subfolders.' };
+      return { valid: false, error: "You can't move a folder into one of its subfolders." };
     }
 
     const targetDepth = getFolderDepth(safeTargetParentId, folders);
@@ -248,7 +248,7 @@ export function canMoveFolder(folderId, targetParentId, folders) {
     if (targetDepth + 1 + subtreeHeight > MAX_FOLDER_DEPTH) {
       return {
         valid: false,
-        error: `Exceeds maximum folder nesting limit of ${MAX_FOLDER_DEPTH} levels.`
+        error: `Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep.`
       };
     }
   } else {
@@ -257,7 +257,7 @@ export function canMoveFolder(folderId, targetParentId, folders) {
     if (1 + subtreeHeight > MAX_FOLDER_DEPTH) {
       return {
         valid: false,
-        error: `Exceeds maximum folder nesting limit of ${MAX_FOLDER_DEPTH} levels.`
+        error: `Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep.`
       };
     }
   }
@@ -273,7 +273,7 @@ export function canMoveFolder(folderId, targetParentId, folders) {
   if (siblingConflict) {
     return {
       valid: false,
-      error: 'A folder with that name already exists in the destination folder.'
+      error: 'A folder with that name already exists there.'
     };
   }
 

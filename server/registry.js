@@ -117,7 +117,7 @@ export class CanvasRegistry {
     // Initialize with a default canvas tab
     this.tabs.set('tab-default', {
       id: 'tab-default',
-      name: 'Canvas 1',
+      name: 'Board 1',
       elements: new Map(),
       locks: new Map(),
       roomSettings: {
@@ -158,7 +158,7 @@ export class CanvasRegistry {
     const fallbackTabId = this.getFallbackTabId();
     const user = {
       id: userId,
-      name: name || `User_${userId.substring(0, 4)}`,
+      name: name || `Guest ${userId.substring(0, 4)}`,
       color: color || '#000000',
       x: 0,
       y: 0,
@@ -194,7 +194,7 @@ export class CanvasRegistry {
   createTab(tabId, name) {
     const newTab = {
       id: tabId,
-      name: name || `Canvas`,
+      name: name || `Untitled board`,
       elements: new Map(),
       locks: new Map(),
       roomSettings: {
@@ -827,7 +827,7 @@ export class CanvasRegistry {
     
     const saveContent = {
       id: saveId,
-      name: name || `Save - ${new Date().toLocaleString()}`,
+      name: name || `Save (${new Date().toLocaleString()})`,
       timestamp,
       tabs: serializedTabs,
       assets: Array.from(this.assets.values()),
