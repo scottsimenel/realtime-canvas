@@ -315,11 +315,12 @@ export class CanvasRegistry {
    * @returns {Object} The saved asset.
    */
   createAsset(asset) {
+    const safeFolderId = asset.folderId && this.folders.has(asset.folderId) ? asset.folderId : null;
     const newAsset = {
       id: asset.id,
       name: asset.name,
       url: asset.url,
-      folderId: asset.folderId || null
+      folderId: safeFolderId
     };
     this.assets.set(asset.id, newAsset);
     return newAsset;
@@ -489,7 +490,7 @@ export class CanvasRegistry {
   moveAsset(assetId, folderId) {
     const asset = this.assets.get(assetId);
     if (asset) {
-      asset.folderId = folderId || null;
+      asset.folderId = folderId && this.folders.has(folderId) ? folderId : null;
       return asset;
     }
     return null;
@@ -953,6 +954,13 @@ export class CanvasRegistry {
           if (!this.folders.has(f.parentId) || isDescendantFolder(f.parentId, f.id, loadedFolders)) {
             f.parentId = null;
           }
+        }
+      }
+
+      // Sanitize any dangling asset folder references from loaded save
+      for (const asset of this.assets.values()) {
+        if (asset.folderId && !this.folders.has(asset.folderId)) {
+          asset.folderId = null;
         }
       }
 

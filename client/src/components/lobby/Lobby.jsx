@@ -31,6 +31,7 @@ export default function Lobby({
   const [roomFilter, setRoomFilter] = useState('all'); // 'all' | 'active' | 'saved'
   const nameInputRef = useRef(null);
   const isMountedRef = useRef(true);
+  const isJoiningRef = useRef(false);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -186,6 +187,7 @@ export default function Lobby({
 
   const attemptJoin = async (e, targetId) => {
     if (e?.preventDefault) e.preventDefault();
+    if (isJoining || isJoiningRef.current || !connected) return;
     if (!nameInput.trim()) {
       setNameError('Enter a name before joining a room.');
       notify({ type: 'warning', message: 'Enter your name before joining a room.' });
@@ -193,10 +195,12 @@ export default function Lobby({
       return;
     }
     setNameError('');
+    isJoiningRef.current = true;
     setIsJoining(true);
     try {
       await handleJoin(e, targetId);
     } finally {
+      isJoiningRef.current = false;
       if (isMountedRef.current) {
         setIsJoining(false);
       }
@@ -204,6 +208,7 @@ export default function Lobby({
   };
 
   const handle1ClickJoin = (targetId) => {
+    if (isJoining || isJoiningRef.current || !connected) return;
     setRoomIdInput(targetId);
     attemptJoin(null, targetId);
   };

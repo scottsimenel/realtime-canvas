@@ -253,4 +253,44 @@ describe('RoomManager & Multi-Room Isolation Tests', () => {
     assert.strictEqual(reg.users.get('sock-load-test').activeTabId, firstLoadedTabId);
     assert.ok(userState);
   });
+
+  it('sanitizes dangling asset folderId references in createAsset, moveAsset, and loadState', () => {
+    const manager = new RoomManager();
+    const reg = manager.getOrCreateRoom(testRoomA);
+
+    reg.createFolder({ id: 'valid-folder', name: 'Valid Folder', parentId: null });
+    const createdValid = reg.createAsset({
+      id: 'asset-valid',
+      name: 'Valid',
+      url: '/uploads/valid.png',
+      folderId: 'valid-folder',
+    });
+    const createdDangling = reg.createAsset({
+      id: 'asset-dangling',
+      name: 'Dangling',
+      url: '/uploads/dangling.png',
+      folderId: 'deleted-folder',
+    });
+
+    assert.strictEqual(createdValid.folderId, 'valid-folder');
+    assert.strictEqual(createdDangling.folderId, null);
+
+    const movedToMissing = reg.moveAsset('asset-valid', 'missing-folder');
+    assert.strictEqual(movedToMissing.folderId, null);
+
+    const movedBack = reg.moveAsset('asset-valid', 'valid-folder');
+    assert.strictEqual(movedBack.folderId, 'valid-folder');
+
+    reg.assets.set('asset-corrupt', {
+      id: 'asset-corrupt',
+      name: 'Corrupt',
+      url: '/uploads/corrupt.png',
+      folderId: 'ghost-folder',
+    });
+    const saveRes = reg.saveState('Dangling Asset Save');
+    const loaded = reg.loadState(saveRes.id);
+    assert.strictEqual(loaded, true);
+    assert.strictEqual(reg.assets.get('asset-valid').folderId, 'valid-folder');
+    assert.strictEqual(reg.assets.get('asset-corrupt').folderId, null);
+  });
 });

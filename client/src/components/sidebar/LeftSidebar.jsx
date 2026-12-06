@@ -1701,8 +1701,9 @@ export default function LeftSidebar({
                     </div>
                   )
                 ) : (() => {
+                    const existingFolderIds = new Set(folders.map((f) => f.id));
                     const rootAssets = folders.length > 0
-                      ? visibleAssets.filter((a) => !a.folderId)
+                      ? visibleAssets.filter((a) => !a.folderId || !existingFolderIds.has(a.folderId))
                       : visibleAssets;
                     const normalizedSearch = searchQuery.trim().toLowerCase();
                     const hasMatchingFolders = activeFilter !== 'presets' && normalizedSearch

@@ -391,12 +391,17 @@ export function useSelectionActions(currentUser) {
         let timerId = null;
         const rollbackBatchIds = (idSet) => {
           const snapshotById = new Map(elementsSnapshot.map((el) => [el.id, el]));
-          const reconciledElements = (elementsRef.current || []).map((el) =>
-            idSet.has(el.id) ? (snapshotById.get(el.id) || el) : el
-          );
-          elementsRef.current = reconciledElements;
           setTabs((prev) =>
-            prev.map((t) => (t.id === activeTabId ? { ...t, elements: reconciledElements } : t))
+            prev.map((t) => {
+              if (t.id !== activeTabId) return t;
+              const reconciledElements = (t.elements || []).map((el) =>
+                idSet.has(el.id) ? (snapshotById.get(el.id) || el) : el
+              );
+              if (activeTabIdRef.current === activeTabId) {
+                elementsRef.current = reconciledElements;
+              }
+              return { ...t, elements: reconciledElements };
+            })
           );
         };
         const abortUpdate = (reason) => {

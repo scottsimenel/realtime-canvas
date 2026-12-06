@@ -154,6 +154,7 @@ export default function Canvas({
   const prevRoomIdRef = useRef(roomId);
   const finishActiveInteractionsRef = useRef(null);
   const handleDisconnectPendingRef = useRef(null);
+  const abortActiveInteractionsOnLoadRef = useRef(null);
 
   useEffect(() => {
     userZoomRef.current = userZoom;
@@ -744,16 +745,21 @@ export default function Canvas({
     const handleSocketDisconnect = () => {
       handleDisconnectPendingRef.current?.();
     };
+    const handleRoomStateLoaded = () => {
+      abortActiveInteractionsOnLoadRef.current?.();
+    };
     const socket = socketRef.current;
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
     socket?.on?.(EVENTS.DISCONNECT, handleSocketDisconnect);
+    socket?.on?.(EVENTS.ROOM_STATE_LOADED, handleRoomStateLoaded);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
       socket?.off?.(EVENTS.DISCONNECT, handleSocketDisconnect);
+      socket?.off?.(EVENTS.ROOM_STATE_LOADED, handleRoomStateLoaded);
     };
   }, [confirmDialog, showShortcutsModal, showSavesModal, showDiceRoller, showUsersPopover, socketRef]);
 
@@ -2797,6 +2803,21 @@ export default function Canvas({
         triggerRedraw();
         notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       }
+    };
+  });
+
+  useEffect(() => {
+    abortActiveInteractionsOnLoadRef.current = () => {
+      multiTouchDragsRef.current = {};
+      activePointersRef.current = {};
+      tempDrawingPathRef.current = null;
+      eraserHoverRef.current = null;
+      touchStartRef.current = null;
+      setDragState(null);
+      setHoverCursor(null);
+      setHoveredElementId(null);
+      setMeasurePoints(null);
+      triggerRedraw();
     };
   });
 

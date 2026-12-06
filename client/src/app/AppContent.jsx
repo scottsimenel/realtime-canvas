@@ -270,18 +270,68 @@ export default function AppContent({
       notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
       return false;
     }
-    if (!newName.trim()) return;
-
     const trimmed = newName.trim();
-    socket.emit(EVENTS.USER_RENAME, { name: trimmed }, (res) => {
+    if (!trimmed) return;
+
+    const previousName = nameRef.current || currentUser?.name || '';
+    if (trimmed === previousName) return;
+
+    // Optimistically update local user/roll state immediately
+    setCurrentUser((prev) => (prev ? { ...prev, name: trimmed } : null));
+    setUsers((prev) =>
+      prev.map((u) => (u.id === socket.id ? { ...u, name: trimmed } : u))
+    );
+    setRollHistory((prev) =>
+      prev.map((r) => (r.userId === socket.id ? { ...r, userName: trimmed } : r))
+    );
+    setActiveRolls((prev) =>
+      prev.map((r) => (r.userId === socket.id ? { ...r, userName: trimmed } : r))
+    );
+    nameRef.current = trimmed;
+
+    let settled = false;
+    let timerId = null;
+
+    const rollbackRename = (disconnected) => {
+      if (nameRef.current === trimmed) {
+        setCurrentUser((prev) => (prev ? { ...prev, name: previousName } : null));
+        setUsers((prev) =>
+          prev.map((u) => (u.id === socket.id ? { ...u, name: previousName } : u))
+        );
+        setRollHistory((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userName: previousName } : r))
+        );
+        setActiveRolls((prev) =>
+          prev.map((r) => (r.userId === socket.id ? { ...r, userName: previousName } : r))
+        );
+        nameRef.current = previousName;
+      }
+      notify(
+        disconnected
+          ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
+          : { type: 'error', message: "Couldn't update your name. Please try again." }
+      );
+    };
+
+    const finish = (res, disconnected = false) => {
+      if (settled) return;
+      settled = true;
+      if (timerId) {
+        clearTimeout(timerId);
+      }
+      socket.off?.(EVENTS.DISCONNECT, onDisconnect);
       if (res && res.success) {
-        nameRef.current = trimmed;
         saveProfile(trimmed, colorRef.current);
       } else {
-        notify({ type: 'error', message: "Couldn't update your name. Please try again." });
+        rollbackRename(disconnected);
       }
-    });
-  }, [socketRef, notify]);
+    };
+
+    const onDisconnect = () => finish(null, true);
+    timerId = setTimeout(() => finish(null, false), 10000);
+    socket.once?.(EVENTS.DISCONNECT, onDisconnect);
+    socket.emit(EVENTS.USER_RENAME, { name: trimmed }, (res) => finish(res, false));
+  }, [currentUser, setCurrentUser, setUsers, setRollHistory, setActiveRolls, socketRef, notify]);
 
   const handleRecolorUser = useCallback((newColor) => {
     const socket = socketRef.current;

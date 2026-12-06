@@ -1240,3 +1240,27 @@ Pass 17 three-way re-audits on commit `8e215e9` returned `0 FINDINGS` for **AI C
 - **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 14/14 tests passed.
 - **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.90s.
 - **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.
+
+---
+
+## Pass 18 Remediation (`WS91–WS96`)
+
+Pass 18 three-way re-audits on commit `82b7604` returned `0 FINDINGS` for **AI Copy**, 2 verified findings for **UX Friction**, and 3 verified findings for **UX Usability**, all fixed below:
+
+1. **Optimistic header profile rename ([AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx))**:
+   - Updated `handleRenameUser` to optimistically update `currentUser`, `users`, `rollHistory`, and `activeRolls` immediately (matching `handleRecolorUser`) with `EVENTS.DISCONNECT` + 10s-timeout rollback and notifications.
+2. **Lobby duplicate/offline join guards ([Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx))**:
+   - Guarded `attemptJoin` and `handle1ClickJoin` with `isJoining || isJoiningRef.current || !connected` so Enter-key submits and room-card double-clicks cannot bypass disabled button states.
+3. **Dangling asset `folderId` sanitization ([registry.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/registry.js), [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx), [roomManager.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/__tests__/roomManager.test.js))**:
+   - Normalized non-existent `folderId`s to `null` in `createAsset`, `moveAsset`, and `loadState`, and treated assets referencing missing folders as uncategorized (`rootAssets`) in `LeftSidebar.jsx`.
+4. **Cross-tab rollback isolation ([useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js), [useSelectionActions.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/__tests__/useSelectionActions.test.js))**:
+   - Scoped `rollbackBatchIds` inside `handleInspectorChange` to `t.elements` of the originating `activeTabId` rather than reading `elementsRef.current` (which changes immediately on tab switch).
+5. **Abort active canvas state on save load ([Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx))**:
+   - Subscribed to `EVENTS.ROOM_STATE_LOADED` in `Canvas.jsx` to clear `dragState`, `multiTouchDragsRef`, `activePointersRef`, `tempDrawingPathRef`, `eraserHoverRef`, `touchStartRef`, and `measurePoints` so loaded save states cannot be overwritten by an in-flight drag.
+
+### Verification Suite (Pass 18)
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 21/21 test files passed, 141/141 tests passed.
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 15/15 tests passed.
+- **Vite Production Build (`npm --prefix client run build`)**: Compiled cleanly in 1.91s.
+- **Server Syntax Check (`node --check server/server.js`)**: Exited with code 0.

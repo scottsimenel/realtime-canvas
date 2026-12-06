@@ -467,4 +467,15 @@
 
 ## 📦 WS90 — Pass 17 Verification, Git Push & Pass 18 Re-Audit
 - `[x]` 90.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 140/140 tests), Server tests (2/2 suites, 14/14 tests), Vite build, and `node --check server/server.js`.
-- `[/]` 90.2 Sync artifacts, commit & push Pass 17, and run Pass 18 3-way re-audits.
+- `[x]` 90.2 Sync artifacts, commit & push Pass 17, and run Pass 18 3-way re-audits (AI Copy = `0 FINDINGS`, UX Friction = 2 findings, UX Usability = 3 findings).
+
+## 🔧 WS91–95 — Pass 18 Remediation (UX Friction Findings 1–2 & UX Usability Findings 1–3)
+- `[x]` 91.1 Optimistically update `currentUser`, `users`, `rollHistory`, and `activeRolls` in `handleRenameUser` with disconnect/10s-timeout rollback in [AppContent.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/AppContent.jsx).
+- `[x]` 92.1 Guard `attemptJoin` and `handle1ClickJoin` with `isJoining || isJoiningRef.current || !connected` in [Lobby.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/lobby/Lobby.jsx).
+- `[x]` 93.1 Sanitize dangling asset `folderId` references in [registry.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/registry.js) (`createAsset`, `moveAsset`, `loadState`) and [LeftSidebar.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/sidebar/LeftSidebar.jsx) (`rootAssets`), with server tests in [roomManager.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/__tests__/roomManager.test.js).
+- `[x]` 94.1 Scope `rollbackBatchIds` inside `handleInspectorChange` to originating `activeTabId` in [useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js), with cross-tab rollback test in [useSelectionActions.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/__tests__/useSelectionActions.test.js).
+- `[x]` 95.1 Abort active canvas drag/draw/multi-touch/measure state on `EVENTS.ROOM_STATE_LOADED` in [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx).
+
+## 📦 WS96 — Pass 18 Verification, Git Push & Pass 19 Re-Audit
+- `[x]` 96.1 Pass ESLint (`--max-warnings=0`), Vitest (21/21 files, 141/141 tests), Server tests (2/2 suites, 15/15 tests), Vite build, and `node --check server/server.js`.
+- `[/]` 96.2 Sync artifacts, commit & push Pass 18, and run Pass 19 3-way re-audits.

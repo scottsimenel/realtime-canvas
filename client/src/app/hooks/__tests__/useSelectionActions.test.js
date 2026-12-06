@@ -1,14 +1,47 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest';
 
+const hookRefs = [];
+let hookRefCursor = 0;
+let pendingEffects = [];
+
 vi.mock('react', () => ({
   useCallback: (fn) => fn,
   useMemo: (fn) => fn(),
   useState: (init) => [typeof init === 'function' ? init() : init, vi.fn()],
-  useRef: (init) => ({ current: init }),
-  useEffect: () => {},
+  useRef: (init) => {
+    const idx = hookRefCursor++;
+    if (!(idx in hookRefs)) {
+      hookRefs[idx] = { current: init };
+    }
+    return hookRefs[idx];
+  },
+  useEffect: (fn) => {
+    pendingEffects.push(fn);
+  },
   createContext: () => ({}),
   useContext: () => null,
 }));
+
+function beginHookRender() {
+  hookRefCursor = 0;
+  pendingEffects = [];
+}
+
+function flushHookEffects() {
+  const prevWindow = globalThis.window;
+  if (!prevWindow) {
+    globalThis.window = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  }
+  try {
+    for (const effectFn of pendingEffects) {
+      effectFn();
+    }
+  } finally {
+    if (!prevWindow) {
+      delete globalThis.window;
+    }
+  }
+}
 
 import { useSelectionActions } from '../useSelectionActions.js';
 import { EVENTS } from '../../../../../shared/protocol.js';
@@ -26,6 +59,7 @@ vi.mock('../../../lib/socket.js', () => ({
 }));
 
 let mockTabs = [];
+let mockActiveTabId = 'tab-1';
 let mockLocks = {};
 let mockSelectedElementIds = [];
 let mockIsInspectorFocused = false;
@@ -37,7 +71,7 @@ const mockSetTabs = vi.fn((updater) => {
 });
 const mockSetLocks = vi.fn((updater) => {
   mockLocks = typeof updater === 'function' ? updater(mockLocks) : updater;
-  mockTabs = mockTabs.map((t) => (t.id === 'tab-1' ? { ...t, locks: mockLocks } : t));
+  mockTabs = mockTabs.map((t) => (t.id === mockActiveTabId ? { ...t, locks: mockLocks } : t));
 });
 const mockSetSelectedElementIds = vi.fn((updater) => {
   mockSelectedElementIds = typeof updater === 'function' ? updater(mockSelectedElementIds) : updater;
@@ -52,8 +86,8 @@ const mockConfirm = vi.fn();
 vi.mock('../../../state/canvasStore.js', () => ({
   useCanvasStore: () => ({
     setTabs: mockSetTabs,
-    activeTabId: 'tab-1',
-    elements: mockTabs.find((t) => t.id === 'tab-1')?.elements || [],
+    activeTabId: mockActiveTabId,
+    elements: mockTabs.find((t) => t.id === mockActiveTabId)?.elements || [],
     locks: mockLocks,
     setLocks: mockSetLocks,
   }),
@@ -86,7 +120,11 @@ vi.mock('../../../state/notificationStore.js', () => ({
 describe('useSelectionActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hookRefs.length = 0;
+    hookRefCursor = 0;
+    pendingEffects = [];
     mockSocket.connected = true;
+    mockActiveTabId = 'tab-1';
     mockLocks = {};
     mockSelectedElementIds = ['el-1'];
     mockIsInspectorFocused = false;
@@ -212,5 +250,55 @@ describe('useSelectionActions', () => {
     expect(mockPushHistoryAction).toHaveBeenCalledTimes(1);
     expect(mockPushHistoryAction.mock.calls[0][0].elementsBefore[0].properties.fillOpacity).toBe(1);
     expect(mockPushHistoryAction.mock.calls[0][0].elementsAfter[0].properties.fillOpacity).toBe(0.5);
+  });
+
+  test('failed inspector update rollback after switching tabs restores originating tab without overwriting it with current tab elements', async () => {
+    mockTabs.push({
+      id: 'tab-2',
+      name: 'Second Board',
+      locks: {},
+      elements: [
+        {
+          id: 'el-2',
+          type: 'circle',
+          x: 50,
+          y: 60,
+          width: 40,
+          height: 40,
+          properties: { rotation: 0, fillOpacity: 1 },
+        },
+      ],
+    });
+
+    let updateAck = null;
+    mockSocket.emit.mockImplementation((event, _payload, ack) => {
+      if (event === EVENTS.ELEMENT_UPDATE) {
+        updateAck = ack;
+      }
+    });
+
+    beginHookRender();
+    const { handleInspectorChange } = useSelectionActions({ id: 'user-1' });
+    flushHookEffects();
+    handleInspectorChange({ width: 222 });
+    expect(mockTabs.find((t) => t.id === 'tab-1').elements[0].width).toBe(222);
+
+    // Switch to tab-2 before tab-1's ELEMENT_UPDATE settles (updating elementsRef.current to tab-2's elements)
+    mockActiveTabId = 'tab-2';
+    mockSelectedElementIds = ['el-2'];
+    beginHookRender();
+    useSelectionActions({ id: 'user-1' });
+    flushHookEffects();
+
+    // Trigger failure ack for tab-1's update
+    updateAck?.({ success: false, error: 'Server rejected' });
+
+    const tab1 = mockTabs.find((t) => t.id === 'tab-1');
+    const tab2 = mockTabs.find((t) => t.id === 'tab-2');
+    expect(tab1.elements).toHaveLength(1);
+    expect(tab1.elements[0].id).toBe('el-1');
+    expect(tab1.elements[0].width).toBe(100);
+    expect(tab2.elements).toHaveLength(1);
+    expect(tab2.elements[0].id).toBe('el-2');
   });
 });
