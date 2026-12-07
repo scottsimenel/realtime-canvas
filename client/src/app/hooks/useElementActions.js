@@ -148,7 +148,7 @@ export function useElementActions() {
       };
 
       const img = new Image();
-      img.src = getFullUrl(url);
+      let settled = false;
 
       const spawnWithDimensions = (w, h) => {
         if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) {
@@ -222,7 +222,9 @@ export function useElementActions() {
         });
       };
 
-      img.onload = () => {
+      const handleLoad = () => {
+        if (settled) return;
+        settled = true;
         if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) return;
         const w = img.naturalWidth || 160;
         const h = img.naturalHeight || 110;
@@ -241,11 +243,20 @@ export function useElementActions() {
         spawnWithDimensions(targetW, targetH);
       };
 
-      img.onerror = () => {
+      const handleError = () => {
+        if (settled) return;
+        settled = true;
         if (!isMountedRef.current || currentRoomIdRef.current !== originRoomId) return;
         console.error('Failed to load image native dimensions:', url);
         spawnWithDimensions(Math.round(160 * (150 / 110)), 150);
       };
+
+      img.onload = handleLoad;
+      img.onerror = handleError;
+      img.src = getFullUrl(url);
+      if (img.complete && img.naturalWidth > 0) {
+        handleLoad();
+      }
     },
     [setElements, setTabs, setSelectedElementIds, activeTool, setActiveTool, pushHistoryAction, activeTabId, activeVirtualDimensions, viewportCenterRef, notify]
   );

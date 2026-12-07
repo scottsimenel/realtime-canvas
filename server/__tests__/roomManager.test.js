@@ -425,4 +425,52 @@ describe('RoomManager & Multi-Room Isolation Tests', () => {
       assert.deepStrictEqual(res, { success: false, error: 'Not in a room.' });
     });
   });
+
+  it('deleteElementsDetailed separates deletedIds, missingIds, boardLockedIds, and lockedByOtherIds', () => {
+    const manager = new RoomManager();
+    const reg = manager.getOrCreateRoom(testRoomA);
+    const defaultTabId = reg.tabs.keys().next().value;
+
+    reg.createElement(defaultTabId, {
+      id: 'el-ok',
+      type: 'path',
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 20,
+      properties: {},
+    });
+    reg.createElement(defaultTabId, {
+      id: 'el-board-locked',
+      type: 'path',
+      x: 10,
+      y: 10,
+      width: 20,
+      height: 20,
+      properties: { locked: true },
+    });
+    reg.createElement(defaultTabId, {
+      id: 'el-other-locked',
+      type: 'path',
+      x: 20,
+      y: 20,
+      width: 20,
+      height: 20,
+      properties: {},
+    });
+    reg.lockElement(defaultTabId, 'el-other-locked', 'sock-other');
+
+    const result = reg.deleteElementsDetailed(
+      defaultTabId,
+      ['el-ok', 'el-missing', 'el-board-locked', 'el-other-locked'],
+      'sock-requester'
+    );
+
+    assert.deepStrictEqual(result, {
+      deletedIds: ['el-ok'],
+      missingIds: ['el-missing'],
+      boardLockedIds: ['el-board-locked'],
+      lockedByOtherIds: ['el-other-locked'],
+    });
+  });
 });

@@ -695,6 +695,55 @@ export class CanvasRegistry {
   }
 
   /**
+   * Deletes a list of elements in a tab, returning both deleted IDs and explicit
+   * rejection reasons so callers never confuse missing IDs with collaborator locks.
+   *
+   * @param {string} tabId - Tab ID.
+   * @param {string[]} elementIds - List of element IDs.
+   * @param {string} userId - Socket ID.
+   * @returns {{ deletedIds: string[], lockedByOtherIds: string[], boardLockedIds: string[], missingIds: string[] }}
+   */
+  deleteElementsDetailed(tabId, elementIds, userId) {
+    const ids = Array.isArray(elementIds) ? elementIds : [];
+    const tab = this.tabs.get(tabId);
+    if (!tab) {
+      return {
+        deletedIds: [],
+        lockedByOtherIds: [],
+        boardLockedIds: [],
+        missingIds: [...ids],
+      };
+    }
+
+    const deletedIds = [];
+    const lockedByOtherIds = [];
+    const boardLockedIds = [];
+    const missingIds = [];
+
+    for (const id of ids) {
+      const element = tab.elements.get(id);
+      if (!element) {
+        missingIds.push(id);
+        continue;
+      }
+      if (element.properties?.locked) {
+        boardLockedIds.push(id);
+        continue;
+      }
+      const lockHolder = tab.locks.get(id);
+      if (lockHolder && lockHolder !== userId) {
+        lockedByOtherIds.push(id);
+        continue;
+      }
+      tab.elements.delete(id);
+      tab.locks.delete(id);
+      deletedIds.push(id);
+    }
+
+    return { deletedIds, lockedByOtherIds, boardLockedIds, missingIds };
+  }
+
+  /**
    * Deletes a list of elements in a tab.
    * 
    * @param {string} tabId - Tab ID.
@@ -703,13 +752,7 @@ export class CanvasRegistry {
    * @returns {string[]} List of successfully deleted element IDs.
    */
   deleteElements(tabId, elementIds, userId) {
-    const deleted = [];
-    for (const id of elementIds) {
-      if (this.deleteElement(tabId, id, userId)) {
-        deleted.push(id);
-      }
-    }
-    return deleted;
+    return this.deleteElementsDetailed(tabId, elementIds, userId).deletedIds;
   }
 
   /**

@@ -1490,3 +1490,25 @@ All three independent Pass 31 audits against commit `79dc783` simultaneously ret
 - **UX Usability Auditor (Pass 31)**: `0 FINDINGS`
 - **UX Friction Auditor (Pass 31)**: `0 FINDINGS`
 - **AI Copy Auditor (Pass 31)**: `0 FINDINGS`
+
+---
+
+## 🛠️ Post-Audit Regression Fixes: Canvas Image Loading Cache, Synchronous Store Refs & Pen/Eraser Serialization
+
+Following user testing on the live server, two critical regressions were diagnosed, fixed, unit-tested, and verified end-to-end in the live browser:
+
+1. **Canvas Image Cache Wrapper ([imageCache.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/imageCache.js), [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx), [useElementActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useElementActions.js))**:
+   - **Root Cause**: `getOrLoadImage` previously stored raw `HTMLImageElement` objects upon `onload` and checked `if (cached.loading) return null;` — reading the truthy DOM property `HTMLImageElement.prototype.loading` (`"eager"`), leaving every loaded image and background permanently stuck on `"Loading image…"`.
+   - **Fix**: Extracted `resolveCachedImage` and `clearFailedImages` using explicit `{ status: 'loading' | 'loaded' | 'error', img, failedAt }` entries, attached `onload`/`onerror` before setting `img.src` across canvas image caching, background dimension probing, and `handleSpawnImage`, handled synchronous browser-cache hits (`img.complete && img.naturalWidth > 0`), and cleared failed placeholders on reconnect.
+2. **Synchronous `canvasStore` Refs ([canvasStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/canvasStore.js))**:
+   - **Fix**: Fixed the `useState(() => [createDefaultTab()])` initializer, removed post-render `useEffect` overwrites on `tabsRef` / `activeTabIdRef`, and wrapped `setActiveTabId` to update `activeTabIdRef.current` synchronously alongside `setTabs`.
+3. **Explicit Server Delete Reasons & Serialized Pen/Eraser Mutations ([registry.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/registry.js), [elementHandler.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/handlers/elementHandler.js), [Canvas.jsx](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/components/canvas/Canvas.jsx), [useSelectionActions.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useSelectionActions.js), [useKeyboardShortcuts.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/app/hooks/useKeyboardShortcuts.js), [clipboardStore.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/clipboardStore.js))**:
+   - **Root Cause**: Stale `elementsRef` overwrites and unserialized Pen/Eraser socket mutations could emit `ELEMENT_DELETE` before `ELEMENT_CREATE` settled or target already-split IDs; unhandled missing IDs were then resurrected locally and misreported as `"Someone else is editing this drawing."`.
+   - **Fix**: Added `deleteElementsDetailed` returning `{ deletedIds, lockedByOtherIds, boardLockedIds, missingIds }`, serialized Pen `ELEMENT_CREATE` and `runEraserStep` mutations through a single `canvasMutationChainRef` using functional tab updates (`getTabElements` from `storeTabsRef`), stopped resurrecting `missingIds` as local ghosts or blaming collaborator locks, and scoped touch tap-erase fallback strictly to `drag.isTouch`.
+
+### Verification Suite
+- **ESLint (`npm --prefix client run lint -- --max-warnings=0`)**: 0 errors, 0 warnings.
+- **Client Tests (`npm --prefix client run test -- --run`)**: 22/22 test files passed, 164/164 tests passed (including new [imageCache.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/lib/__tests/imageCache.test.js) and expanded [stores.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/client/src/state/__tests/stores.test.js)).
+- **Server Tests (`npm --prefix server test`)**: 2/2 test suites passed, 19/19 tests passed (including expanded [roomManager.test.js](file:///c:/Users/Scott%20Simenel/.gemini/antigravity/scratch/realtime-canvas/server/__tests__/roomManager.test.js)).
+- **Vite Production Build (`npm --prefix client run build`)**: Built cleanly in 2.00s.
+- **Live Browser Verification (`http://localhost:5000`)**: Confirmed all 12 images + hex background in `canvas-default` render cleanly, rapid Pen + multi-stroke Eraser + Undo/Redo complete with zero `"Someone else is editing this drawing."` errors or ghost fragments, preset image spawning renders immediately in `test-room-restored`, and 0 console/network errors occur.

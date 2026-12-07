@@ -314,4 +314,30 @@ describe('State stores behavioral unit tests (Node mode)', () => {
     reactMockValueCapture.captured = null;
     expect(() => useClipboardStore()).toThrowError('useClipboardStore must be used within a ClipboardProvider');
   });
+
+  test('CanvasProvider updates tabsRef and activeTabIdRef synchronously across back-to-back mutations', async () => {
+    const { CanvasProvider } = await vi.importActual('../canvasStore.js');
+    CanvasProvider({ children: null });
+    const value = reactMockValueCapture.captured;
+    expect(value).not.toBeNull();
+
+    value.setTabs((prev) =>
+      prev.map((t) => (t.id === 'tab-default' ? { ...t, elements: [{ id: 'a' }] } : t))
+    );
+    value.setTabs((prev) =>
+      prev.map((t) =>
+        t.id === 'tab-default' ? { ...t, elements: [...t.elements, { id: 'b' }] } : t
+      )
+    );
+    expect(value.tabsRef.current[0].elements.map((e) => e.id)).toEqual(['a', 'b']);
+
+    value.setTabs((prev) => [
+      ...prev,
+      { id: 'tab-2', name: 'Board 2', elements: [], locks: {}, roomSettings: {} },
+    ]);
+    value.setActiveTabId('tab-2');
+    value.setElements([{ id: 'on-tab-2' }]);
+    const tab2 = value.tabsRef.current.find((t) => t.id === 'tab-2');
+    expect(tab2.elements).toEqual([{ id: 'on-tab-2' }]);
+  });
 });

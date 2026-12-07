@@ -97,9 +97,26 @@ export function ClipboardProvider({
     const targetTabId = activeTabId;
 
     emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: targetTabId }, (res) => {
+      const actualDeletedIds = Array.isArray(res?.deletedIds)
+        ? res.deletedIds
+        : (res && res.success ? unlockedIds : []);
+      const missingIds = Array.isArray(res?.missingIds) ? res.missingIds : [];
+      const boardLockedIds = Array.isArray(res?.boardLockedIds) ? res.boardLockedIds : [];
+      const deletedSet = new Set(actualDeletedIds);
+      const removeLocalSet = new Set([...actualDeletedIds, ...missingIds]);
+
+      if (removeLocalSet.size > 0) {
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === targetTabId
+              ? { ...t, elements: (t.elements || []).filter((el) => !removeLocalSet.has(el.id)) }
+              : t
+          )
+        );
+        setSelectedElementIds((prev) => prev.filter((id) => !removeLocalSet.has(id)));
+      }
+
       if (res && res.success) {
-        const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
-        const deletedSet = new Set(actualDeletedIds);
         const actualCutHistory = elementsToCut.filter((el) => deletedSet.has(el.id));
         const actualClipboard = clipboardCandidates.filter((el) => deletedSet.has(el.id));
 
@@ -109,14 +126,6 @@ export function ClipboardProvider({
         }
 
         if (actualDeletedIds.length > 0) {
-          setTabs((prev) =>
-            prev.map((t) =>
-              t.id === targetTabId
-                ? { ...t, elements: (t.elements || []).filter((el) => !deletedSet.has(el.id)) }
-                : t
-            )
-          );
-          setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
           pushHistoryAction({
             type: 'delete',
             elements: actualCutHistory,
@@ -128,26 +137,43 @@ export function ClipboardProvider({
             duration: 2200,
           });
         }
-        if (actualDeletedIds.length < unlockedIds.length) {
-          const skippedCount = unlockedIds.length - actualDeletedIds.length;
+        const skippedLockedCount = Array.isArray(res.lockedByOtherIds)
+          ? res.lockedByOtherIds.length
+          : Math.max(0, unlockedIds.length - actualDeletedIds.length - missingIds.length - boardLockedIds.length);
+        if (skippedLockedCount > 0) {
           notify({
             type: 'info',
-            message: skippedCount === 1
+            message: skippedLockedCount === 1
               ? '1 item could not be cut because someone else is editing it.'
-              : `${skippedCount} items could not be cut because someone else is editing them.`,
+              : `${skippedLockedCount} items could not be cut because someone else is editing them.`,
           });
         }
-      } else {
-        notify(
-          res?.disconnected
-            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
-            : {
-                type: 'error',
-                message: unlockedIds.length === 1
-                  ? "Couldn't cut the selected item."
-                  : "Couldn't cut the selected items.",
-              }
-        );
+      } else if (missingIds.length === 0 || res?.disconnected) {
+        const lockedByOtherCount = Array.isArray(res?.lockedByOtherIds) ? res.lockedByOtherIds.length : 0;
+        if (res?.disconnected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else if (lockedByOtherCount > 0) {
+          notify({
+            type: 'info',
+            message: lockedByOtherCount === 1
+              ? 'Someone else is editing this item.'
+              : 'Someone else is editing those items.',
+          });
+        } else if (boardLockedIds.length > 0) {
+          notify({
+            type: 'warning',
+            message: boardLockedIds.length === 1
+              ? 'This item is locked — unlock it in Layers first.'
+              : 'Selected items are locked — unlock them in Layers first.',
+          });
+        } else {
+          notify({
+            type: 'error',
+            message: unlockedIds.length === 1
+              ? "Couldn't cut the selected item."
+              : "Couldn't cut the selected items.",
+          });
+        }
       }
     });
   }, [selectedElementIds, elements, locks, pushHistoryAction, setTabs, setSelectedElementIds, activeTabId, notify]);

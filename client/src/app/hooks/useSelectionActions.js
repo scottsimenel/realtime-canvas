@@ -629,48 +629,73 @@ export function useSelectionActions(currentUser) {
       .filter(Boolean);
 
     emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockedIds, tabId: activeTabId }, (res) => {
-      if (res && res.success) {
-        const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockedIds;
-        const deletedSet = new Set(actualDeletedIds);
-        const actualElementsToDelete = elementsToDelete.filter((el) => deletedSet.has(el.id));
+      const actualDeletedIds = Array.isArray(res?.deletedIds)
+        ? res.deletedIds
+        : (res && res.success ? unlockedIds : []);
+      const missingIds = Array.isArray(res?.missingIds) ? res.missingIds : [];
+      const boardLockedIds = Array.isArray(res?.boardLockedIds) ? res.boardLockedIds : [];
+      const deletedSet = new Set(actualDeletedIds);
+      const removeLocalSet = new Set([...actualDeletedIds, ...missingIds]);
 
+      if (removeLocalSet.size > 0) {
+        setTabs((prev) =>
+          prev.map((t) => {
+            if (t.id !== activeTabId) return t;
+            return {
+              ...t,
+              elements: t.elements.filter((el) => !removeLocalSet.has(el.id)),
+            };
+          })
+        );
+        setSelectedElementIds((prev) => prev.filter((id) => !removeLocalSet.has(id)));
+      }
+
+      if (res && res.success) {
+        const actualElementsToDelete = elementsToDelete.filter((el) => deletedSet.has(el.id));
         if (actualDeletedIds.length > 0) {
-          setTabs((prev) =>
-            prev.map((t) => {
-              if (t.id !== activeTabId) return t;
-              return {
-                ...t,
-                elements: t.elements.filter((el) => !deletedSet.has(el.id)),
-              };
-            })
-          );
-          setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
           pushHistoryAction({
             type: 'delete',
             elements: actualElementsToDelete,
             tabId: activeTabId,
           });
         }
-        if (actualDeletedIds.length < unlockedIds.length) {
-          const skippedCount = unlockedIds.length - actualDeletedIds.length;
+        const skippedLockedCount = Array.isArray(res.lockedByOtherIds)
+          ? res.lockedByOtherIds.length
+          : Math.max(0, unlockedIds.length - actualDeletedIds.length - missingIds.length - boardLockedIds.length);
+        if (skippedLockedCount > 0) {
           notify({
             type: 'info',
-            message: skippedCount === 1
+            message: skippedLockedCount === 1
               ? '1 item could not be deleted because someone else is editing it.'
-              : `${skippedCount} items could not be deleted because someone else is editing them.`,
+              : `${skippedLockedCount} items could not be deleted because someone else is editing them.`,
           });
         }
-      } else {
-        notify(
-          res?.disconnected
-            ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
-            : {
-                type: 'error',
-                message: unlockedIds.length === 1
-                  ? "Couldn't delete the selected item."
-                  : "Couldn't delete the selected items.",
-              }
-        );
+      } else if (missingIds.length === 0 || res?.disconnected) {
+        const lockedByOtherCount = Array.isArray(res?.lockedByOtherIds) ? res.lockedByOtherIds.length : 0;
+        if (res?.disconnected) {
+          notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+        } else if (lockedByOtherCount > 0) {
+          notify({
+            type: 'info',
+            message: lockedByOtherCount === 1
+              ? 'Someone else is editing this item.'
+              : 'Someone else is editing those items.',
+          });
+        } else if (boardLockedIds.length > 0) {
+          notify({
+            type: 'warning',
+            message: boardLockedIds.length === 1
+              ? 'This item is locked — unlock it in Layers first.'
+              : 'Selected items are locked — unlock them in Layers first.',
+          });
+        } else {
+          notify({
+            type: 'error',
+            message: unlockedIds.length === 1
+              ? "Couldn't delete the selected item."
+              : "Couldn't delete the selected items.",
+          });
+        }
       }
     });
   }, [selectedElementIds, elements, locks, currentUser, pushHistoryAction, setSelectedElementIds, setTabs, activeTabId, notify]);
@@ -716,21 +741,30 @@ export function useSelectionActions(currentUser) {
       });
 
       emitSocketRequest(socket, EVENTS.ELEMENT_DELETE, { elementIds: unlockableDrawingIds, tabId: activeTabId }, (res) => {
+        const actualDeletedIds = Array.isArray(res?.deletedIds)
+          ? res.deletedIds
+          : (res && res.success ? unlockableDrawingIds : []);
+        const missingIds = Array.isArray(res?.missingIds) ? res.missingIds : [];
+        const boardLockedIds = Array.isArray(res?.boardLockedIds) ? res.boardLockedIds : [];
+        const deletedSet = new Set(actualDeletedIds);
+        const removeLocalSet = new Set([...actualDeletedIds, ...missingIds]);
+
+        if (removeLocalSet.size > 0) {
+          setTabs((prev) =>
+            prev.map((t) => {
+              if (t.id !== activeTabId) return t;
+              return {
+                ...t,
+                elements: t.elements.filter((el) => !removeLocalSet.has(el.id)),
+              };
+            })
+          );
+          setSelectedElementIds((prev) => prev.filter((id) => !removeLocalSet.has(id)));
+        }
+
         if (res && res.success) {
-          const actualDeletedIds = Array.isArray(res.deletedIds) ? res.deletedIds : unlockableDrawingIds;
-          const deletedSet = new Set(actualDeletedIds);
           const actualElementsToDelete = elementsToDelete.filter((el) => deletedSet.has(el.id));
           if (actualDeletedIds.length > 0) {
-            setTabs((prev) =>
-              prev.map((t) => {
-                if (t.id !== activeTabId) return t;
-                return {
-                  ...t,
-                  elements: t.elements.filter((el) => !deletedSet.has(el.id)),
-                };
-              })
-            );
-            setSelectedElementIds((prev) => prev.filter((id) => !deletedSet.has(id)));
             pushHistoryAction({
               type: 'delete',
               elements: actualElementsToDelete,
@@ -742,21 +776,36 @@ export function useSelectionActions(currentUser) {
               duration: 2500,
             });
           }
-          if (actualDeletedIds.length < unlockableDrawingIds.length) {
-            const skippedCount = unlockableDrawingIds.length - actualDeletedIds.length;
+          const skippedLockedCount = Array.isArray(res.lockedByOtherIds)
+            ? res.lockedByOtherIds.length
+            : Math.max(0, unlockableDrawingIds.length - actualDeletedIds.length - missingIds.length - boardLockedIds.length);
+          if (skippedLockedCount > 0) {
             notify({
               type: 'info',
-              message: skippedCount === 1
+              message: skippedLockedCount === 1
                 ? '1 drawing could not be cleared because someone else is editing it.'
-                : `${skippedCount} drawings could not be cleared because someone else is editing them.`,
+                : `${skippedLockedCount} drawings could not be cleared because someone else is editing them.`,
             });
           }
-        } else {
-          notify(
-            res?.disconnected
-              ? { type: 'warning', message: 'Offline — waiting to reconnect.' }
-              : { type: 'error', message: "Couldn't clear drawings." }
-          );
+        } else if (missingIds.length === 0 || res?.disconnected) {
+          const lockedByOtherCount = Array.isArray(res?.lockedByOtherIds) ? res.lockedByOtherIds.length : 0;
+          if (res?.disconnected) {
+            notify({ type: 'warning', message: 'Offline — waiting to reconnect.' });
+          } else if (lockedByOtherCount > 0) {
+            notify({
+              type: 'info',
+              message: lockedByOtherCount === 1
+                ? 'Someone else is editing this drawing.'
+                : 'Someone else is editing those drawings.',
+            });
+          } else if (boardLockedIds.length > 0) {
+            notify({
+              type: 'warning',
+              message: 'Locked drawings were skipped.',
+            });
+          } else {
+            notify({ type: 'error', message: "Couldn't clear drawings." });
+          }
         }
       });
     } else {

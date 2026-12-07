@@ -521,14 +521,21 @@ export function registerElementHandlers(io, socket, roomManager) {
     const targetTabId = tabId || 'tab-default';
 
     if (elementIds && Array.isArray(elementIds)) {
-      const deletedIds = registry.deleteElements(targetTabId, elementIds, socket.id);
+      const { deletedIds, lockedByOtherIds, boardLockedIds, missingIds } =
+        registry.deleteElementsDetailed(targetTabId, elementIds, socket.id);
       console.log(`Elements deleted: [${deletedIds.join(', ')}] by ${socket.id} in tab ${targetTabId}`);
       deletedIds.forEach((id) => {
         clearLockTimeout(targetTabId, id);
         socket.to(room).emit(EVENTS.ELEMENT_DELETED, { elementId: id, userId: socket.id, tabId: targetTabId });
       });
       if (typeof callback === 'function') {
-        callback({ success: deletedIds.length > 0, deletedIds });
+        callback({
+          success: deletedIds.length > 0,
+          deletedIds,
+          lockedByOtherIds,
+          boardLockedIds,
+          missingIds,
+        });
       }
       return;
     }
@@ -545,8 +552,19 @@ export function registerElementHandlers(io, socket, roomManager) {
       socket.to(room).emit(EVENTS.ELEMENT_DELETED, { elementId, userId: socket.id, tabId: targetTabId });
       if (typeof callback === 'function') callback({ success: true });
     } else {
+      const tab = registry.tabs.get(targetTabId);
+      const element = tab ? tab.elements.get(elementId) : null;
+      const reason = !element
+        ? 'missing'
+        : element.properties?.locked
+          ? 'board-locked'
+          : 'locked-by-other';
       if (typeof callback === 'function') {
-        callback({ success: false, error: 'Could not delete item: it may be locked or deleted.' });
+        callback({
+          success: false,
+          reason,
+          error: 'Could not delete item: it may be locked or deleted.',
+        });
       }
     }
   });

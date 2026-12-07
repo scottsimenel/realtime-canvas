@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useRef, useEffect, useCallback, createElement, useMemo } from 'react';
+import { createContext, useContext, useState, useRef, useCallback, createElement, useMemo } from 'react';
 
 const CanvasContext = createContext(null);
 
@@ -28,22 +28,22 @@ const createDefaultTab = () => ({
  * Manages the tabs registry, active tab selection, elements, locks, and room settings.
  */
 export function CanvasProvider({ children }) {
-  const [tabs, setTabsState] = useState([createDefaultTab]);
-  const [activeTabId, setActiveTabId] = useState('tab-default');
+  const [tabs, setTabsState] = useState(() => [createDefaultTab()]);
+  const [activeTabId, setActiveTabIdState] = useState('tab-default');
 
   const tabsRef = useRef(tabs);
   const activeTabIdRef = useRef('tab-default');
-  useEffect(() => {
-    tabsRef.current = tabs;
-  }, [tabs]);
-  useEffect(() => {
-    activeTabIdRef.current = activeTabId;
-  }, [activeTabId]);
 
   const setTabs = useCallback((updater) => {
     const nextTabs = typeof updater === 'function' ? updater(tabsRef.current) : updater;
     tabsRef.current = nextTabs;
     setTabsState(nextTabs);
+  }, []);
+
+  const setActiveTabId = useCallback((updater) => {
+    const nextId = typeof updater === 'function' ? updater(activeTabIdRef.current) : updater;
+    activeTabIdRef.current = nextId;
+    setActiveTabIdState(nextId);
   }, []);
 
   const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) || tabs[0], [tabs, activeTabId]);
@@ -79,10 +79,9 @@ export function CanvasProvider({ children }) {
   }, [setTabs]);
 
   const resetCanvasState = useCallback(() => {
-    activeTabIdRef.current = 'tab-default';
     setActiveTabId('tab-default');
     setTabs([createDefaultTab()]);
-  }, [setTabs]);
+  }, [setActiveTabId, setTabs]);
 
   const value = useMemo(() => ({
     tabs,
@@ -97,7 +96,7 @@ export function CanvasProvider({ children }) {
     setElements,
     setLocks,
     resetCanvasState
-  }), [tabs, setTabs, activeTabId, activeTab, elements, locks, roomSettings, setElements, setLocks, resetCanvasState]);
+  }), [tabs, setTabs, activeTabId, setActiveTabId, activeTab, elements, locks, roomSettings, setElements, setLocks, resetCanvasState]);
 
   // eslint-disable-next-line react-hooks/refs
   return createElement(CanvasContext.Provider, { value }, children);
